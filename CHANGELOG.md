@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.70.0
+
+The band cloud web page (the one opened in Safari or added to the Home Screen) now shows Lyrics, Chords and Tab under the player, the same data the app has. The line or bar being played is marked and kept in view, the tab has a picker for its parts (guitar, bass, drums), and a view appears only for what the song has. Deploy the updated `server/web` files to the cloud server to get it.
+
 ## 0.69.7
 
 Clicking the words in the player scrolls the lyrics and the chords to that moment and keeps them together, the same as Follow. A part keeps the name it was given: a part called аутро stays аутро, and the same for any other part. Changing the key no longer slips back to the original pitch.

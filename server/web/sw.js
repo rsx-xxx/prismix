@@ -1,6 +1,6 @@
 // Keeps the player shell and the last song list available offline. Audio, images and downloads always go to the network.
-const CACHE = 'band-shell-v1';
-const SHELL = ['/', '/app.js', '/lib.js', '/app.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+const CACHE = 'band-shell-v2';
+const SHELL = ['/', '/app.js', '/lib.js', '/score.js', '/view.js', '/app.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { credentials: 'same-origin' })))).then(() => self.skipWaiting()));

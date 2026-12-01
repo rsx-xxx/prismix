@@ -3,6 +3,7 @@ import {
   ApiError, audible, bundleUrl, drifted, fileUrl, filterSongs, fmtBytes, fmtTime, joinUrl, loadIndex, loadManifest,
   neighbour, parseInvite, sortSongs, tracksOf,
 } from './lib.js';
+import { createView } from './view.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -10,6 +11,8 @@ const el = (tag, props = {}, ...kids) => {
   n.append(...kids);
   return n;
 };
+
+const score = createView($('score'), { fileOf: fileUrl });
 
 const PLAY = '▶';
 const PAUSE = '⏸';
@@ -135,6 +138,7 @@ async function play(song) {
   state.muted.clear();
   state.solo.clear();
   $('error').textContent = '';
+  score.clear();
   openSheet(song);
   render();
   let manifest;
@@ -151,6 +155,7 @@ async function play(song) {
   state.tracks = tracks;
   build(urlsFor(false));
   paintSheet();
+  score.load(song.id, manifest);
   try { await master().play(); } catch { /* the tap on a row counts as a gesture; if it is refused the play button is there */ }
   mediaSession();
 }
@@ -253,6 +258,7 @@ function paint() {
   const d = (m && Number.isFinite(m.duration) && m.duration) || state.song?.duration || 0;
   const t = m ? m.currentTime : 0;
   for (const id of ['toggle', 'mini-toggle']) $(id).textContent = playing ? PAUSE : PLAY;
+  score.update(t);
   $('pos').textContent = fmtTime(t);
   $('dur').textContent = fmtTime(d);
   if (!state.dragging) $('seek').value = d ? Math.round((t / d) * 1000) : 0;
