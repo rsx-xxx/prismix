@@ -1268,7 +1268,10 @@ function playSong(id, model, plist) {
   if (S.mode === 'solo') { S.solo.tempo = 1; S.solo.semitones = 0; S.solo.chord = 0; S.solo.lock = true; loadTrack(id, model); } else send('load', { id, model });
   syncPlNav();
 }
-const modelOf = (id) => library.find((i) => i.id === id)?.models?.[0];
+// The split with the most stems wins: the host lists models in a fixed order that starts with the 4-stem one.
+const MODEL_RANK = ['bs_roformer_sw', 'htdemucs_6s', 'htdemucs_ft', 'mix'];
+const bestModel = (models) => (models || []).reduce((a, m) => (!a || (MODEL_RANK.indexOf(m) + 1 || 99) < (MODEL_RANK.indexOf(a) + 1 || 99) ? m : a), null) || undefined;
+const modelOf = (id) => bestModel(library.find((i) => i.id === id)?.models);
 
 // Connected to a host, edits go to it (it allows these writes from the LAN); offline and in the cloud they stay on the phone.
 async function plApi(method, url, body) {
@@ -1453,7 +1456,7 @@ function paintLibrary() {
   const q = $('song-q').value.trim().toLowerCase();
   const items = sortedLibrary().filter((it) => !q || `${it.title} ${it.channel || ''}`.toLowerCase().includes(q));
   $('lib').replaceChildren(...items.map((it, n) => {
-    const model = it.models?.[0];
+    const model = bestModel(it.models);
     const img = coverImg(it.id, n < 12);
     const meta = el('span', { className: 'meta' }, el('b', { textContent: it.title }), el('small', { textContent: `${it.channel || ''}${it.channel ? ' · ' : ''}${fmt(it.duration)}` }));
     const li = el('li', { className: S.track?.id === it.id ? 'on' : '' }, img, meta);

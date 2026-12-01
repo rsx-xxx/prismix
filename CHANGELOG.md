@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.70.1
+
+The phone page now opens a song with its fullest split: a song that has both the 4-stem and the 6-stem version plays the 6-stem one, so the phone mixer lists every stem (guitar and piano included) instead of only four. The playlist and library lists on the phone pick the same version.
+
 ## 0.70.0
 
 The band cloud web page (the one opened in Safari or added to the Home Screen) now shows Lyrics, Chords and Tab under the player, the same data the app has. The line or bar being played is marked and kept in view, the tab has a picker for its parts (guitar, bass, drums), and a view appears only for what the song has. Deploy the updated `server/web` files to the cloud server to get it.
