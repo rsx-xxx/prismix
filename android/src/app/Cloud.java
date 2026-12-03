@@ -13,8 +13,6 @@ import java.util.regex.Pattern;
 
 /** The private band cloud: a member signs in with an invite link or token and only that credential is kept. */
 final class Cloud {
-    /** A well-formed id that is never published: the admin check only reads the status code. */
-    private static final String PROBE_ID = "AAAAAAAAAAA";
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{16,128}");
     private static final Pattern QUERY_T = Pattern.compile("(?:^|[?&])t=([^&#]*)");
 
@@ -69,18 +67,21 @@ final class Cloud {
     }
 
     /**
-     * Checks the token with the server. A member reads the index and is refused (403) when it tries to commit; the admin token
-     * is accepted there as malformed (400). The admin token must never live on a phone, so it is turned away.
+     * Checks the token with the server. The index proves the token is valid; /join then tells a member (200) from the admin
+     * token (403), which must never live on a phone. /join writes nothing, unlike the commit probe this replaces: members may
+     * commit now, so that probe no longer told the two apart and turned every invite away as "the admin token".
      */
     static void verifyMember(Credential c) throws Failure {
         int index = status(c, "GET", "/api/v1/index.json", null);
         if (index == 401) throw new Failure("The cloud refused this token");
         if (index == 429) throw new Failure("Too many failed attempts, try again in a few minutes");
         if (index != 200) throw new Failure("The cloud answered " + index);
-        int probe = status(c, "POST", "/api/v1/songs/" + PROBE_ID + "/commit", "{}");
-        if (probe == 403) return;
-        if (probe == 400) throw new Failure("That is the admin token. Use a member invite on the phone");
-        throw new Failure("The cloud answered " + probe);
+        int role = status(c, "GET", "/join?t=" + c.token, null);
+        if (role == 200) return;
+        if (role == 403) throw new Failure("That is the admin token. Use a member invite on the phone");
+        if (role == 401) throw new Failure("The cloud refused this token");
+        if (role == 429) throw new Failure("Too many failed attempts, try again in a few minutes");
+        throw new Failure("The cloud answered " + role);
     }
 
     private static int status(Credential c, String method, String path, String body) throws Failure {

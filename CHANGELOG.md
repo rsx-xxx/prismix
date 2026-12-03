@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.70.2
+
+Signing in to the band cloud on Android works again. Since members were allowed to publish, the app could no longer tell a member invite from the admin token and turned every invite away with "That is the admin token", so a link you shared did nothing on a phone. It now asks the cloud's join check instead, which writes nothing. No cloud server update is needed.
+
 ## 0.70.1
 
 The phone page now opens a song with its fullest split: a song that has both the 4-stem and the 6-stem version plays the 6-stem one, so the phone mixer lists every stem (guitar and piano included) instead of only four. The playlist and library lists on the phone pick the same version.

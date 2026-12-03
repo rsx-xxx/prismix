@@ -42,6 +42,17 @@ def test_admin_link_is_not_an_invite(cloud):
     assert r.status_code == 403 and "admin" in r.json()["error"]
 
 
+def test_join_tells_member_admin_and_stranger_apart(cloud):
+    # the Android app signs in with GET /join: 200 member, 403 admin, 401 anything else. It once probed commit with an
+    # empty manifest, which stopped working when members were allowed to publish (every invite read as "the admin token").
+    client, _ = cloud
+    member = issue(client, ADMIN).json()["link"].split("t=")[1]
+    assert client.get("/join", params={"t": member}).status_code == 200
+    assert client.get("/join", params={"t": ADMIN}).status_code == 403
+    assert client.get("/join", params={"t": "c" * 43}).status_code == 401
+    assert client.post("/api/v1/songs/AAAAAAAAAAA/commit", headers=bearer(member), json={}).status_code == 400
+
+
 def test_admin_issues_a_member_link_that_joins(cloud):
     client, app = cloud
     r = issue(client, ADMIN, "Vasya")
