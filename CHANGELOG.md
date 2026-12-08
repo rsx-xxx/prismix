@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.72.0
+
+New splits now use BS-RoFormer, the best separation model Prismix has, by default: six stems (guitar and piano included) with far less bleed and fewer swishy artifacts than the Demucs split used before, at High quality. A computer with no GPU or Apple chip keeps the faster Demucs split at Standard, since the new model would take too long there; the choice in the quality menu still wins, and songs already split open as before. On the phone, every stem in the mixer now has its own symbol (voice, drums, bass, guitar, keys, other).
+
 ## 0.71.0
 
 On a phone, the main page now shows Lyrics, Chords and Tabs one at a time: a switch under the stems picks which, stays at the top of the screen while you scroll, and remembers your choice. The chosen view fills the width, so the tab no longer sits below the lyrics out of sight, and the crowded Tabs header drops its title and eye buttons. A view appears only when the song has it. Wider screens are unchanged.

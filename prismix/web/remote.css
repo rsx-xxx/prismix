@@ -240,7 +240,9 @@ button:active, .lib li:active, [role=tab]:active, [role=radio]:active { filter: 
 
 /* stem volumes and saving */
 .mix { display: grid; gap: .5rem; margin: .8rem 0 1.1rem; }
-.mrow { display: grid; grid-template-columns: 4.6rem auto 1fr 3rem; gap: .6rem; align-items: center; padding: .6rem .8rem; border-radius: var(--r); background: var(--surface); }
+.mrow { display: grid; grid-template-columns: 6.4rem auto 1fr 3rem; gap: .6rem; align-items: center; padding: .6rem .8rem; border-radius: var(--r); background: var(--surface); }
+.mrow b { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.mrow .sico { width: 1.25rem; height: 1.25rem; flex: none; color: var(--accent); }
 .mrow.off b, .mrow.off input, .mrow.off output { opacity: .4; }
 .mrow output { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: .85rem; }
 .mrow .btns { display: flex; gap: .35rem; }

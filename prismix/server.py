@@ -59,7 +59,7 @@ from . import (
 )
 from . import band as band_mod
 from .band import Band
-from .config import DEFAULT_CHANNEL, DEFAULT_MODEL, LIBRARY_DIR, MIX_MODEL, MODELS, WEB_DIR
+from .config import DEFAULT_CHANNEL, LIBRARY_DIR, MIX_MODEL, MODELS, WEB_DIR
 from .jobs import JobManager
 from .prefetch import Prefetcher
 
@@ -77,7 +77,7 @@ class ReprocessRequest(BaseModel):
 
 class ProcessRequest(BaseModel):
     url: str
-    model: str = DEFAULT_MODEL
+    model: str = Field(default_factory=quality.default_model)
     tasks: Literal["all", "stems", "chords"] = "all"
     urgent: bool = False
 
@@ -109,7 +109,7 @@ class PlaylistPatch(BaseModel):
 
 class PlaylistImport(BaseModel):
     url: str = Field(min_length=8, max_length=400)
-    model: str = DEFAULT_MODEL
+    model: str = Field(default_factory=quality.default_model)
     tasks: Literal["all", "stems"] = "all"
 
 
@@ -619,7 +619,7 @@ def create_app() -> FastAPI:
     @app.get("/api/models")
     def models():
         return {
-            "default": DEFAULT_MODEL,
+            "default": quality.default_model(),
             "models": [
                 {"id": m.id, "label": m.label, "hint": m.hint, "stems": list(m.stems), "legacy": m.legacy}
                 for m in MODELS.values()
@@ -627,7 +627,8 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/api/quality")
-    def get_quality(model: str = DEFAULT_MODEL, seconds: int = quality.TYPICAL_SEC):
+    def get_quality(model: str | None = None, seconds: int = quality.TYPICAL_SEC):
+        model = model or quality.default_model()
         if model not in MODELS or model == MIX_MODEL:
             raise HTTPException(400, "Unknown model")
         return {"current": quality.current().id, **quality.estimates(model, max(10, min(seconds, 3600)))}
@@ -829,10 +830,11 @@ def create_app() -> FastAPI:
         return out
 
     @app.post("/api/playlists/{pid}/process")
-    def playlist_process(pid: str, model: str = DEFAULT_MODEL, tasks: Literal["all", "stems"] = "all"):
+    def playlist_process(pid: str, model: str | None = None, tasks: Literal["all", "stems"] = "all"):
         pl = playlists.get(pid)
         if not pl:
             raise HTTPException(404, "Not found")
+        model = model or quality.default_model()
         if model not in MODELS or model == MIX_MODEL:
             raise HTTPException(400, "Unknown model")
         queued = sum(1 for it in pl["items"] if _start(it["id"], model, tasks))

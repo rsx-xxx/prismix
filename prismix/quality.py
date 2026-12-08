@@ -64,7 +64,13 @@ def _write(data: dict) -> None:
 
 
 def current() -> Quality:
-    return QUALITIES.get(_read().get("quality"), BASE)
+    """The saved level; until one is chosen, High on a GPU or Apple chip (a few minutes a song) and Standard on a CPU."""
+    return QUALITIES.get(_read().get("quality")) or QUALITIES["standard" if device() == "cpu" else "high"]
+
+
+def default_model() -> str:
+    """BS-RoFormer (6 stems, far cleaner than Demucs) wherever the GPU runs it in minutes; Demucs on a plain CPU."""
+    return "htdemucs_ft" if device() == "cpu" else "bs_roformer_sw"
 
 
 def set_current(quality_id: str) -> Quality:

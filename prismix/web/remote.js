@@ -997,6 +997,17 @@ document.addEventListener('pointerdown', (e) => {
   dot.addEventListener('animationend', () => dot.remove());
 }, { passive: true });
 
+// one glyph per stem, the same set the join screen uses for parts
+const STEM_ICON = { vocals: 'singer', drums: 'drums', bass: 'bass', guitar: 'guitar', piano: 'keys' };
+function stemIcon(n) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'sico');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${STEM_ICON[n] || 'other'}`);
+  svg.append(use);
+  return svg;
+}
 // ── stem volumes (on the host in "Follow"; on this phone in "Hear here" and "Solo") ──
 const mixer = $('mixer');
 const mix = store.mix || {};
@@ -1027,7 +1038,7 @@ function paintMixer() {
     const tog = (kind, txt, label) => el('button', { type: 'button', className: 'tog', textContent: txt, ariaLabel: label });
     const bm = tog('mute', 'M', `Mute ${n}`), bs = tog('solo', 'S', `Solo ${n}`);
     bm.dataset.kind = 'mute'; bs.dataset.kind = 'solo';
-    const row = el('div', { className: 'mrow' }, el('b', { textContent: n[0].toUpperCase() + n.slice(1) }), el('span', { className: 'btns' }, bm, bs), range, out);
+    const row = el('div', { className: 'mrow' }, el('b', {}, stemIcon(n), n[0].toUpperCase() + n.slice(1)), el('span', { className: 'btns' }, bm, bs), range, out);
     const paint = () => {
       bm.ariaPressed = String(m.m); bs.ariaPressed = String(m.s);
       bm.ariaLabel = `${m.m ? 'Unmute' : 'Mute'} ${n}`; bm.title = bm.ariaLabel;
