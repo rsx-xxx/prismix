@@ -14,7 +14,26 @@ export function createBlocks() {
   // Chords and Tabs share the box beside the lyrics: one of them is shown, the other is swapped out.
   let side = localStorage.getItem(SIDE_KEY) === 'tabs' ? 'tabs' : 'chords';
   const tabsOn = () => !nodes.tabs.hidden;
-  const isOut = (id) => tabsOn() && (id === 'chords' || id === 'tabs') && id !== side;
+  // On a phone the three reading blocks take turns: one fills the screen and a switch above it picks which.
+  const phone = matchMedia('(max-width: 760px)');
+  const reading = ['lyrics', 'chords', 'tabs'];
+  const onPhone = (id) => phone.matches && reading.includes(id);
+  const PHONE_KEY = 'stems:phone-view';
+  let view = localStorage.getItem(PHONE_KEY);
+  const phoneView = () => {
+    const ok = (id) => !nodes[id].hidden;
+    if (reading.includes(view) && ok(view)) return view;
+    return reading.find(ok) || 'lyrics';
+  };
+  const setView = (id) => {
+    view = id;
+    try { localStorage.setItem(PHONE_KEY, id); } catch { /* ignore */ }
+    if (id !== 'lyrics') side = id; // the desktop layout later opens on the same one
+    apply();
+    scrollTo({ top: Math.max(0, $('panes').getBoundingClientRect().top + scrollY - 56) });
+  };
+  const isOff = (id) => !onPhone(id) && hidden.has(id);
+  const isOut = (id) => (onPhone(id) ? id !== phoneView() : tabsOn() && (id === 'chords' || id === 'tabs') && id !== side);
   const setSide = (id) => {
     side = id;
     try { localStorage.setItem(SIDE_KEY, id); } catch { /* ignore */ }
@@ -23,11 +42,13 @@ export function createBlocks() {
   };
 
   const videoShown = () => !nodes.video.hidden;
-  const shown = (id) => (id === 'video' ? videoShown() : !hidden.has(id) && !isOut(id));
+  const shown = (id) => (id === 'video' ? videoShown() : !isOff(id) && !isOut(id));
   const setVideo = (on) => { if (on !== videoShown() && !$('video-btn').hidden) $('video-btn').click(); };
 
   function apply() {
-    own.forEach((id) => { nodes[id].classList.toggle('off', hidden.has(id)); nodes[id].classList.toggle('out', isOut(id)); });
+    own.forEach((id) => { nodes[id].classList.toggle('off', isOff(id)); nodes[id].classList.toggle('out', isOut(id)); });
+    for (const b of pv.children) { b.hidden = nodes[b.dataset.view].hidden; b.setAttribute('aria-pressed', String(b.dataset.view === phoneView())); }
+    pv.hidden = reading.filter((id) => !nodes[id].hidden).length < 2;
     for (const w of swaps) { w.hidden = !tabsOn(); [...w.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.side === side))); }
     try { localStorage.setItem(KEY, JSON.stringify([...hidden])); } catch { /* ignore */ }
     sync();
@@ -36,6 +57,7 @@ export function createBlocks() {
 
   function toggle(id) {
     if (id === 'video') { setVideo(!videoShown()); return; }
+    if (onPhone(id)) { setView(id); return; }
     if ((id === 'chords' || id === 'tabs') && isOut(id)) { setSide(id); return; }
     hidden.has(id) ? hidden.delete(id) : hidden.add(id);
     apply();
@@ -75,12 +97,26 @@ export function createBlocks() {
     }
   }
 
+  // the phone switch: Lyrics | Chords | Tabs
+  const pv = Object.assign(document.createElement('div'), { id: 'phone-views', className: 'phone-views', hidden: true });
+  pv.setAttribute('role', 'group');
+  pv.setAttribute('aria-label', 'Lyrics, chords or tabs');
+  for (const id of reading) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: NAMES[id] });
+    b.dataset.view = id;
+    b.addEventListener('click', () => setView(id));
+    pv.append(b);
+  }
+  $('panes').before(pv);
+  phone.addEventListener('change', apply);
+
   // toolbar
   const bar = $('blockbar');
   for (const id of Object.keys(NAMES)) {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'chip', textContent: NAMES[id], title: `Show or hide ${NAMES[id].toLowerCase()}` });
     b.addEventListener('click', () => toggle(id));
     chips[id] = b;
+    b.dataset.block = id;
     bar.append(b);
   }
   const all = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small ghost', title: 'Show every block', 'aria-label': 'Show every block' });

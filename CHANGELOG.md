@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.71.0
+
+On a phone, the main page now shows Lyrics, Chords and Tabs one at a time: a switch under the stems picks which, stays at the top of the screen while you scroll, and remembers your choice. The chosen view fills the width, so the tab no longer sits below the lyrics out of sight, and the crowded Tabs header drops its title and eye buttons. A view appears only when the song has it. Wider screens are unchanged.
+
 ## 0.70.2
 
 Signing in to the band cloud on Android works again. Since members were allowed to publish, the app could no longer tell a member invite from the admin token and turned every invite away with "That is the admin token", so a link you shared did nothing on a phone. It now asks the cloud's join check instead, which writes nothing. No cloud server update is needed.

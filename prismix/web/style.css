@@ -1326,3 +1326,19 @@ img.cv.none { opacity: 0; }
 .setup-bar[hidden] { display: none; }
 .perm-rows { display: grid; gap: 6px; justify-items: end; }
 .perm-rows .btn { white-space: nowrap; }
+
+/* Phones: Lyrics, Chords and Tabs take turns on one full-width pane, picked by a switch that stays in reach. */
+.phone-views { display: none; }
+@media (max-width: 760px) {
+  .phone-views { position: sticky; top: 0; z-index: 30; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 10px; padding: 6px; border-radius: 14px; background: var(--glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--line); }
+  .phone-views[hidden] { display: none; }
+  .phone-views .btn { min-height: 44px; justify-content: center; }
+  .phone-views .btn[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .panes { margin-top: 6px; }
+  .panes > .lyrics, .panes > .score, .panes > .tabview { flex: 1 1 100%; }
+  .lyrics .block-head .blk, .score .block-head .blk, .tabview .block-head .blk, .block-head .swap { display: none; }
+  .tabview .score-head h2, .lyrics .score-head h2, .score .score-head h2 { display: none; }
+  .tabview .score-head { gap: 8px; }
+  .tabview .score-head #tab-credit { flex: 1 1 100%; }
+  .blockbar .chip[data-block=lyrics], .blockbar .chip[data-block=chords], .blockbar .chip[data-block=tabs] { display: none; }
+}
