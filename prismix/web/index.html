@@ -450,9 +450,9 @@
     <p class="muted" id="split-what"></p>
     <div class="set-row"><span>What to prepare</span><select id="task" aria-label="What to do" title="What to prepare"><option value="all">Stems + chords</option><option value="stems">Stems only</option><option value="chords">Chords only</option></select></div>
     <div id="split-stems">
-      <div class="set-row"><span title="How many parts the song is split into">Stems</span><select id="quality" aria-label="Number of stems"></select></div>
-      <div class="set-row"><span title="How thoroughly stems are separated. Higher is cleaner but slower; file size stays the same">Quality</span><div class="q-box"><select id="q-sel" aria-label="Stem quality"></select><small class="muted" id="q-est"></small></div></div>
-      <details class="q-detail" id="q-detail" hidden><summary>Levels and file size</summary><ul id="q-levels"></ul><p class="muted" id="q-hint"></p><p class="muted" id="q-facts"></p></details>
+      <div class="modes-pick" id="modes" role="radiogroup" aria-label="Split mode"></div>
+      <select id="quality" aria-label="Split mode" hidden></select>
+      <p class="muted" id="q-est"></p>
     </div>
     <div class="dlg-actions"><button class="btn ghost" id="split-cancel" type="button">Cancel</button><button class="btn primary" id="split-go" type="button" data-ico="split">Split</button></div>
   </dialog>
@@ -532,7 +532,7 @@
     <div class="pl-head"><h3>Settings</h3><button class="icon-btn" id="settings-close" type="button" aria-label="Close">×</button></div>
     <div class="set-row" id="perm-sec" hidden><span>Setup</span><div id="perm-rows" class="perm-rows"></div></div>
     <div class="set-row"><span>Notes</span><select id="acc-sel" aria-label="Flats or sharps"><option value="auto">Auto (by key)</option><option value="flat">Flats ♭</option><option value="sharp">Sharps ♯</option></select></div>
-    <div class="set-row"><span title="Splits every song in your library again at Max quality. Songs already made at it are skipped">Stem quality</span><div class="q-box"><button class="btn small ghost" id="q-all" type="button">Reprocess all at Max…</button><small class="muted" id="q-all-note"></small></div></div>
+    <div class="set-row"><span title="Gives every song a Default split (6 stems, best quality) when it has none, so the whole library sounds its best">Library quality</span><div class="q-box"><button class="btn small ghost" id="q-all" type="button">Upgrade library to Default…</button><small class="muted" id="q-all-note"></small></div></div>
     <div class="set-row"><span>Theme</span><button class="icon-btn" id="theme-btn" type="button" aria-label="Theme"></button></div>
     <div class="set-row"><span>Keyboard shortcuts</span><button class="btn small ghost" id="help-btn" type="button">Show</button></div>
     <div class="set-row"><span title="Guitar Pro, MusicXML or MIDI files you already have; matched to your songs by name and checked against the audio">Tab files</span><button class="btn small ghost" id="tabfolder-btn" type="button">Pick a folder…</button></div>

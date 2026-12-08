@@ -63,22 +63,17 @@ def _write(data: dict) -> None:
     tmp.replace(SETTINGS_FILE)
 
 
-def current() -> Quality:
-    """The saved level; until one is chosen, High on a GPU or Apple chip (a few minutes a song) and Standard on a CPU."""
-    return QUALITIES.get(_read().get("quality")) or QUALITIES["standard" if device() == "cpu" else "high"]
+# Two modes, each a model and the quality it always runs at.
+MODE_QUALITY = {"bs_roformer_sw": "max", "htdemucs_ft": "fast"}
+
+
+def for_model(model: str) -> Quality:
+    """Default mode (6 stems) is always Max, Fast mode (4 stems) always the quickest pass; anything older runs at Standard."""
+    return QUALITIES[MODE_QUALITY.get(model, DEFAULT_QUALITY)]
 
 
 def default_model() -> str:
-    """BS-RoFormer (6 stems, far cleaner than Demucs) wherever the GPU runs it in minutes; Demucs on a plain CPU."""
-    return "htdemucs_ft" if device() == "cpu" else "bs_roformer_sw"
-
-
-def set_current(quality_id: str) -> Quality:
-    if quality_id not in QUALITIES:
-        raise ValueError("Unknown quality")
-    with _lock:
-        _write({**_read(), "quality": quality_id})
-    return QUALITIES[quality_id]
+    return "bs_roformer_sw"
 
 
 def cost(q: Quality, model: str) -> float:

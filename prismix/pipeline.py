@@ -25,7 +25,7 @@ from .config import (
     ffmpeg_exe,
     js_runtime,
 )
-from .quality import Quality, current, record_speed
+from .quality import Quality, for_model, record_speed
 
 log = logging.getLogger(__name__)
 
@@ -553,7 +553,7 @@ def process(video_id: str, model_name: str, report: Report, *, analyse: bool = T
     wav = decode(source)
     duration = wav.shape[1] / SAMPLE_RATE
 
-    q = redo or current()
+    q = redo or for_model(model_name)
     if model_name == MIX_MODEL:
         stems = {MIX_MODEL: wav}
     else:

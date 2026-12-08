@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.73.0
+
+Two split modes with their own buttons in the split dialog: Default (6 stems, always the best quality) and Fast (4 stems, always the quickest pass). The separate stems and quality menus are gone; each mode runs at its own quality, and the dialog shows the time and size for the one picked. Default is now chosen on every computer, including one without a GPU, where it is slow. In Settings, "Library quality" counts the songs that have no Default split, lists them on hover, and splits them in Default mode with one button; their existing stems stay playable.
+
 ## 0.72.0
 
 New splits now use BS-RoFormer, the best separation model Prismix has, by default: six stems (guitar and piano included) with far less bleed and fewer swishy artifacts than the Demucs split used before, at High quality. A computer with no GPU or Apple chip keeps the faster Demucs split at Standard, since the new model would take too long there; the choice in the quality menu still wins, and songs already split open as before. On the phone, every stem in the mixer now has its own symbol (voice, drums, bass, guitar, keys, other).

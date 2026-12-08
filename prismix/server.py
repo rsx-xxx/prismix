@@ -66,12 +66,7 @@ from .prefetch import Prefetcher
 log = logging.getLogger(__name__)
 
 
-class QualityRequest(BaseModel):
-    quality: str
-
-
 class ReprocessRequest(BaseModel):
-    quality: str = "max"
     dry_run: bool = Field(default=False, alias="dryRun")
 
 
@@ -631,35 +626,30 @@ def create_app() -> FastAPI:
         model = model or quality.default_model()
         if model not in MODELS or model == MIX_MODEL:
             raise HTTPException(400, "Unknown model")
-        return {"current": quality.current().id, **quality.estimates(model, max(10, min(seconds, 3600)))}
-
-    @app.put("/api/quality")
-    def put_quality(req: QualityRequest):
-        try:
-            return {"current": quality.set_current(req.quality).id}
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from e
+        return {"current": quality.for_model(model).id, **quality.estimates(model, max(10, min(seconds, 3600)))}
 
     @app.post("/api/library/reprocess")
     def reprocess(req: ReprocessRequest, request: Request):
-        """Split every stem set again at one quality (the best by default); sets already made at it are left alone.
-        A dry run only counts the work."""
+        """Bring the library up to Default mode (6 stems, Max): every song without that split gets one, and a Default
+        split made at a lower quality is redone. A dry run only counts the work and names the songs."""
         own_window(request)
-        if req.quality not in quality.QUALITIES:
-            raise HTTPException(400, "Unknown quality")
+        best = quality.default_model()
+        top = quality.for_model(best).id
         todo = []
         for item in library.list_library():
-            for m in item["models"]:
-                if m == MIX_MODEL:
-                    continue
-                meta = library.read_meta(item["id"], m)
-                if meta and meta.get("quality") != req.quality:
-                    todo.append((item["id"], m, float(meta.get("duration") or quality.TYPICAL_SEC)))
-        seconds = sum(next(lv["timeSec"] for lv in quality.estimates(m, d)["levels"] if lv["id"] == req.quality) for _, m, d in todo)
+            if not [m for m in item["models"] if m != MIX_MODEL]:
+                continue  # chords only: nothing was ever split
+            meta = library.read_meta(item["id"], best) if best in item["models"] else None
+            if not meta:
+                todo.append((item, "stems", float(item.get("duration") or quality.TYPICAL_SEC)))
+            elif meta.get("quality") != top:
+                todo.append((item, "resplit", float(meta.get("duration") or quality.TYPICAL_SEC)))
+        level = next(lv for lv in quality.estimates(best)["levels"] if lv["id"] == top)
+        seconds = sum(level["timeSec"] / quality.TYPICAL_SEC * d for _, _, d in todo)
         if not req.dry_run:
-            for vid, m, _ in todo:
-                jobs.submit(vid, m, "resplit", quality=req.quality)
-        return {"songs": len(todo), "seconds": round(seconds)}
+            for item, kind, _ in todo:
+                jobs.submit(item["id"], best, kind, quality=top if kind == "resplit" else None)
+        return {"songs": len(todo), "seconds": round(seconds), "titles": [i["title"] for i, _, _ in todo][:50]}
 
     @app.get("/api/library")
     def list_library():

@@ -131,19 +131,19 @@ def test_phone_may_edit_playlists_but_nothing_else(tmp_path, monkeypatch):
         assert c.get("/api/band").status_code == 403
 
 
-def test_quality_setting_roundtrip(tmp_path, monkeypatch):
+def test_each_mode_runs_at_its_own_quality(tmp_path, monkeypatch):
     from prismix import quality
 
     monkeypatch.setattr(quality, "SETTINGS_FILE", tmp_path / "settings.json")
     monkeypatch.setattr(quality, "device", lambda: "cpu")
     with make_client(tmp_path, monkeypatch) as c:
+        assert c.get("/api/models").json()["default"] == "bs_roformer_sw"
+        assert c.get("/api/quality", params={"model": "bs_roformer_sw"}).json()["current"] == "max"
         r = c.get("/api/quality", params={"model": "htdemucs_ft"}).json()
-        assert r["current"] == "standard"
+        assert r["current"] == "fast"
         times = [lv["timeSec"] for lv in r["levels"]]
         assert times == sorted(times) and times[0] < times[-1]
-        assert c.put("/api/quality", json={"quality": "high"}).json() == {"current": "high"}
-        assert c.get("/api/quality").json()["current"] == "high"
-        assert c.put("/api/quality", json={"quality": "nope"}).status_code == 400
+        assert c.get("/api/quality").json()["current"] == "max"
         assert c.get("/api/quality", params={"model": "mix"}).status_code == 400
 
 
@@ -158,27 +158,25 @@ def test_quality_cost_and_speed(tmp_path, monkeypatch):
     assert quality._rtf("htdemucs_ft", "cpu")[1] is True
 
 
-def test_reprocess_queues_songs_not_made_at_the_quality(tmp_path, monkeypatch):
+def test_reprocess_gives_songs_without_a_default_split_one(tmp_path, monkeypatch):
     from prismix import band
 
     monkeypatch.setattr(band, "is_loopback", lambda h: True)
-    seed(tmp_path)
+    seed(tmp_path, "htdemucs_ft")
     with make_client(tmp_path, monkeypatch) as c:
         h = {"host": "testserver"}
-        assert c.post("/api/library/reprocess", json={"quality": "nope"}, headers=h).status_code == 400
         plan = c.post("/api/library/reprocess", json={"dryRun": True}, headers=h).json()
-        assert plan["songs"] == 1 and plan["seconds"] > 0
+        assert plan["songs"] == 1 and plan["seconds"] > 0 and plan["titles"] == ["T"]
         assert c.get("/api/jobs").json() == []  # a dry run queues nothing
         assert c.post("/api/library/reprocess", json={}, headers=h).json()["songs"] == 1
-        assert [j["kind"] for j in c.get("/api/jobs").json()] == ["resplit"]
+        assert [(j["kind"], j["model"]) for j in c.get("/api/jobs").json()] == [("stems", "bs_roformer_sw")]
 
 
-def test_reprocess_skips_songs_already_at_the_quality(tmp_path, monkeypatch):
+def test_reprocess_skips_songs_already_in_default_mode(tmp_path, monkeypatch):
     from prismix import band
 
     monkeypatch.setattr(band, "is_loopback", lambda h: True)
-    seed(tmp_path)
-    meta = tmp_path / VID / "htdemucs_6s" / "meta.json"
-    meta.write_text(json.dumps({"id": VID, "quality": "max", "stems": [{"file": "a.flac"}]}))
+    seed(tmp_path, "bs_roformer_sw")
+    (tmp_path / VID / "bs_roformer_sw" / "meta.json").write_text(json.dumps({"id": VID, "quality": "max", "stems": [{"file": "a.flac"}]}))
     with make_client(tmp_path, monkeypatch) as c:
         assert c.post("/api/library/reprocess", json={}, headers={"host": "testserver"}).json()["songs"] == 0

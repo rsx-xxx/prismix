@@ -1783,58 +1783,47 @@ $('getapp-btn').addEventListener('click', async () => {
 });
 $('getapp-close').addEventListener('click', () => $('getapp').close());
 
-// Stem quality: sizes and times are computed by the server for this machine and the model picked on the home screen.
+// Split modes: Default (6 stems, best quality) and Fast (4 stems, quickest). Each is one model, and the server runs
+// every model at its own quality. The hidden #quality select holds the choice for the rest of the page.
 const fmtDur = (s) => (s < 90 ? `${s} s` : `${Math.round(s / 60)} min`);
+const MODE_TEXT = { bs_roformer_sw: ['Default', '6 stems · best quality'], htdemucs_ft: ['Fast', '4 stems · quickest'] };
+function paintModes() {
+  const cur = $('quality').value;
+  [...$('modes').children].forEach((b) => b.setAttribute('aria-checked', String(b.dataset.model === cur)));
+}
 async function loadQuality() {
+  paintModes();
   try {
     const q = await api(`/api/quality?model=${encodeURIComponent($('quality').value || state.defaultModel || '')}`);
-    const sel = $('q-sel');
-    sel.replaceChildren(...q.levels.map((l) => el('option', { value: l.id, textContent: `${l.label} · ~${fmtDur(l.timeSec)}`, title: l.hint, selected: l.id === q.current })));
-    const slowest = Math.max(...q.levels.map((l) => l.timeSec));
-    const paint = () => {
-      const cur = $('q-sel').value;
-      $('q-levels').replaceChildren(...q.levels.map((l) => el('li', { className: l.id === cur ? 'on' : '', title: l.hint },
-        el('span', { className: 'q-name', textContent: l.label }),
-        el('span', { className: 'q-bar' }, el('i', { style: `width:${Math.max(6, Math.round((l.timeSec / slowest) * 100))}%` })),
-        el('span', { className: 'q-time', textContent: `~${fmtDur(l.timeSec)}${l.cost > 1 ? ` · ${l.cost}×` : ''}` }),
-        el('span', { className: 'q-clean', title: `Stem cleanliness ${l.clean} of 4`, textContent: '●'.repeat(l.clean) + '○'.repeat(4 - l.clean) }))));
-      const lv = q.levels.find((l) => l.id === cur);
-      $('q-hint').textContent = lv ? `${lv.detail} (${lv.how})` : '';
-    };
-    paint();
-    $('q-sel').onchange = paint;
-    $('q-detail').hidden = false;
+    const lv = q.levels.find((l) => l.id === q.current);
     const note = q.measured ? 'measured on this machine' : `estimated for ${q.device.toUpperCase()}`;
-    $('q-est').textContent = `Per ${Math.round(q.seconds / 60)}-min song: ~${Math.round(q.sizeMB)} MB at any level, ${note}. Applies to new splits.`;
-    $('q-facts').textContent = `${q.format}: ${q.stems} stems × ~${q.stemMB} MB/min, the same size at every level. Higher levels average more shifted passes, which cancels bleed between stems and seams between windows, so only the time grows.`;
+    $('q-est').textContent = `Per ${Math.round(q.seconds / 60)}-min song: about ${fmtDur(lv.timeSec)} (${note}), ~${Math.round(q.sizeMB)} MB, ${q.stems} stems in lossless FLAC.`;
   } catch (err) { $('q-est').textContent = err.message; }
 }
-const reprocessCall = (dryRun) => api('/api/library/reprocess', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quality: 'max', dryRun }) });
-/** Shows how many songs are below Max, so the button says exactly what it will do. */
+const reprocessCall = (dryRun) => api('/api/library/reprocess', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dryRun }) });
+/** Shows how many songs lack a Default split, so the button says exactly what it will do. */
 async function countReprocess() {
   const btn = $('q-all');
   try {
     const plan = await reprocessCall(true);
-    btn.textContent = plan.songs ? `Reprocess ${plan.songs} song${plan.songs > 1 ? 's' : ''} at Max…` : 'Reprocess all at Max…';
+    btn.textContent = plan.songs ? `Upgrade ${plan.songs} song${plan.songs > 1 ? 's' : ''} to Default…` : 'Upgrade library to Default…';
     btn.disabled = !plan.songs;
-    $('q-all-note').textContent = plan.songs ? `About ${fmtDur(plan.seconds)} in total` : 'Every song is already at Max';
+    btn.title = plan.titles.join('\n');
+    $('q-all-note').textContent = plan.songs ? `About ${fmtDur(plan.seconds)} in total` : 'Every song has a Default split';
   } catch (err) { $('q-all-note').textContent = err.message; }
 }
 $('q-all').addEventListener('click', async () => {
   const note = $('q-all-note');
-  const call = reprocessCall;
   try {
-    const plan = await call(true);
-    if (!plan.songs) { note.textContent = 'Every song is already at Max'; return; }
-    if (!confirm(`Split ${plan.songs} song${plan.songs > 1 ? 's' : ''} again at Max quality? It takes about ${fmtDur(plan.seconds)} in total on this computer. Songs stay playable meanwhile; copies already in the band cloud keep the old stems until you upload them again.`)) return;
-    await call(false);
+    const plan = await reprocessCall(true);
+    if (!plan.songs) { note.textContent = 'Every song has a Default split'; return; }
+    if (!confirm(`Split ${plan.songs} song${plan.songs > 1 ? 's' : ''} in Default mode (6 stems, best quality)? It takes about ${fmtDur(plan.seconds)} in total on this computer. Songs stay playable meanwhile and keep their current stems too; copies already in the band cloud keep the old stems until you upload them again.`)) return;
+    await reprocessCall(false);
     note.textContent = `${plan.songs} queued, see the queue`;
     queue.refresh();
     countReprocess();
   } catch (err) { note.textContent = err.message; }
 });
-const putQuality = () => api('/api/quality', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quality: $('q-sel').value }) }).catch((err) => notice(err.message));
-$('q-sel').addEventListener('change', putQuality);
 $('settings-btn').addEventListener('click', () => { if (!settingsPanel.hidden) countReprocess(); });
 $('quality').addEventListener('change', () => { if (splitDlg.open) loadQuality(); });
 window.addEventListener('beforeunload', savePrefs);
@@ -1847,7 +1836,15 @@ window.addEventListener('beforeunload', savePrefs);
     try { $('task').value = localStorage.getItem('stems:task') || 'all'; } catch { /* ignore */ }
     syncTask();
     state.defaultModel = m.default;
-    $('quality').replaceChildren(...m.models.filter((x) => x.id !== 'mix' && !x.legacy).map((x) => el('option', { value: x.id, textContent: x.label, title: x.hint, selected: x.id === m.default })));
+    const modes = m.models.filter((x) => x.id !== 'mix' && !x.legacy && MODE_TEXT[x.id]).sort((x, y) => (x.id === m.default ? -1 : y.id === m.default ? 1 : 0));
+    $('quality').replaceChildren(...modes.map((x) => el('option', { value: x.id, selected: x.id === m.default })));
+    $('modes').replaceChildren(...modes.map((x) => {
+      const b = el('button', { type: 'button', role: 'radio', title: x.hint }, el('b', { textContent: MODE_TEXT[x.id][0] }), el('span', { textContent: MODE_TEXT[x.id][1] }));
+      b.dataset.model = x.id;
+      b.addEventListener('click', () => { $('quality').value = x.id; $('quality').dispatchEvent(new Event('change')); paintModes(); });
+      return b;
+    }));
+    paintModes();
   } catch (err) {
     notice(err.message);
   }
