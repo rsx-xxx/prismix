@@ -306,8 +306,8 @@ async function loadTrack(id, model) {
         if (!OFFLINE && off.have.has(id)) droid?.offlineRefreshTab?.(id, store.pin || ''); // the copy saved on the phone follows the host's tab
         for (const [k, p] of Object.entries(d.tracks)) p.kind ||= k.replace(/\d+$/, '');
         // a part the user imported (their own file or a Soundslice slice) opens first, in their instrument when it has one; the rest stay in the picker
-        const mine = Object.keys(d.tracks).filter((k) => !d.tracks[k].auto && ['file', 'soundslice'].includes(d.tracks[k].source || d.source));
-        S.part = mine.find((k) => d.tracks[k].kind === roleKey()) || mine[0]
+        const imported = Object.keys(d.tracks).filter((k) => !d.tracks[k].auto && ['file', 'soundslice'].includes(d.tracks[k].source || d.source));
+        S.part = imported.find((k) => d.tracks[k].kind === roleKey()) || imported[0]
           || (d.tracks[S.part] ? S.part : firstOf(d, roleKey()) || Object.keys(d.tracks)[0]);
         chrome();
         if (S.view === 'tab') render();

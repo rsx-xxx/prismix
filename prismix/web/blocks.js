@@ -45,7 +45,10 @@ export function createBlocks() {
   const shown = (id) => (id === 'video' ? videoShown() : !isOff(id) && !isOut(id));
   const setVideo = (on) => { if (on !== videoShown() && !$('video-btn').hidden) $('video-btn').click(); };
 
+  const readable = () => reading.map((id) => nodes[id].hidden).join(); // the phone switch lists the blocks that exist
+  let seen = '';
   function apply() {
+    seen = readable();
     own.forEach((id) => { nodes[id].classList.toggle('off', isOff(id)); nodes[id].classList.toggle('out', isOut(id)); });
     for (const b of pv.children) { b.hidden = nodes[b.dataset.view].hidden; b.setAttribute('aria-pressed', String(b.dataset.view === phoneView())); }
     pv.hidden = reading.filter((id) => !nodes[id].hidden).length < 2;
@@ -82,7 +85,7 @@ export function createBlocks() {
   }
   function sync() {
     const nowOut = own.filter((id) => nodes[id].classList.contains('out')).join();
-    if (nowOut !== own.filter(isOut).join()) { apply(); return; }
+    if (nowOut !== own.filter(isOut).join() || seen !== readable()) { apply(); return; }
     const lead = leader();
     const visible = Object.keys(nodes).filter((k) => k !== 'video' && !nodes[k].hidden && !nodes[k].classList.contains('off') && !nodes[k].classList.contains('out'));
     // lyrics and chords read as one block when both are on screen, so they are framed together

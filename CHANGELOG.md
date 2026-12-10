@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.73.1
+
+The Tab button is back on the phone page the apps open from a host: since 0.69.1 a script error hid it for every song, even ones with a tab. On the main page at phone width, the Lyrics / Chords / Tabs switch from 0.71.0 now appears once a song loads, and lists Tabs as soon as the tab arrives. The band cloud page needs no update beyond 0.70.0's, and the cloud's sign-in check now also refuses a member on the old Android 0.70.1 probe.
+
 ## 0.73.0
 
 Two split modes with their own buttons in the split dialog: Default (6 stems, always the best quality) and Fast (4 stems, always the quickest pass). The separate stems and quality menus are gone; each mode runs at its own quality, and the dialog shows the time and size for the one picked. Default is now chosen on every computer, including one without a GPU, where it is slow. In Settings, "Library quality" counts the songs that have no Default split, lists them on hover, and splits them in Default mode with one button; their existing stems stay playable.

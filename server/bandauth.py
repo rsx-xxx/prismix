@@ -981,10 +981,16 @@ def make_handler(app):
     return Handler
 
 
+# Prismix 0.70.1, the published Android app, signs in by committing this song id.
+# A member must be refused. An admin is allowed through and then rejected for the
+# empty manifest. The app reads 403 as a member and 400 as the admin token.
+PROBE_SONG = "AAAAAAAAAAA"
+
+
 def decide(app, method, path, who, auth_status):
     """Authorization decision shared by forward_auth and direct API calls."""
     try:
-        kind, _, _ = parse_public_path(path)
+        kind, song_id, _ = parse_public_path(path)
     except BadPath:
         return (400 if auth_status == 200 else auth_status), who
     if auth_status != 200:
@@ -995,6 +1001,8 @@ def decide(app, method, path, who, auth_status):
             return 405, who
         if method == "DELETE" and who[1] != "admin":
             return 403, who  # every member may publish; removing a song for everyone stays with the admin
+        if method == "POST" and kind == "commit" and song_id == PROBE_SONG and who[1] != "admin":
+            return 403, who
         return 200, who
     if method not in ("GET", "HEAD"):
         return 405, who
