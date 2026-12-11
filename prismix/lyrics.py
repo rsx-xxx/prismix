@@ -149,6 +149,11 @@ def _from_description(desc: str, base_title: str) -> list[tuple[str | None, str 
     return [(a, t) for a, t in out if a or t]
 
 
+def _tidy_title(title: str) -> str:
+    """'Song (Live At Resonant Arts)' -> 'Song': a release tag in brackets is not part of the name LRCLIB knows."""
+    return re.sub(r"\s+", " ", _ALT.sub(" ", title)).strip(" -_.") or title
+
+
 def candidates(info: dict) -> list[tuple[str | None, str]]:
     """Ordered (artist, title) guesses; artist None means 'search by title alone'."""
     artist, title = guess(info)
@@ -190,7 +195,7 @@ def candidates(info: dict) -> list[tuple[str | None, str]]:
         if not t or key in seen or not uploads._tokens(t):
             continue
         seen.add(key)
-        out.append((a or None, t))
+        out.append((a or None, _tidy_title(t)))
     return out[:MAX_CANDIDATES]
 
 
@@ -298,6 +303,26 @@ def _originals(client: httpx.Client, info: dict) -> list[dict]:
                         and all(h.get("id") != o.get("id") for o in out):
                     out.append(h)
     return out[:MAX_ORIGINALS]
+
+
+def artist_fits(info: dict, hit: dict) -> bool:
+    """Does the artist of a found entry share a word with who the upload says made it? Unknown names fit."""
+    channel = re.sub(r"\s*-\s*Topic$", "", info.get("channel") or "")
+    names = [guess(info)[0], channel, *(info.get("tags") or [])[:4]]
+    known = uploads._tokens(" ".join(n for n in names if n != "Uploaded file"))
+    return not known or not (theirs := uploads._tokens(hit.get("artistName") or "")) or bool(known & theirs)
+
+
+def sung_by_hit(video_id: str, info: dict, hit: dict) -> tuple[bool, dict | None]:
+    """(plausible, recognised): a title-only hit by an unrelated artist is kept only when the words sung in this
+    recording are mostly the words of that entry (the same title is shared by many songs). Unverifiable = kept."""
+    try:
+        heard = transcribe.transcribe(video_id, _allow_words(info))
+    except transcribe.TranscribeError as e:
+        log.info("cannot verify %s: %s", video_id, e)
+        return True, None
+    words = [w for ln in heard["lines"] for w in _words(ln.get("text") or "")]
+    return len(words) < 8 or heard_match(words, hit) >= MIN_HEARD_MATCH, heard
 
 
 def find_original(info: dict, heard_lines: list[dict]) -> tuple[dict, float] | None:
@@ -524,7 +549,9 @@ def lookup(video_id: str, query: str | None = None, *, refresh: bool = False, li
                                 original = {"artist": hit.get("artistName"), "title": hit.get("trackName"), "match": round(score, 2)}
                         except transcribe.TranscribeError as e:
                             log.info("cannot verify cover %s: %s", video_id, e)
-                    hit = hit or _guess_and_fetch(info, duration)
+                    if not hit and (hit := _guess_and_fetch(info, duration)) and not artist_fits(info, hit):
+                        ok, heard = sung_by_hit(video_id, info, hit)
+                        hit = hit if ok else None
             except httpx.HTTPError as e:
                 if query:
                     raise LyricsError("Could not reach the lyrics service. Check your connection.") from e

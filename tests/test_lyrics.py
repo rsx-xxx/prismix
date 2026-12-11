@@ -97,3 +97,28 @@ def test_looped_whisper_line_is_detected():
 
     assert transcribe._looped("город город город город город город город")
     assert not transcribe._looped("мы идём по городу вместе с тобой")
+
+
+MAYAK = {
+    "title": "Маяк (Live At Resonant Arts)", "channel": "Обстоятельства - Topic", "tags": ["Обстоятельства", "Тося Чайкина"],
+    "description": "Provided to YouTube by ONErpm\n\nМаяк (Live At Resonant Arts) · Обстоятельства · Тося Чайкина\n\nLive at Resonant Arts\n",
+}
+
+
+def test_release_tag_is_dropped_from_the_asked_title():
+    assert lyrics.candidates(MAYAK)[0] == ("Обстоятельства", "Маяк")
+
+
+def test_artist_fits_rejects_a_namesake_song_by_another_artist():
+    assert lyrics.artist_fits(MAYAK, {"artistName": "Обстоятельства"})
+    assert not lyrics.artist_fits(MAYAK, {"artistName": "Sagath"})
+    assert lyrics.artist_fits({"title": "x", "channel": "Uploaded file"}, {"artistName": "Anyone"})
+
+
+def test_title_only_hit_is_kept_only_when_the_sung_words_match(monkeypatch):
+    hit = {"artistName": "Sagath", "plainLyrics": "водная гладь успокоится боль под нею укроется " * 3}
+    sung = lambda text: {"lines": [{"text": text}]}
+    monkeypatch.setattr(lyrics.transcribe, "transcribe", lambda *_: sung("от больших ветров сквозь злые волны я слышу голос"))
+    assert lyrics.sung_by_hit("v", MAYAK, hit)[0] is False
+    monkeypatch.setattr(lyrics.transcribe, "transcribe", lambda *_: sung("водная гладь успокоится боль под нею укроется"))
+    assert lyrics.sung_by_hit("v", MAYAK, hit)[0] is True
