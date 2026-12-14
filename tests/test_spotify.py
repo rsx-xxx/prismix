@@ -106,3 +106,11 @@ def test_score_penalises_other_peoples_uploads_and_wrong_length():
     long_cut = {"title": "Band - Song (Official Video)", "channel": "Band", "duration": 400}
     assert spotify.score(want, own) > spotify.score(want, stranger)
     assert spotify.score(want, own) > spotify.score(want, long_cut)
+
+
+def test_collection_cover_is_the_largest_picture(monkeypatch):
+    monkeypatch.setattr(spotify, "_page", lambda kind, sid: {
+        "title": "Mix", "coverArt": {"sources": [{"url": "https://i.scdn.co/image/big", "width": None}]},
+        "visualIdentity": {"image": [{"url": "https://image-cdn.spotifycdn.com/s", "maxWidth": 64}, {"url": "https://image-cdn.spotifycdn.com/m", "maxWidth": 300}]},
+        "trackList": [{"uri": "spotify:track:" + SID, "title": "Song", "subtitle": "A", "duration": 1000, "entityType": "track"}]})
+    assert spotify.tracks("playlist", SID)["cover"] == "https://image-cdn.spotifycdn.com/m"

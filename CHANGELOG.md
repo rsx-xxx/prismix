@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.74.0
+
+A playlist imported from YouTube or Spotify now keeps the cover it has there, and you can set your own: a Cover button on the playlist page takes any picture (kept small and synced to your other devices and the band cloud), Reset cover goes back. The processing queue marks a split that is not in the Default mode, such as Fast, with an orange tag and edge, and the dock turns orange while one is waiting. A key change no longer lets the original key leak out: while the new key is being prepared the stems go quiet instead of playing the old pitch and then jumping, a phone that repeats the host's loop no longer restarts the sound every couple of seconds, and if the key cannot be prepared the key resets to the original in the display too. A new test keeps the stretch engine honest through pauses, seeks, tempo changes and loops.
+
 ## 0.73.2
 
 Lyrics for a streaming release titled like "Маяк (Live At Resonant Arts)" no longer come from a different song with the same name. The release tag in brackets is dropped from the asked title, so the real artist's entry is found, and a title-only match by an unrelated artist is now kept only when the words sung in the recording agree with it.

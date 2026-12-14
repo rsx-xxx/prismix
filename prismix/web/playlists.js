@@ -72,7 +72,7 @@ export function createPlaylists({ api, library, startProcess, openTrack, notice,
     return r;
   }
 
-  function showItems(title, items, more, url) {
+  function showItems(title, items, more, url, cover = '') {
     let count = 0;
     const list = el('div', { className: 'pl-list' }, ...items.map((i) => row(i, ++count)));
     const back = el('button', { className: 'btn small ghost', type: 'button', textContent: '← Playlists', onclick: home });
@@ -84,7 +84,7 @@ export function createPlaylists({ api, library, startProcess, openTrack, notice,
         else {
           const all = [...items];
           while (more) { const next = await more(); all.push(...next.items); if (!next.more) break; }
-          await saveAll(title, all);
+          await saveAll(title, all, cover);
         }
         dlg.close();
       } catch (e) { notice(e.message); save.disabled = false; }
@@ -101,7 +101,7 @@ export function createPlaylists({ api, library, startProcess, openTrack, notice,
     body.replaceChildren(...kids);
   }
 
-  async function openPlaylist(id, title) {
+  async function openPlaylist(id, title, thumb = '') {
     status('Loading…');
     let page;
     const load = async () => {
@@ -114,7 +114,7 @@ export function createPlaylists({ api, library, startProcess, openTrack, notice,
     };
     try {
       const first = await load();
-      showItems(title, first.items, first.more ? load : null);
+      showItems(title, first.items, first.more ? load : null, null, thumb);
     } catch (e) { fail(e); }
   }
 
@@ -128,7 +128,7 @@ export function createPlaylists({ api, library, startProcess, openTrack, notice,
         const b = el('button', { type: 'button', className: 'pl-card' },
           p.thumb ? el('img', { src: p.thumb, alt: '', loading: 'lazy' }) : el('div', { className: 'pl-ph' }),
           el('b', { textContent: p.title }), el('small', { className: 'muted', textContent: p.count == null ? '' : `${p.count} videos` }));
-        b.addEventListener('click', () => openPlaylist(p.id, p.title));
+        b.addEventListener('click', () => openPlaylist(p.id, p.title, p.thumb || ''));
         return b;
       })));
     } catch (e) { box.replaceChildren(el('p', { className: 'notice', textContent: e.message })); }

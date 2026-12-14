@@ -2,7 +2,7 @@
 // and the "add to playlist" picker used from library cards.
 
 import { instrumentMarks } from './instruments.js';
-import { paintCover } from './cover.js';
+import { coverFromFile, paintCover, paintPlaylistCover } from './cover.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = Object.assign(document.createElement(tag), props);
@@ -77,7 +77,7 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     $('pl-cards').replaceChildren(...lists.map((p) => {
       const first = p.items[0];
       const card = el('button', { type: 'button', className: 'plcard', title: p.name },
-        first ? art(el('img', { alt: '' }), first.id, true) : el('div', { className: 'pl-ph' }),
+        first || p.cover ? paintPlaylistCover(el('img', { alt: '' }), p, { eager: true }) : el('div', { className: 'pl-ph' }),
         el('b', { textContent: p.name }), el('small', { className: 'muted', textContent: `${p.items.length} song${p.items.length === 1 ? '' : 's'}` }), ...[cloudChip(p)].filter(Boolean));
       card.addEventListener('click', () => { location.hash = `#/p/${p.id}`; });
       card.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes(SONG)) { e.preventDefault(); card.classList.add('drop'); } });
@@ -105,6 +105,10 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     current = id;
     $('plpage').hidden = false;
     $('pp-name').textContent = p.name;
+    const cv = $('pp-cover');
+    cv.hidden = !(p.cover || p.items[0]);
+    if (!cv.hidden) paintPlaylistCover(cv, p, { eager: true });
+    $('pp-cover-clear').hidden = !p.cover;
     $('pp-count').textContent = `${p.items.length} song${p.items.length === 1 ? '' : 's'}`;
     paintCloud(p);
     const rows = $('pp-list');
@@ -279,6 +283,19 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     if (!name) return;
     try { await api(`/api/playlists/${p.id}`, JSON_POST('PATCH', { name })); await load(); show(p.id); } catch (e) { notice(e.message); }
   });
+  const setCover = async (cover) => {
+    const p = find(current);
+    if (!p) return;
+    try { await api(`/api/playlists/${p.id}`, JSON_POST('PATCH', { cover })); await load(); show(p.id); } catch (e) { notice(e.message); }
+  };
+  $('pp-cover-set').addEventListener('click', () => $('pp-cover-file').click());
+  $('pp-cover-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try { await setCover(await coverFromFile(file)); } catch (err) { notice(err.message); }
+  });
+  $('pp-cover-clear').addEventListener('click', () => setCover(''));
   $('pp-delete').addEventListener('click', async () => {
     const p = find(current);
     if (!p || !confirm(`Delete the playlist "${p.name}"? The songs stay in your library.`)) return;
@@ -315,8 +332,8 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
   $('addpl-close').addEventListener('click', () => dlg.close());
 
   /** Save songs (e.g. a YouTube playlist) as a playlist and queue every one for processing. */
-  async function save(name, items) {
-    const pl = await api('/api/playlists', JSON_POST('POST', { name, items }));
+  async function save(name, items, cover = '') {
+    const pl = await api('/api/playlists', JSON_POST('POST', { name, items, cover }));
     await api(`/api/playlists/${pl.id}/process?model=${encodeURIComponent(quality())}`, { method: 'POST' });
     await load();
     location.hash = `#/p/${pl.id}`;

@@ -63,3 +63,11 @@ def test_cancel_stops_a_running_job_and_drops_a_waiting_one():
 
     err, again, running = asyncio.run(run())
     assert err == "Cancelled" and again is False and running is None
+
+
+def test_queue_names_a_level_that_is_not_default():
+    fast = jobs.Job("a" * 11, "htdemucs_ft").snapshot()
+    assert (fast["level"], fast["levelDefault"]) == ("Fast", False)
+    default = jobs.Job("a" * 11, "bs_roformer_sw").snapshot()
+    assert default["levelDefault"] is True
+    assert jobs.Job("a" * 11, "htdemucs_ft", kind="analyze").snapshot()["level"] is None

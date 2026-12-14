@@ -117,7 +117,10 @@ def test_artist_fits_rejects_a_namesake_song_by_another_artist():
 
 def test_title_only_hit_is_kept_only_when_the_sung_words_match(monkeypatch):
     hit = {"artistName": "Sagath", "plainLyrics": "водная гладь успокоится боль под нею укроется " * 3}
-    sung = lambda text: {"lines": [{"text": text}]}
+
+    def sung(text):
+        return {"lines": [{"text": text}]}
+
     monkeypatch.setattr(lyrics.transcribe, "transcribe", lambda *_: sung("от больших ветров сквозь злые волны я слышу голос"))
     assert lyrics.sung_by_hit("v", MAYAK, hit)[0] is False
     monkeypatch.setattr(lyrics.transcribe, "transcribe", lambda *_: sung("водная гладь успокоится боль под нею укроется"))

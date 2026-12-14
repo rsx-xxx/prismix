@@ -70,9 +70,13 @@
       <section id="plpage" class="plpage" hidden>
         <div class="pp-head">
           <button class="icon-btn" id="pp-back" type="button" aria-label="Back to library"><svg viewBox="0 0 24 24" width="20" height="20"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <img id="pp-cover" class="pp-cover" alt="" hidden>
           <div class="th-text"><h1 id="pp-name"></h1><p class="muted"><span id="pp-count"></span> <span id="pp-status"></span></p></div>
           <button class="btn primary" id="pp-process" type="button" title="Split and analyse every song that is not prepared yet">Process all</button>
           <button class="btn ghost" id="pp-rename" type="button">Rename</button>
+          <button class="btn ghost" id="pp-cover-set" type="button" title="Choose a picture for this playlist">Cover</button>
+          <button class="btn ghost" id="pp-cover-clear" type="button" title="Go back to the cover the playlist had, or the first song's" hidden>Reset cover</button>
+          <input id="pp-cover-file" type="file" accept="image/*" hidden>
           <button class="btn ghost" id="pp-delete" type="button">Delete</button>
         </div>
         <div id="pp-list" class="pp-list"></div>

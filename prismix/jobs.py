@@ -7,7 +7,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from . import align, analysis, pipeline, transcribe
+from . import align, analysis, pipeline, quality, transcribe
 from .quality import QUALITIES
 
 log = logging.getLogger(__name__)
@@ -23,6 +23,10 @@ STAGES = {
     "analyze": (0.74, 1.0),
     "done": (1.0, 1.0),
 }
+
+
+# What a separation job is called in the queue.
+LEVEL_LABEL = {"bs_roformer_sw": "Default", "htdemucs_ft": "Fast", "htdemucs_6s": "Old 6-stem", "mix": "Chords only"}
 
 
 class Preempted(BaseException):
@@ -60,6 +64,8 @@ class Job:
             "videoId": self.video_id,
             "model": self.model,
             "kind": self.kind,
+            "level": LEVEL_LABEL.get(self.model, self.model) if self.kind in ("split", "stems", "resplit") else None,
+            "levelDefault": self.model == quality.default_model(),
             "stage": "error" if self.error else self.stage,
             "progress": round(self.progress, 4),
             "message": self.error or self.message,

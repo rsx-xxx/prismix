@@ -94,11 +94,13 @@ class PlaylistItem(BaseModel):
 
 class PlaylistCreate(BaseModel):
     name: str = Field(default="Playlist", max_length=200)
+    cover: str = Field(default="", max_length=playlists.MAX_COVER)
     items: list[PlaylistItem] = Field(default_factory=list, max_length=500)
 
 
 class PlaylistPatch(BaseModel):
     name: str | None = Field(default=None, max_length=200)
+    cover: str | None = Field(default=None, max_length=playlists.MAX_COVER)  # "" removes it
     order: list[str] | None = Field(default=None, max_length=500)
 
 
@@ -782,7 +784,8 @@ def create_app() -> FastAPI:
 
     @app.post("/api/playlists")
     def playlists_create(req: PlaylistCreate, bg: BackgroundTasks):
-        pl = playlists.create(req.name, [i.model_dump() for i in req.items])
+        cover = req.cover if req.cover.startswith("data:") else playlists.fetch_cover(req.cover)
+        pl = playlists.create(req.name, [i.model_dump() for i in req.items], cover=cover)
         bg.add_task(cloud.sync_playlists_quiet)
         return pl
 
@@ -800,7 +803,8 @@ def create_app() -> FastAPI:
             raise HTTPException(502, str(e)) from e
         if not data["items"]:
             raise HTTPException(404, "That playlist is empty or private")
-        pl = playlists.create(data["title"] or "Playlist", data["items"], source=url)
+        cover = await asyncio.to_thread(playlists.fetch_cover, data.get("cover") or "")
+        pl = playlists.create(data["title"] or "Playlist", data["items"], source=url, cover=cover)
         bg.add_task(cloud.sync_playlists_quiet)
         for it in pl["items"]:
             _start(it["id"], req.model, req.tasks)
@@ -832,7 +836,7 @@ def create_app() -> FastAPI:
 
     @app.patch("/api/playlists/{pid}")
     def playlists_patch(pid: str, req: PlaylistPatch, bg: BackgroundTasks):
-        pl = playlists.update(pid, name=req.name, order=req.order)
+        pl = playlists.update(pid, name=req.name, order=req.order, cover=req.cover)
         if not pl:
             raise HTTPException(404, "Not found")
         bg.add_task(cloud.sync_playlists_quiet)

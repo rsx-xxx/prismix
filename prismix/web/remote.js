@@ -1193,6 +1193,7 @@ function plMerge(a, b) {
     if (cur && cur.updated >= updated) continue;
     best.set(p.id, p.deleted ? { id: p.id, updated, deleted: true }
       : { id: p.id, updated, name: String(p.name || 'Playlist').trim().slice(0, 80) || 'Playlist', source: String(p.source || '').slice(0, 400),
+        cover: /^(https:\/\/\S{4,500}|data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$/.test(p.cover || '') && p.cover.length <= 220000 ? p.cover : '',
         items: [...new Map((p.items || []).filter((i) => i && /^[\w-]{11}$/.test(i.id)).map((i) => [i.id, { id: i.id, title: String(i.title || '').slice(0, 200), channel: String(i.channel || '').slice(0, 120), duration: Number(i.duration) || 0 }])).values()].slice(0, 500) });
   }
   const now = Date.now() / 1000;
@@ -1323,7 +1324,8 @@ function paintPlaylists() {
     name.onkeydown = (e) => { if (e.key === 'Enter') add.onclick(); };
     box.replaceChildren(...(editable ? [el('div', { className: 'pl-top' }, name, add)] : []),
       ...(lists.length ? [el('ul', { className: 'lib' }, ...lists.map((p) => {
-        const img = p.items[0] ? coverImg(p.items[0].id, true) : el('img', { className: 'cover none', alt: '' });
+        const img = p.cover ? el('img', { className: 'cover', alt: '', src: p.cover, onerror: (e) => { e.target.removeAttribute('src'); } })
+          : p.items[0] ? coverImg(p.items[0].id, true) : el('img', { className: 'cover none', alt: '' });
         const li = el('li', { className: S.pl?.id === p.id ? 'on' : '' }, img,
           el('span', { className: 'meta' }, el('b', { textContent: p.name }), el('small', { textContent: `${p.items.length} songs` })));
         li.onclick = () => { plView = p.id; plAdding = false; paintPlaylists(); };

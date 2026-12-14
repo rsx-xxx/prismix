@@ -116,7 +116,9 @@ def playlist(url: str, limit: int = 200) -> dict:
                 "channel": e.get("channel") or e.get("uploader") or "",
                 "duration": e.get("duration"),
             })
-    return {"title": (res or {}).get("title") or "Playlist", "items": items}
+    thumbs = [t for t in (res or {}).get("thumbnails") or [] if str(t.get("url", "")).startswith("https://")]
+    cover = max(thumbs, key=lambda t: t.get("width") or 0, default={}).get("url", "")
+    return {"title": (res or {}).get("title") or "Playlist", "cover": cover, "items": items}
 
 
 _channel_cache: dict[str, tuple[float, list[dict]]] = {}

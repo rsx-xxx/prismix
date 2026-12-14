@@ -2,7 +2,7 @@ import json
 
 from fastapi.testclient import TestClient
 
-from prismix import analysis, library, server
+from prismix import analysis, jobs, library, pipeline, playlists, server
 
 VID = "dQw4w9WgXcQ"
 
@@ -10,6 +10,8 @@ VID = "dQw4w9WgXcQ"
 def make_client(tmp_path, monkeypatch):
     monkeypatch.setattr(library, "LIBRARY_DIR", tmp_path)
     monkeypatch.setattr(server, "LIBRARY_DIR", tmp_path)
+    # a queued job must not load a real model on the seeded stand-in files (that hangs or crashes the interpreter)
+    monkeypatch.setattr(jobs.JobManager, "_execute", lambda self, job: job.update("done", 1.0, "Ready"))
     return TestClient(server.create_app())
 
 
@@ -180,3 +182,33 @@ def test_reprocess_skips_songs_already_in_default_mode(tmp_path, monkeypatch):
     (tmp_path / VID / "bs_roformer_sw" / "meta.json").write_text(json.dumps({"id": VID, "quality": "max", "stems": [{"file": "a.flac"}]}))
     with make_client(tmp_path, monkeypatch) as c:
         assert c.post("/api/library/reprocess", json={}, headers={"host": "testserver"}).json()["songs"] == 0
+
+
+def test_playlist_cover_set_cleared_and_validated(tmp_path, monkeypatch):
+    seed(tmp_path)
+    pic = "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+    with make_client(tmp_path, monkeypatch) as c:
+        pl = c.post("/api/playlists", json={"name": "A", "items": [{"id": VID}], "cover": pic}).json()
+        assert pl["cover"] == pic
+        assert c.patch(f"/api/playlists/{pl['id']}", json={"cover": "javascript:alert(1)"}).json()["cover"] == ""
+        assert c.patch(f"/api/playlists/{pl['id']}", json={"cover": pic}).json()["cover"] == pic
+        assert c.patch(f"/api/playlists/{pl['id']}", json={"name": "B"}).json()["cover"] == pic  # untouched by a rename
+        assert c.get("/api/playlists").json()[0]["cover"] == pic
+        assert c.patch(f"/api/playlists/{pl['id']}", json={"cover": ""}).json()["cover"] == ""
+
+
+def test_import_keeps_the_original_cover(tmp_path, monkeypatch):
+    seed(tmp_path)
+    monkeypatch.setattr(pipeline, "playlist", lambda url: {"title": "T", "cover": "https://i.ytimg.com/x.jpg", "items": [{"id": VID, "title": "S"}]})
+    monkeypatch.setattr(playlists, "fetch_cover", lambda url: url)
+    with make_client(tmp_path, monkeypatch) as c:
+        pl = c.post("/api/playlists/import", json={"url": "https://www.youtube.com/playlist?list=PL123456789"}).json()
+        assert pl["cover"] == "https://i.ytimg.com/x.jpg"
+
+
+def test_cover_merge_survives_cloud_round_trip():
+    from prismix import playlists
+    pic = "data:image/png;base64,iVBORw0KGgo="
+    got = playlists.merge([{"id": "0123456789", "name": "A", "items": [], "updated": 5, "cover": pic}], [])
+    assert got[0]["cover"] == pic
+    assert playlists.fetch_cover("https://evil.example/x.jpg") == ""  # only the known image hosts are fetched

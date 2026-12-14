@@ -80,8 +80,16 @@ def _page(kind: str, sid: str) -> dict:
         raise pipeline.PipelineError("Could not read that Spotify link. It may be private or unavailable.") from e
 
 
+def _cover(ent: dict) -> str:
+    """The largest picture the embed page offers for a collection ('' for none)."""
+    pics = [*((ent.get("coverArt") or {}).get("sources") or []), *((ent.get("visualIdentity") or {}).get("image") or [])]
+    pics = [x for x in pics if isinstance(x, dict) and str(x.get("url", "")).startswith("https://")]
+    best = max(pics, key=lambda x: x.get("width") or x.get("maxWidth") or 0, default=None)
+    return best["url"] if best else ""
+
+
 def tracks(kind: str, sid: str) -> dict:
-    """{"title", "tracks": [{"id", "title", "artist", "duration"}]} (duration in seconds)."""
+    """{"title", "cover", "tracks": [{"id", "title", "artist", "duration"}]} (duration in seconds)."""
     ent = _page(kind, sid)
     if kind == "track":
         artist = ", ".join(a.get("name", "") for a in ent.get("artists") or [])
@@ -98,7 +106,7 @@ def tracks(kind: str, sid: str) -> dict:
            for r in rows[:MAX_TRACKS] if r.get("title") and r.get("entityType", "track") == "track"]
     if not out:
         raise pipeline.PipelineError("That Spotify link has no songs, or it is private.")
-    return {"title": name, "tracks": out}
+    return {"title": name, "cover": _cover(ent), "tracks": out}
 
 
 def _words(s: str) -> str:
@@ -200,7 +208,7 @@ def resolve(url: str) -> dict:
     items = [m for m in matched if m]
     if not items:
         raise pipeline.PipelineError("No YouTube match found for those songs")
-    return {"title": data["title"], "items": items}
+    return {"title": data["title"], "cover": data.get("cover", ""), "items": items}
 
 
 def video_id(url: str) -> str:

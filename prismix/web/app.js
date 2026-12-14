@@ -92,7 +92,7 @@ const video = createVideo({ player, notice: (m, k) => notice(m, k) });
 const plPicker = createPlaylists({
   api, library: () => state.library, notice: (m, k) => notice(m, k),
   startProcess: (id) => startProcess(id, $('quality').value),
-  saveAll: (name, items) => plview.save(name, items),
+  saveAll: (name, items, cover) => plview.save(name, items, cover),
   importUrl: (url) => plview.importUrl(url),
   openTrack: (id) => { const it = state.library.find((i) => i.id === id); if (it) location.hash = `#/v/${id}/${it.models.find((m) => m !== 'mix') || it.models[0]}`; },
 });

@@ -13,6 +13,8 @@ from . import library
 _lock = threading.Lock()
 MAX_NAME = 80
 MAX_ITEMS = 500
+MAX_COVER = 220_000  # characters: a downscaled picture as a data URL, or a link
+_COVER_RE = re.compile(r"^(?:https://[^\s]{4,500}|data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$")
 TOMBSTONE_TTL = 90 * 86400  # a deleted playlist is remembered this long so the deletion reaches every device
 
 
@@ -49,6 +51,39 @@ def _clean(item: dict) -> dict | None:
     }
 
 
+def clean_cover(cover) -> str:
+    """The cover as stored: an https link or a small image data URL; anything else means "no cover"."""
+    cover = cover.strip() if isinstance(cover, str) else ""
+    return cover if len(cover) <= MAX_COVER and _COVER_RE.match(cover) else ""
+
+
+_COVER_HOSTS = ("scdn.co", "spotifycdn.com", "ytimg.com", "ggpht.com", "googleusercontent.com")
+_INLINE_MAX = 90_000  # bytes: a bigger picture stays a link, so the playlists file the cloud syncs stays small
+
+
+def fetch_cover(url: str) -> str:
+    """An imported playlist's own picture, kept with the playlist so it shows offline and on every device.
+    A small one becomes a data URL; a big or unreachable one stays a link ('' when it is not from a known image host)."""
+    import base64
+    from urllib.parse import urlparse
+
+    import httpx
+
+    url = clean_cover(url)
+    host = (urlparse(url).hostname or "").lower()
+    if not url.startswith("https://") or not any(host == h or host.endswith("." + h) for h in _COVER_HOSTS):
+        return ""
+    try:
+        with httpx.Client(timeout=10, follow_redirects=False) as c:
+            r = c.get(url, headers={"User-Agent": "Mozilla/5.0"})
+        kind = r.headers.get("content-type", "").split(";")[0].strip()
+        if r.status_code == 200 and kind in ("image/jpeg", "image/png", "image/webp") and len(r.content) <= _INLINE_MAX:
+            return f"data:{kind};base64,{base64.b64encode(r.content).decode()}"
+    except (httpx.HTTPError, OSError):
+        pass
+    return url
+
+
 def _name(name: str) -> str:
     return " ".join(str(name).split())[:MAX_NAME] or "Playlist"
 
@@ -79,7 +114,8 @@ def _sane(p) -> dict | None:
     if p.get("deleted"):
         return {**out, "deleted": True}
     items = _unique([c for i in p.get("items") or [] if isinstance(i, dict) and (c := _clean(i))])
-    return {**out, "name": _name(p.get("name") or ""), "source": str(p.get("source") or "")[:400], "items": items[:MAX_ITEMS]}
+    return {**out, "name": _name(p.get("name") or ""), "source": str(p.get("source") or "")[:400],
+            "cover": clean_cover(p.get("cover")), "items": items[:MAX_ITEMS]}
 
 
 def merge(a: list[dict], b: list[dict], now: float | None = None) -> list[dict]:
@@ -110,9 +146,9 @@ def absorb(remote: list[dict]) -> list[dict]:
         return merged
 
 
-def create(name: str, items: list[dict] | None = None, source: str = "") -> dict:
+def create(name: str, items: list[dict] | None = None, source: str = "", cover: str = "") -> dict:
     cleaned = _unique([c for i in items or [] if (c := _clean(i))])
-    pl = {"id": uuid.uuid4().hex[:10], "name": _name(name), "source": source[:400],
+    pl = {"id": uuid.uuid4().hex[:10], "name": _name(name), "source": source[:400], "cover": clean_cover(cover),
           "items": cleaned[:MAX_ITEMS], "updated": time.time()}
     with _lock:
         _write([*_read(), pl])
@@ -124,8 +160,8 @@ def _unique(items: list[dict]) -> list[dict]:
     return [i for i in items if not (i["id"] in seen or seen.add(i["id"]))]
 
 
-def update(pid: str, *, name: str | None = None, order: list[str] | None = None) -> dict | None:
-    """Rename, or reorder/trim to `order` (ids not in the playlist are ignored)."""
+def update(pid: str, *, name: str | None = None, order: list[str] | None = None, cover: str | None = None) -> dict | None:
+    """Rename, set the cover ("" clears it), or reorder/trim to `order` (ids not in the playlist are ignored)."""
     with _lock:
         all_ = _read()
         pl = _find(all_, pid)
@@ -133,6 +169,8 @@ def update(pid: str, *, name: str | None = None, order: list[str] | None = None)
             return None
         if name is not None:
             pl["name"] = _name(name)
+        if cover is not None:
+            pl["cover"] = clean_cover(cover)
         if order is not None:
             by_id = {i["id"]: i for i in pl["items"]}
             pl["items"] = [by_id[i] for i in dict.fromkeys(order) if i in by_id]

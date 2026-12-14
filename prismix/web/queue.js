@@ -13,7 +13,14 @@ export function createQueue({ $, api }) {
     st.className = 'pl-tag';
     const active = j.stage !== 'queued' && j.stage !== 'done' && j.stage !== 'error';
     st.textContent = j.stage === 'done' ? 'Done' : j.stage === 'error' ? 'Failed' : j.stage === 'queued' ? 'Waiting' : `${Math.round(j.progress * 100)}%`;
-    head.append(t, st);
+    if (j.level && !j.levelDefault) { // a split that is not in the Default mode stands out
+      const lv = document.createElement('span');
+      lv.className = 'pl-tag lvl';
+      lv.textContent = j.level;
+      lv.title = `Processing level: ${j.level}, not Default`;
+      li.classList.add('q-off');
+      head.append(t, lv, st);
+    } else head.append(t, st);
     const msg = document.createElement('small');
     msg.className = 'muted';
     msg.textContent = j.message || '';
@@ -56,6 +63,7 @@ export function createQueue({ $, api }) {
     if (!live.length) { setOpen(false); return; }
     const run = live.find((j) => j.stage !== 'queued') || live[0];
     const pct = run.stage === 'queued' ? 0 : Math.round(run.progress * 100);
+    dock.classList.toggle('q-off', live.some((j) => j.level && !j.levelDefault));
     $('queue-sum').textContent = `${run.title}${pct ? ` · ${pct}%` : ''}${live.length > 1 ? ` · +${live.length - 1} waiting` : ''}`;
     $('queue-bar').style.width = `${pct}%`;
     $('queue-list').replaceChildren(...live.map(row));

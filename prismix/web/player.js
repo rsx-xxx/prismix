@@ -229,8 +229,19 @@ export class StemPlayer extends EventTarget {
     if (!this.ctx) return;
     const stretch = this._needsStretch;
     if (stretch && !this._stretchOk) {
-      this._prepStretch().then(() => this._retune(), () => { this.tempo = 1; this.semitones = 0; this.cents = 0; this._emit('tune'); });
-      if (this.playing) return; // keep sounding on the direct engine until the stretch one is ready
+      this._prepStretch().then(() => this._retune(), () => this._stretchFailed());
+      if (this.playing) {
+        // The new key is not ready yet. A key change must never be heard as the original key for a few seconds and then
+        // jump, so the stems go quiet instead; the clock keeps running and the stretch engine joins at the right place.
+        if (this._engine === 'direct') {
+          const t = this.ctx.currentTime + 0.02;
+          this._anchor = { pos: this._positionAt(t), t };
+          this._stopDirect(t);
+          this._engine = 'prep';
+          this._rate = 1;
+        }
+        return;
+      }
     }
     if (!this.playing) { this._rate = stretch && this._stretchOk ? this.tempo : 1; return; }
     const t = this.ctx.currentTime + 0.02;
@@ -252,6 +263,13 @@ export class StemPlayer extends EventTarget {
     }
   }
 
+  /** The stretch engine could not be prepared (out of memory on a phone): fall back to the original sound and say so, never keep a key that is not heard. */
+  _stretchFailed() {
+    this.tempo = 1; this.semitones = 0; this.cents = 0; this.following = false;
+    this._retune();
+    this._emit('tune');
+  }
+
   /** Resume a suspended context (autoplay policy, phone call, background); false if it stays blocked. */
   async _wake() {
     const ctx = this.ctx;
@@ -267,7 +285,7 @@ export class StemPlayer extends EventTarget {
   async play({ at = null } = {}) {
     if (!this.ctx || this.playing) return;
     const ctx = this.ctx;
-    if (this._needsStretch) await this._prepStretch().catch(() => {});
+    if (this._needsStretch) await this._prepStretch().catch(() => this._stretchFailed());
     if (!(await this._wake()) || ctx !== this.ctx || this.playing) return this._emit('blocked'); // never claim to play while silent
     if (this._anchor.pos >= this.duration - 0.05) this._anchor.pos = this.loop?.a ?? 0;
     const stretch = this._needsStretch && this._stretchOk;
@@ -324,6 +342,8 @@ export class StemPlayer extends EventTarget {
     if (this._engine === 'stretch') {
       const params = { ...this._params(), output: t, input: pos, active: true };
       this._scheduleStretch(params);
+    } else if (this._engine === 'prep') {
+      // silent until the stretch engine is ready; it starts from the anchor
     } else {
       this._stopDirect(t);
       this._startDirect(t, pos);
@@ -385,7 +405,10 @@ export class StemPlayer extends EventTarget {
   setFormants(on) { this.formants = !!on; this._retune(); this._emit('tune'); }
 
   setLoop(a, b) {
-    this.loop = a != null && b != null && b - a > 0.2 ? { a, b } : null;
+    const next = a != null && b != null && b - a > 0.2 ? { a, b } : null;
+    // A phone repeats the host's loop with every state update; restarting the engines each time made the sound stutter.
+    if (next ? this.loop && Math.abs(this.loop.a - a) < 1e-3 && Math.abs(this.loop.b - b) < 1e-3 : !this.loop) return;
+    this.loop = next;
     this._retune();
     this._emit('loop');
   }

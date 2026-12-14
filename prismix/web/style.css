@@ -514,6 +514,11 @@ kbd { font: 12px var(--font); background: var(--surface-2); border: 1px solid va
 .pl-tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--accent); }
 .pl-tag.q { background: color-mix(in srgb, oklch(0.8 0.15 80) 22%, transparent); color: oklch(0.72 0.15 75); }
 .pl-tag.p { background: color-mix(in srgb, oklch(0.7 0.15 250) 22%, transparent); color: oklch(0.68 0.16 250); }
+.pl-tag.lvl { background: color-mix(in srgb, oklch(0.75 0.16 55) 30%, transparent); color: oklch(0.7 0.17 50); font-weight: 600; }
+.q-off { box-shadow: inset 3px 0 0 oklch(0.72 0.16 55); }
+.queue-list li.q-off { padding-left: 10px; }
+.qdock.q-off { border-color: oklch(0.72 0.16 55); }
+.q-head .pl-tag.lvl { margin-left: auto; }
 .pl-tag.n { background: var(--surface-2); color: var(--muted); }
 
 .capo-pick { display: inline-flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
@@ -739,6 +744,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .plcard img, .plcard .pl-ph { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--surface-2); }
 .plcard b { font-size: 14px; line-height: 1.25; }
 .pp-head { display: flex; align-items: center; gap: 12px; margin: 24px 0 16px; flex-wrap: wrap; }
+.pp-cover { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: var(--surface-2); flex: none; }
 .pp-head .th-text { flex: 1; min-width: 160px; }
 .pp-head h1 { font-size: 24px; margin: 0; }
 .pp-head p { margin: 2px 0 0; }
