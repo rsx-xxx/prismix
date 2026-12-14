@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 SDK=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
-BT=$SDK/build-tools/34.0.0
+BT=$SDK/build-tools/36.0.0
 JAR=$SDK/platforms/android-34/android.jar
 rm -rf build && mkdir -p build/classes build/gen build/assets
 # A member invite can be baked in, encrypted, from a gitignored file. CI has no such file, so published builds carry none.
@@ -17,8 +17,8 @@ if [ -f "$INVITE_FILE" ]; then
 fi
 sed "s/@@KEY@@/$KEYHEX/" src/app/Embedded.java > build/gen/Embedded.java
 SRC=$(ls src/app/*.java | grep -v '/Embedded.java$')
-javac --release 8 -g:none -Xlint:-options -cp "$JAR:lib/zxing-core-3.5.3.jar" -d build/classes $SRC build/gen/Embedded.java
-$BT/d8 --min-api 24 --lib "$JAR" --output build $(find build/classes -name '*.class') lib/zxing-core-3.5.3.jar
+javac --release 8 -g:none -Xlint:-options -cp "$JAR:lib/zxing-core-3.5.4.jar" -d build/classes $SRC build/gen/Embedded.java
+$BT/d8 --min-api 24 --lib "$JAR" --output build $(find build/classes -name '*.class') lib/zxing-core-3.5.4.jar
 VN=${PRISMIX_VERSION:-}
 VN=${VN#v}
 cp AndroidManifest.xml build/AndroidManifest.xml

@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.78.0
+
+Prismix now runs on Python 3.14 (3.11 to 3.14 are supported), and the desktop app bundle is built with it. The bundle failed its start-up check after the library updates because a new library the speech model needs (`kernels`) was not packed; it is now. The Android app is built with the current Android build tools and QR library, and the release workflow uses the current versions of its build actions.
+
 ## 0.77.0
 
 The Tabs view now draws guitar, bass and keys with alphaTab, the open-source notation engine behind many tab sites: real rhythm (stems, beams, rests, dotted notes, time signatures), hammer-ons and pull-offs, slides, palm mutes, dead notes, section names, tempo, tuning and the chords over each bar, in the light and dark themes. The playing bar gets a cursor, the view scrolls with the song and with the lyrics, and a click on a bar seeks there. Drums, and the fret editor (Edit), keep the compact classic view, and a Classic / Notation button switches any part between the two. Soundslice, recorded and imported parts all go through the same drawing. alphaTab shows a small "♪ alphaTab.net" credit above the score, as its terms ask.

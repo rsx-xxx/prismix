@@ -17,7 +17,7 @@ SEP = os.pathsep
 # Packages that load data files, native libraries or plugins PyInstaller cannot see by itself.
 COLLECT_ALL = [
     "demucs", "beat_this", "librosa", "soundfile", "pylibrb", "imageio_ffmpeg", "yt_dlp", "yt_dlp_ejs",
-    "transformers", "huggingface_hub", "einops", "rotary_embedding_torch", "beartype", "numba", "llvmlite",
+    "transformers", "kernels", "huggingface_hub", "einops", "rotary_embedding_torch", "beartype", "numba", "llvmlite",
     "lazy_loader", "wordfreq", "langcodes", "language_data", "webview", "uvicorn", "certifi", "zeroconf", "segno",
     "bs_roformer", "ml_collections", "torchaudio", "websockets", "muscriptor", "guitarpro", "mido", "rtmidi",  # bs_roformer reads data/*.json next to its code
 ]
