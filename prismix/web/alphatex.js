@@ -1,0 +1,120 @@
+// A part of the tab data -> alphaTex, the text alphaTab renders. Pure: no DOM, so it runs in tests too.
+// Guitar and bass become a tab staff, keys and other pitched parts a standard-notation staff; drums are not handled here (null).
+
+const SLOTS = 16; // slots per whole note: the grid the tab data is written on
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+export const noteName = (m) => `${NAMES[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 1}`;
+
+// Lengths in slots alphaTex can write: [slots, duration, dotted]
+const LENGTHS = [[24, 1, true], [16, 1, false], [12, 2, true], [8, 2, false], [6, 4, true], [4, 4, false], [3, 8, true], [2, 8, false], [1, 16, false]];
+
+/** `slots` of music as one or more beats' lengths, longest first (the first one is the sounding note, the rest are rests or ties). */
+export function split(slots) {
+  const out = [];
+  while (slots > 0) {
+    const l = LENGTHS.find(([n]) => n <= slots);
+    out.push(l);
+    slots -= l[0];
+  }
+  return out;
+}
+
+const beatTag = ([, dur, dotted], fx = []) => {
+  const all = dotted ? ['d', ...fx] : fx;
+  return `.${dur}${all.length ? `{${all.join(' ')}}` : ''}`;
+};
+const restOf = (slots) => split(slots).map((l) => `r${beatTag(l)}`);
+
+function timeSig(len) {
+  const slots = Math.round(len * SLOTS);
+  for (const den of [4, 8, 16]) {
+    const per = SLOTS / den;
+    if (slots % per === 0) return [slots / per, den];
+  }
+  return [slots, SLOTS];
+}
+
+const quote = (s) => `"${String(s).replace(/["\\\r\n]/g, ' ')}"`;
+
+/**
+ * @param part      { kind, name, tuning, bars: [{ len, n: [[pos, dur, [[string, fret, flags]], extra]], sig, mark }] }
+ * @param opts      { title, artist, bpm, chords: (bar) => [{ name, f }] }
+ * @returns {string|null} alphaTex, or null when the part cannot be shown (drums, nothing to show)
+ */
+export function toAlphaTex(part, opts = {}) {
+  if (!part || part.kind === 'drums' || !part.bars?.length) return null;
+  const fretted = part.kind === 'guitar' || part.kind === 'bass';
+  const pitchOf = (s, f) => part.tuning[s] + f;
+  const lines = [];
+  if (opts.title) lines.push(`\\title ${quote(opts.title)}`);
+  if (opts.artist) lines.push(`\\artist ${quote(opts.artist)}`);
+  if (opts.bpm) lines.push(`\\tempo ${Math.round(opts.bpm)}`);
+  lines.push('.', `\\track ${quote(part.name || part.kind)}`, `\\staff{${fretted ? 'tabs' : 'score'}}`);
+  if (fretted) lines.push(`\\tuning ${part.tuning.map(noteName).join(' ')}`);
+  else {
+    const all = part.bars.flatMap((b) => b.n.flatMap((n) => n[2].map(([s, f]) => pitchOf(s, f)))).sort((a, b) => a - b);
+    lines.push(`\\clef ${all.length && all[all.length >> 1] < 55 ? 'F4' : 'G2'}`);
+  }
+
+  // A hammer-on or pull-off is flagged on the note it arrives at; alphaTab wants it on the note it leaves.
+  const origin = new Set();
+  const last = new Map();
+  part.bars.forEach((b, i) => b.n.forEach((beat, k) => beat[2].forEach(([s, , flags = ''], m) => {
+    if (flags.includes('h') && last.has(s)) origin.add(last.get(s));
+    last.set(s, `${i}:${k}:${m}`);
+  })));
+
+  let sig = '';
+  const out = [];
+  part.bars.forEach((b, i) => {
+    const slots = Math.max(1, Math.round((b.len || 1) * SLOTS));
+    const ts = timeSig(b.len || 1).join(' ');
+    const head = [];
+    if (b.mark) head.push(`\\section ${quote(b.mark)}`);
+    if (ts !== sig) { head.push(`\\ts ${ts}`); sig = ts; }
+    const chords = (opts.chords?.(i) || []).map((c) => ({ at: Math.min(slots - 1, Math.round(c.f * slots)), name: c.name }));
+    const beats = [];
+    const onsets = [...new Set([...b.n.map((n) => Math.round(n[0] * slots)), ...chords.map((c) => c.at)])].sort((x, y) => x - y);
+    const byOnset = new Map();
+    b.n.forEach((beat, k) => { const at = Math.min(slots - 1, Math.round(beat[0] * slots)); if (!byOnset.has(at)) byOnset.set(at, { beat, k }); });
+    let cursor = 0;
+    for (const at of onsets) {
+      if (at < cursor) continue; // two beats closer than the grid: the later one is dropped
+      if (at > cursor) beats.push(...restOf(at - cursor));
+      const next = onsets.find((o) => o > at) ?? slots;
+      const hit = byOnset.get(at);
+      const room = next - at;
+      const ch = chords.find((c) => c.at === at);
+      const chordFx = ch ? [`ch ${quote(ch.name)}`] : [];
+      if (!hit) {
+        // a chord name over a silent spot is kept on a rest
+        beats.push(`r${beatTag(split(room)[0], chordFx)}`, ...restOf(room - split(room)[0][0]));
+        cursor = next;
+        continue;
+      }
+      const { beat, k } = hit;
+      const span = Math.max(1, Math.min(room, Math.round((beat[1] || 0) * slots) || room));
+      const lens = split(span);
+      const notes = beat[2].map(([s, f, flags = ''], m) => {
+        const fx = [];
+        if (flags.includes('s')) fx.push('sl');
+        if (flags.includes('m')) fx.push('pm');
+        if (origin.has(`${i}:${k}:${m}`)) fx.push('h');
+        const tied = flags.includes('t');
+        if (tied) fx.push('t');
+        const dead = flags.includes('x');
+        const body = fretted ? `${dead ? 'x' : f}.${s + 1}` : noteName(pitchOf(s, f)).toLowerCase();
+        return `${body}${fx.length ? `{${fx.join(' ')}}` : ''}`;
+      });
+      const pack = notes.length > 1 ? `(${notes.join(' ')})` : notes[0];
+      beats.push(`${pack}${beatTag(lens[0], chordFx)}`);
+      for (const rest of lens.slice(1)) beats.push(`r${beatTag(rest)}`);
+      if (room > span) beats.push(...restOf(room - span));
+      cursor = next;
+    }
+    if (cursor < slots) beats.push(...restOf(slots - cursor));
+    if (!beats.length) beats.push(...restOf(slots));
+    out.push(`${head.length ? `${head.join(' ')} ` : ''}${beats.join(' ')} |`);
+  });
+  return `${lines.join('\n')}\n${out.join('\n')}\n`;
+}

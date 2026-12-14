@@ -101,4 +101,4 @@ For education and personal use. Process only content you own or have permission 
 
 ## Licences
 
-MIT. Bundled: Rubber Band (GPL) for export, jsPDF (MIT) and Signalsmith Stretch (MIT) in `prismix/web/vendor/`.
+MIT. Bundled: Rubber Band (GPL) for export, jsPDF (MIT) and Signalsmith Stretch (MIT) and [alphaTab](https://alphatab.net) (MPL-2.0, with the Bravura font, SIL OFL; it draws the notation and shows its "♪ alphaTab.net" credit, which must stay visible) in `prismix/web/vendor/`.

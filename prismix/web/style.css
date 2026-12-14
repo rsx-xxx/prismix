@@ -1368,3 +1368,6 @@ img.cv.none { opacity: 0; }
 .roll-bar { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
 .roll-scroll { overflow: auto; max-height: 62vh; border: 1px solid var(--line); border-radius: 8px; }
 canvas.roll { display: block; cursor: crosshair; }
+.tab-body > .at-host { zoom: 1; position: relative; width: 100%; min-height: 8rem; }
+.at-cursor { position: absolute; left: 0; top: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--accent, #4a7); opacity: .85; pointer-events: none; display: none; z-index: 2; }
+.at-host svg { max-width: 100%; }

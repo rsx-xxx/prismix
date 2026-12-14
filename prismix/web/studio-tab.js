@@ -10,6 +10,8 @@ const el = (tag, props = {}, ...kids) => {
 import { glide, cancelGlide, offsetIn, lockstep, anchorAt, stepY, settle, unaim, LEAD } from './scroll.js';
 import { SCORE_KINDS, scoreLayout, paintScore, clefColumn } from './studio-staff.js';
 import { openRoll } from './roll.js';
+import { toAlphaTex } from './alphatex.js';
+import { createNotation } from './notation.js';
 const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const BAR_MIN = 11; // rem a bar needs before a row takes one more
 const PART_KEY = 'stems:tab-part';
@@ -124,6 +126,7 @@ export function createTab({ player, chordsIn = () => [] }) {
 
   function close() {
     flush();
+    destroyNotation();
     cur = null;
     editing = false;
     sel = null;
@@ -137,6 +140,46 @@ export function createTab({ player, chordsIn = () => [] }) {
     delete root.dataset.kind;
     document.dispatchEvent(new Event('tab:kind'));
   }
+
+  // ── notation view (alphaTab): the default for guitar, bass and keys; drums and the fret editor use the classic view below ──
+  let at = null, atHost = null, atKey = '';
+  const engine = () => (localStorage.getItem('prismix.tabEngine') === 'classic' ? 'classic' : 'notation');
+  const notationPart = (p) => engine() === 'notation' && !editing && p.kind !== 'drums';
+  function destroyNotation() { at?.destroy(); at = null; atHost = null; atKey = ''; if (cur) cur.at = false; }
+  const hostTop = () => offsetIn(body, atHost) + body.scrollTop;
+  /** Draws the part with alphaTab. False when it cannot (the caller then draws the classic view). */
+  function renderNotation(p) {
+    const { tab, st } = cur;
+    const tex = toAlphaTex(p, {
+      title: tab.title, artist: tab.artist, bpm: st.bpm,
+      chords: (i) => {
+        const j = tab.map[i];
+        const named = j != null ? chordsIn(j) : [];
+        return (named.length ? named : (p.bars[i]?.ch || []).map(([f, name]) => ({ name, f }))).map((c) => ({ name: c.name, f: c.f }));
+      },
+    });
+    if (!tex) return false;
+    const scale = Math.round(zoom * 80) / 100;
+    const key = `${part}|${scale}|${Math.round(body.clientWidth / 40)}|${tex}`;
+    if (!(at && atHost?.isConnected && atKey === key)) {
+      destroyNotation();
+      atHost = el('div', { className: 'at-host' });
+      body.replaceChildren(atHost);
+      at = createNotation(atHost, {
+        onRendered: () => { trackKey = ''; if (cur) { cur.now = -1; frame(player.position); } },
+        onError: (e) => { console.warn('alphaTab', e); localStorage.setItem('prismix.tabEngine', 'classic'); render(); },
+      });
+      atHost.addEventListener('click', (e) => {
+        const r = atHost.getBoundingClientRect(), i = at.barAt(e.clientX - r.left, e.clientY - r.top);
+        if (i >= 0 && cur.secs[i] != null) document.dispatchEvent(new CustomEvent('tab:seek', { detail: cur.secs[i] }));
+      });
+      atKey = key;
+      at.load(tex, scale);
+    } else if (!body.contains(atHost)) body.replaceChildren(atHost);
+    cur.at = true;
+    return true;
+  }
+  const atTrack = () => at?.systems().filter((s) => s.bars.length).map((s) => ({ y: hostTop() + s.y + s.h / 2, t: cur.secs[s.bars[0].index] ?? 0 })) ?? [];
 
   // A part the user brought in (their own file or a Soundslice slice) opens first, in the instrument they last used; every other part stays in the picker.
   function importedPart(tab, kind) {
@@ -235,6 +278,15 @@ export function createTab({ player, chordsIn = () => [] }) {
     cur.ends = ends;
     cur.cells = [];
     cur.rows = [];
+    cur.segs = null;
+    cur.iv = null;
+    if (notationPart(p) && renderNotation(p)) {
+      width = body.clientWidth;
+      cur.row = -1; cur.now = -1; cur.shown = -2; cur.lit = null;
+      paintPlaying(player.position);
+      return;
+    }
+    destroyNotation();
     const strings = p.tuning.length;
     const lay = SCORE_KINDS.has(p.kind) ? scoreLayout(p, st.key) : null;
     cur.lay = lay;
@@ -498,6 +550,10 @@ export function createTab({ player, chordsIn = () => [] }) {
       kids.push(u);
       if (p.edited) kids.push(btn('Original', 'Throw away your edits of this part', revert));
       kids.push(el('span', { className: 'muted tab-status', textContent: status }));
+    }
+    if (p.kind !== 'drums' && !editing) {
+      const classic = engine() === 'classic';
+      kids.push(btn(classic ? 'Notation' : 'Classic', classic ? 'Draw this part as proper notation (alphaTab): rhythm, techniques and chords' : 'Back to the compact classic tab, level with the lyric lines', () => { localStorage.setItem('prismix.tabEngine', classic ? 'notation' : 'classic'); render(); frame(player.position); }));
     }
     tools.replaceChildren(...kids);
     tools.hidden = false;
@@ -792,9 +848,20 @@ export function createTab({ player, chordsIn = () => [] }) {
     }
   }
 
+  function frameNotation(pos) {
+    const j = floorIndex(cur.secs, pos);
+    paintPlaying(pos);
+    if (j < 0 || !at?.ready()) return;
+    cur.now = j;
+    const f = Math.min(1, Math.max(0, (pos - cur.secs[j]) / Math.max(1e-6, cur.ends[j] - cur.secs[j])));
+    cur.atAt = at.place(j, f);
+    if (cur.atAt && !lockstep.on && follow && Date.now() >= holdUntil) glideTo(pos);
+  }
+
   function frame(pos) {
     if (!cur || root.hidden || root.classList.contains('off') || body.offsetParent === null) return;
     if (body.clientWidth !== width && Math.abs(body.clientWidth - width) > 40) render();
+    if (cur.at) { frameNotation(pos); return; }
     const j = floorIndex(cur.secs, pos);
     const sg = cur.segs?.[cur.segOf[j]];
     const cell = sg ? cur.cells[sg.first + ((j - sg.first) % sg.p)] : cur.cells[j];
@@ -830,6 +897,7 @@ export function createTab({ player, chordsIn = () => [] }) {
       hold: manual,
       following: () => follow && Date.now() >= holdUntil,
       track: () => {
+        if (cur?.at) return atTrack();
         const point = ({ row, first }) => {
           return { y: yIn(row), t: cur.secs[first] };
         };
@@ -840,8 +908,18 @@ export function createTab({ player, chordsIn = () => [] }) {
           ? rows.map((x, i) => [x, i]).filter(([x]) => x.row.parentElement === r).map(([x]) => point(x))
           : [{ y: yIn(r), t: Number(r.dataset.t) }]));
       },
-      resume: () => { resume(); const c = cur?.cells[cur.now]; if (c) centre(c, true); },
+      resume: () => {
+        resume();
+        if (cur?.at) { if (cur.atAt) glide(body, hostTop() + cur.atAt.y + cur.atAt.h / 2 - anchorAt(body, 0.4)); return; }
+        const c = cur?.cells[cur.now];
+        if (c) centre(c, true);
+      },
       away: () => {
+        if (cur?.at) {
+          if (!cur.atAt) return false;
+          const m = offsetIn(body, atHost) + cur.atAt.y + cur.atAt.h / 2;
+          return m < 0 || m > body.clientHeight;
+        }
         const c = cur?.cells[cur.now];
         if (!c) return false;
         const m = offsetIn(body, c.parentElement) + c.parentElement.offsetHeight / 2;

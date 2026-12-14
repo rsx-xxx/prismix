@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.77.0
+
+The Tabs view now draws guitar, bass and keys with alphaTab, the open-source notation engine behind many tab sites: real rhythm (stems, beams, rests, dotted notes, time signatures), hammer-ons and pull-offs, slides, palm mutes, dead notes, section names, tempo, tuning and the chords over each bar, in the light and dark themes. The playing bar gets a cursor, the view scrolls with the song and with the lyrics, and a click on a bar seeks there. Drums, and the fret editor (Edit), keep the compact classic view, and a Classic / Notation button switches any part between the two. Soundslice, recorded and imported parts all go through the same drawing. alphaTab shows a small "♪ alphaTab.net" credit above the score, as its terms ask.
+
 ## 0.76.0
 
 A list from your Soundslice account can be imported as a playlist: paste its link (or `soundslice:<id>`) in Playlists. Each slice is matched to a YouTube recording, the playlist is made and its songs queued, and each song gets its own slice's notation as soon as it has been analysed. Every library is updated to its latest version (torch 2.15, transformers 5.27, yt-dlp 2026.12.12, pyobjc 13, scikit-learn 1.10 and others); a split of the same clip with both models, the beats and the chroma came out identical before and after.
