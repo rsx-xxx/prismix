@@ -2,9 +2,9 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
-## 0.78.0
+## 0.78.1
 
-Prismix now runs on Python 3.14 (3.11 to 3.14 are supported), and the desktop app bundle is built with it. The bundle failed its start-up check after the library updates because a new library the speech model needs (`kernels`) was not packed; it is now. The Android app is built with the current Android build tools and QR library, and the release workflow uses the current versions of its build actions.
+Fixes the release build of 0.78.0, which stopped at its first step: the MIDI library has no ready-made package for Python 3.13 and newer, so building the apps on 3.14 needed compilers the build machines lack. The apps are built on Python 3.12 again; running Prismix from source on 3.14 still works. It also carries 0.78.0's changes: the packed `kernels` library the speech model needs (without it the desktop app failed its start-up check after the library updates), current Android build tools and QR library, and current versions of the release workflow's actions.
 
 ## 0.77.0
 
