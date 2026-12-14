@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.76.0
+
+A list from your Soundslice account can be imported as a playlist: paste its link (or `soundslice:<id>`) in Playlists. Each slice is matched to a YouTube recording, the playlist is made and its songs queued, and each song gets its own slice's notation as soon as it has been analysed. Every library is updated to its latest version (torch 2.15, transformers 5.27, yt-dlp 2026.12.12, pyobjc 13, scikit-learn 1.10 and others); a split of the same clip with both models, the beats and the chroma came out identical before and after.
+
 ## 0.75.0
 
 Connect your Soundslice account (Song sources, with an API key from a Teacher or Licensing plan): Prismix lists the account's slices, ranks the ones that look like the open song, and adds the chosen one beside the existing tab, from the slice's own Guitar Pro or MusicXML file, or Soundslice's MusicXML export for a scanned or edited slice. The key stays in a file only you can read. Record a part: with a MIDI keyboard or MIDI guitar plugged in, press Record, play along with the song, and the take becomes a part of its own on the song's bars, shared through the band cloud like an imported file. Keys and other pitched parts get a piano roll (Edit notes) to add or remove notes; guitar and bass use the fret editor as before. Also updated FastAPI, httpx, cryptography, pydantic, librosa, huggingface-hub and other libraries to their latest versions.

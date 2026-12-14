@@ -13,12 +13,13 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 from urllib.parse import urlsplit
 
 import httpx
 
-from . import library, tabdata, tabfiles, tabs
+from . import library, pipeline, spotify, tabdata, tabfiles, tabs
 from .config import DATA_DIR
 
 log = logging.getLogger(__name__)
@@ -169,3 +170,95 @@ def import_slice(video_id: str, scorehash: str) -> dict:
         })
     except (tabfiles.FileError, tabdata.TabDataError) as e:
         raise SoundsliceError(str(e)) from e
+
+
+# ───────────────────────── lists ─────────────────────────
+# A Soundslice list becomes a Prismix playlist: each slice is matched to a YouTube recording (the app plays recordings, not
+# scores), and remembered, so the slice's own notation is added to that song as soon as the song has been analysed.
+
+LINKS_FILE = DATA_DIR / "soundslice-links.json"
+_LIST_RE = re.compile(r"(?:lists?[/-]|in-list-|list=)([A-Za-z0-9]{3,12})(?:[/?#&]|$)")
+_URI_RE = re.compile(r"^soundslice:(?:list:)?([A-Za-z0-9]{3,12})$")
+MAX_SLICES = 150
+_links_lock = threading.Lock()
+
+
+def parse_list(text: str) -> str | None:
+    """The list id in a Soundslice list link, or `soundslice:<id>`; None for anything else."""
+    text = text.strip()
+    if m := _URI_RE.match(text):
+        return m[1]
+    try:
+        url = urlsplit(text if "://" in text else f"https://{text}")
+    except ValueError:
+        return None
+    if (url.hostname or "").lower() not in ("soundslice.com", "www.soundslice.com"):
+        return None
+    m = _LIST_RE.search(url.path + ("?" + url.query if url.query else ""))
+    return m[1] if m else None
+
+
+def _list(list_id: str, depth: int = 0) -> tuple[str, list[dict]]:
+    r = _request(f"/lists/{list_id}/")
+    if r.status_code in (401, 403, 404):
+        raise SoundsliceError("Soundslice has no list like that in your account")
+    if r.status_code not in (200, 201):
+        raise SoundsliceError(f"Soundslice answered {r.status_code}")
+    body = r.json()
+    out = [{"hash": s["scorehash"], "name": str(s.get("name") or "")} for s in body.get("slices") or []
+           if isinstance(s, dict) and s.get("scorehash") and s.get("is_accessible", True)]
+    if depth < 2:
+        for sub in body.get("sublists") or []:
+            if isinstance(sub, dict) and HASH_RE.match(str(sub.get("id") or "")) and len(out) < MAX_SLICES:
+                out += _list(str(sub["id"]), depth + 1)[1]
+    return str(body.get("name") or "Soundslice list"), out
+
+
+def _read_links() -> dict:
+    try:
+        data = json.loads(LINKS_FILE.read_text("utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def link(video_id: str, scorehash: str) -> None:
+    with _links_lock:
+        data = _read_links()
+        data[video_id] = scorehash
+        LINKS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = LINKS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data), "utf-8")
+        tmp.replace(LINKS_FILE)
+
+
+def resolve_list(list_id: str) -> dict:
+    """{"title", "cover", "items"} in the shape of `pipeline.playlist`; every slice is matched to a YouTube video."""
+    title, found = _list(list_id)
+    known = {s["hash"]: s for s in slices()}
+    found = list({s["hash"]: s for s in found}.values())[:MAX_SLICES]
+
+    def one(s: dict) -> dict | None:
+        meta = known.get(s["hash"], {})
+        song = {"id": f"ss-{s['hash']}", "title": meta.get("name") or s["name"], "artist": meta.get("artist", ""), "duration": 0}
+        hit = spotify.match(song)
+        return {**hit, "slice": s["hash"]} if hit else None
+
+    with ThreadPoolExecutor(spotify.WORKERS) as pool:
+        matched = [m for m in pool.map(one, found) if m]
+    if not matched:
+        raise pipeline.PipelineError("No YouTube recording found for the slices of that list")
+    return {"title": title, "cover": "", "items": matched}
+
+
+def attach_linked(video_id: str) -> bool:
+    """Adds the slice a list import linked to this song, once the song has been analysed. Never raises: it runs after a job."""
+    scorehash = _read_links().get(video_id)
+    if not scorehash or not connected():
+        return False
+    try:
+        import_slice(video_id, scorehash)
+        return True
+    except (SoundsliceError, ValueError, tabdata.TabDataError, OSError) as e:
+        log.info("soundslice: slice %s was not added to %s: %s", scorehash, video_id, e)
+        return False

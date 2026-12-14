@@ -745,15 +745,14 @@ def create_app() -> FastAPI:
 
     @app.get("/api/playlist")
     async def playlist(url: str = Query(min_length=8, max_length=400)):
-        host = (urlparse(url if "://" in url else f"https://{url}").hostname or "").lower()
-        if host not in library.YT_HOSTS and not spotify.is_spotify(url):
-            raise HTTPException(400, "That does not look like a YouTube or Spotify playlist link")
         try:
-            if spotify.is_spotify(url):
-                return await asyncio.to_thread(spotify.resolve, url)
-            return await asyncio.to_thread(pipeline.playlist, url if "://" in url else f"https://{url}")
+            return await asyncio.to_thread(read_collection, url)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
         except pipeline.PipelineError as e:
             raise HTTPException(502, str(e)) from e
+        except soundslice.SoundsliceError as e:
+            raise HTTPException(422, str(e)) from e
 
     @app.get("/api/search")
     async def search(q: str = Query(min_length=2, max_length=200), offset: int = Query(0, ge=0, le=200),
@@ -796,6 +795,17 @@ def create_app() -> FastAPI:
             return jobs.submit(video_id, model, "analyze")
         return jobs.submit(video_id, model, "stems" if tasks == "stems" else "split")
 
+    def read_collection(url: str) -> dict:
+        """{"title", "cover", "items"} of a YouTube, Spotify or Soundslice playlist link."""
+        full = url if "://" in url else f"https://{url}"
+        if lid := soundslice.parse_list(url):
+            return soundslice.resolve_list(lid)
+        if spotify.is_spotify(url):
+            return spotify.resolve(url)
+        if (urlparse(full).hostname or "").lower() not in library.YT_HOSTS:
+            raise ValueError("That does not look like a YouTube, Spotify or Soundslice playlist link")
+        return pipeline.playlist(full)
+
     @app.get("/api/playlists")
     def playlists_list(bg: BackgroundTasks):
         bg.add_task(cloud.sync_playlists_throttled)  # changes made on a phone show up on the next load
@@ -812,14 +822,18 @@ def create_app() -> FastAPI:
     async def playlists_import(req: PlaylistImport, bg: BackgroundTasks):
         if req.model not in MODELS or req.model == MIX_MODEL:
             raise HTTPException(400, "Unknown model")
-        url = req.url if "://" in req.url else f"https://{req.url}"
-        is_sp = spotify.is_spotify(url)
-        if (urlparse(url).hostname or "").lower() not in library.YT_HOSTS and not is_sp:
-            raise HTTPException(400, "That does not look like a YouTube or Spotify playlist link")
+        url = req.url if "://" in req.url or soundslice.parse_list(req.url) else f"https://{req.url}"
         try:
-            data = await asyncio.to_thread(spotify.resolve if is_sp else pipeline.playlist, url)
+            data = await asyncio.to_thread(read_collection, url)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
         except pipeline.PipelineError as e:
             raise HTTPException(502, str(e)) from e
+        except soundslice.SoundsliceError as e:
+            raise HTTPException(422, str(e)) from e
+        for it in data["items"]:  # a Soundslice list: remember which slice belongs to which recording
+            if it.get("slice"):
+                soundslice.link(it["id"], it["slice"])
         if not data["items"]:
             raise HTTPException(404, "That playlist is empty or private")
         cover = await asyncio.to_thread(playlists.fetch_cover, data.get("cover") or "")
@@ -827,6 +841,8 @@ def create_app() -> FastAPI:
         bg.add_task(cloud.sync_playlists_quiet)
         for it in pl["items"]:
             _start(it["id"], req.model, req.tasks)
+            if analysis.read_structure(it["id"]):  # already analysed: its slice can go in now
+                bg.add_task(soundslice.attach_linked, it["id"])
         return pl
 
     @app.get("/api/playlists/{pid}/status")

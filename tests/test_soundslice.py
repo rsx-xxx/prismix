@@ -88,3 +88,35 @@ def test_a_recorded_take_becomes_a_part_of_its_own(tmp_path, monkeypatch):
     assert sum(1 for p in again["tracks"].values() if p.get("source") == "recorded") == 2  # a second take is kept
     with pytest.raises(tabdata.TabDataError):
         tabdata.add_recorded(vid, "keys", [(60, 500.0, 501.0)])
+
+
+def test_list_links_and_ids():
+    assert soundslice.parse_list("https://www.soundslice.com/lists/7yyy7/") == "7yyy7"
+    assert soundslice.parse_list("www.soundslice.com/slices/LRNNc/in-list-7yyy7/") == "7yyy7"
+    assert soundslice.parse_list("soundslice:list:AbC12") == "AbC12"
+    assert soundslice.parse_list("https://example.com/lists/7yyy7/") is None
+    assert soundslice.parse_list("https://www.soundslice.com/slices/PtNBc/") is None
+
+
+def test_a_list_becomes_matched_recordings_and_remembers_its_slices(monkeypatch, tmp_path):
+    monkeypatch.setattr(soundslice, "LINKS_FILE", tmp_path / "links.json")
+    monkeypatch.setattr(soundslice.httpx, "get", lambda *a, **k: Reply(200, SLICES))
+    soundslice.connect("a", "b")
+
+    def get(url, **k):
+        if url.endswith("/lists/L1111/"):
+            return Reply(200, {"name": "Set", "slices": [{"scorehash": "aaaaa", "name": "x"}, {"scorehash": "zzzzz", "name": "Gone", "is_accessible": False}],
+                               "sublists": [{"id": "L2222", "name": "sub"}]})
+        if url.endswith("/lists/L2222/"):
+            return Reply(200, {"name": "sub", "slices": [{"scorehash": "bbbbb", "name": "y"}], "sublists": []})
+        raise httpx.ConnectError("unexpected " + url)
+
+    monkeypatch.setattr(soundslice.httpx, "get", get)
+    monkeypatch.setattr(soundslice.spotify, "match", lambda song: {"id": "dQw4w9WgXcQ" if song["id"] == "ss-aaaaa" else "aaaaaaaaaaa", "title": song["title"]})
+    got = soundslice.resolve_list("L1111")
+    assert got["title"] == "Set" and [i["slice"] for i in got["items"]] == ["aaaaa", "bbbbb"]
+    soundslice.link("dQw4w9WgXcQ", "aaaaa")
+    taken = []
+    monkeypatch.setattr(soundslice, "import_slice", lambda vid, h: taken.append((vid, h)))
+    assert soundslice.attach_linked("dQw4w9WgXcQ") and taken == [("dQw4w9WgXcQ", "aaaaa")]
+    assert not soundslice.attach_linked("bbbbbbbbbbb")

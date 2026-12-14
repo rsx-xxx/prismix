@@ -743,6 +743,7 @@ def add_recorded(video_id: str, kind: str, notes: list[tuple[int, float, float]]
 
     Every take is a new part, so a second pass does not overwrite the first. It can be edited like any other part."""
     import time
+    import uuid
 
     from . import autotab
 
@@ -755,7 +756,7 @@ def add_recorded(video_id: str, kind: str, notes: list[tuple[int, float, float]]
         raise TabDataError("No notes were recorded inside the song")
     label = " ".join(name.split()) or f"{kind.capitalize()} recording"
     part = {"kind": kind, "name": f"{label} (recorded)", "tuning": autotab.TUNINGS[kind], "bars": bars,
-            "source": "recorded", "origin": f"rec:{kind}:{int(time.time() * 1000)}", "label": label}
+            "source": "recorded", "origin": f"rec:{kind}:{int(time.time())}-{uuid.uuid4().hex[:6]}", "label": label}
     return add_auto(video_id, {kind: part}, len(structure["bars"]))
 
 

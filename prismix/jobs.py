@@ -7,7 +7,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from . import align, analysis, pipeline, quality, transcribe
+from . import align, analysis, pipeline, quality, soundslice, transcribe
 from .quality import QUALITIES
 
 log = logging.getLogger(__name__)
@@ -210,4 +210,6 @@ class JobManager:
         else:
             redo = QUALITIES[job.quality] if job.kind == "resplit" else None
             pipeline.process(job.video_id, job.model, job.update, analyse=job.kind == "split", redo=redo)
+        if job.kind in ("split", "analyze", "reanalyze"):
+            soundslice.attach_linked(job.video_id)  # a song that came from a Soundslice list gets its slice
         job.update("done", 1.0, "Ready")
