@@ -50,6 +50,7 @@ from . import (
     pipeline,
     playlists,
     quality,
+    soundslice,
     spotify,
     tabdata,
     tabfiles,
@@ -83,6 +84,22 @@ PLAYLIST_EDIT = re.compile(r"^/api/playlists(?:/[0-9a-f]{10}(?:/items(?:/[A-Za-z
 
 class FolderRequest(BaseModel):
     folder: str
+
+
+class SoundsliceKey(BaseModel):
+    app: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
+class SoundsliceImport(BaseModel):
+    video_id: str = Field(alias="videoId")
+    hash: str = Field(max_length=12)
+
+
+class RecordRequest(BaseModel):
+    kind: Literal["guitar", "bass", "keys"]
+    name: str = Field(default="", max_length=60)
+    notes: list[tuple[int, float, float]] = Field(max_length=20000)  # MIDI pitch, start and end in seconds of the song
 
 
 class PlaylistItem(BaseModel):
@@ -359,6 +376,8 @@ def create_app() -> FastAPI:
                 msg = await ws.receive_json()
                 if msg.get("type") == "ping":  # the page measures how its clock relates to ours from these
                     await ws.send_json({"type": "pong", "c": msg.get("c"), "s": time.monotonic() * 1000})
+                elif msg.get("type") == "raw":  # a recording wants every note, with its release
+                    session.raw = bool(msg.get("on"))
                 elif msg.get("type") == "use":
                     session.use(str(msg.get("port") or ""))
                     await ws.send_json(session.state())
@@ -906,6 +925,57 @@ def create_app() -> FastAPI:
             tab = await asyncio.to_thread(tabdata.import_soundslice, req.video_id, req.url or "")
             if tab.get("status") != "duplicate":
                 await asyncio.to_thread(cloud.push_tab, req.video_id)
+            return tab
+        except ValueError:
+            raise HTTPException(404, "Not found") from None
+        except tabdata.TabDataError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.get("/api/soundslice")
+    async def soundslice_state():
+        return {"connected": soundslice.connected()}
+
+    @app.post("/api/soundslice")
+    async def soundslice_connect(req: SoundsliceKey, request: Request):
+        own_window(request)
+        try:
+            return await asyncio.to_thread(soundslice.connect, req.app, req.password)
+        except soundslice.SoundsliceError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.delete("/api/soundslice")
+    async def soundslice_disconnect(request: Request):
+        own_window(request)
+        await asyncio.to_thread(soundslice.disconnect)
+        return {"connected": False}
+
+    @app.get("/api/soundslice/find/{video_id}")
+    async def soundslice_find(video_id: str):
+        try:
+            return {"slices": await asyncio.to_thread(soundslice.find, video_id)}
+        except ValueError:
+            raise HTTPException(404, "Not found") from None
+        except soundslice.SoundsliceError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/api/soundslice/import")
+    async def soundslice_import(req: SoundsliceImport):
+        try:
+            tab = await asyncio.to_thread(soundslice.import_slice, req.video_id, req.hash)
+            if tab.get("status") != "duplicate":
+                await asyncio.to_thread(cloud.push_tab, req.video_id)
+            return tab
+        except ValueError:
+            raise HTTPException(404, "Not found") from None
+        except soundslice.SoundsliceError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/api/tabdata/{video_id}/record")
+    async def record_tabdata(video_id: str, req: RecordRequest):
+        # A take played on a MIDI instrument becomes a part of its own, written on the recording's bars
+        try:
+            tab = await asyncio.to_thread(tabdata.add_recorded, video_id, req.kind, req.notes, req.name)
+            await asyncio.to_thread(cloud.push_tab, video_id)
             return tab
         except ValueError:
             raise HTTPException(404, "Not found") from None

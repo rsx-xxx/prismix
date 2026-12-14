@@ -306,7 +306,7 @@ async function loadTrack(id, model) {
         if (!OFFLINE && off.have.has(id)) droid?.offlineRefreshTab?.(id, store.pin || ''); // the copy saved on the phone follows the host's tab
         for (const [k, p] of Object.entries(d.tracks)) p.kind ||= k.replace(/\d+$/, '');
         // a part the user imported (their own file or a Soundslice slice) opens first, in their instrument when it has one; the rest stay in the picker
-        const imported = Object.keys(d.tracks).filter((k) => !d.tracks[k].auto && ['file', 'soundslice'].includes(d.tracks[k].source || d.source));
+        const imported = Object.keys(d.tracks).filter((k) => !d.tracks[k].auto && ['file', 'soundslice', 'recorded'].includes(d.tracks[k].source || d.source));
         S.part = imported.find((k) => d.tracks[k].kind === roleKey()) || imported[0]
           || (d.tracks[S.part] ? S.part : firstOf(d, roleKey()) || Object.keys(d.tracks)[0]);
         chrome();
@@ -403,8 +403,8 @@ const cap = (k) => k[0].toUpperCase() + k.slice(1);
 // Where a part came from: the web (Songsterr), a Soundslice slice, the user's own file, or Prismix's own transcription.
 const sourceOf = (tab, p) => (p.auto ? 'auto' : p.source || tab.source || 'songsterr');
 // Shared through the band cloud: marked by the host, or (reading from the cloud itself) every part the user brought in or edited.
-const syncedPart = (p) => !!p.synced || (CLOUD && !p.auto && (!!p.edited || ['file', 'soundslice'].includes(p.source)));
-const sourceName = (tab, p) => ({ auto: 'Prismix', soundslice: 'Soundslice', file: p.label || 'Your file', songsterr: 'Songsterr' })[sourceOf(tab, p)] || 'Songsterr';
+const syncedPart = (p) => !!p.synced || (CLOUD && !p.auto && (!!p.edited || ['file', 'soundslice', 'recorded'].includes(p.source)));
+const sourceName = (tab, p) => ({ auto: 'Prismix', recorded: 'Your recording', soundslice: 'Soundslice', file: p.label || 'Your file', songsterr: 'Songsterr' })[sourceOf(tab, p)] || 'Songsterr';
 
 function paintParts() {
   const tab = S.track?.tab, on = !!tab && S.view === 'tab';

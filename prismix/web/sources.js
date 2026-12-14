@@ -18,6 +18,7 @@ export function createSources({ api, notice, onChange, onTab }) {
       $('src-chords').value = got.chords || '';
     } catch { /* the form opens empty */ }
     $('auto-msg').textContent = '';
+    soundslice();
     $('check-tab').hidden = $('check-note').hidden = true;
     const btn = $('auto-tab');
     btn.hidden = true;
@@ -30,6 +31,56 @@ export function createSources({ api, notice, onChange, onTab }) {
       if (ready) btn.textContent = `Transcribe ${d.kinds.join(', ')}`;
     }).catch(() => {});
     dlg.showModal();
+  });
+
+  // ── the user's own Soundslice account ──
+  const JSON_POST = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  async function soundslice() {
+    const target = id;
+    $('ss-msg').textContent = '';
+    $('ss-connect').hidden = $('ss-found').hidden = true;
+    let on = false;
+    try { on = (await api('/api/soundslice')).connected; } catch { /* offline */ }
+    if (!on) { $('ss-connect').hidden = false; return; }
+    $('ss-found').hidden = false;
+    $('ss-list').replaceChildren();
+    $('ss-msg').textContent = 'Looking for this song in your slices…';
+    try {
+      const { slices } = await api(`/api/soundslice/find/${target}`);
+      if (target !== id) return;
+      $('ss-msg').textContent = slices.length ? 'Slices in your account that look like this song:' : 'No slice in your account looks like this song.';
+      $('ss-list').replaceChildren(...slices.map((sl) => {
+        const li = document.createElement('li');
+        const name = document.createElement('span');
+        name.textContent = [sl.artist, sl.name].filter(Boolean).join(' – ');
+        name.title = `${Math.round(sl.score * 100)}% match`;
+        const go = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', textContent: 'Add' });
+        go.addEventListener('click', async () => {
+          go.disabled = true;
+          $('ss-msg').textContent = 'Reading the slice…';
+          try {
+            const tab = await api('/api/soundslice/import', JSON_POST('POST', { videoId: target, hash: sl.hash }));
+            close();
+            added(target, tab, `Soundslice: ${sl.name}`);
+          } catch (err) { $('ss-msg').textContent = err.message; go.disabled = false; }
+        });
+        li.append(name, go);
+        return li;
+      }));
+    } catch (err) { $('ss-msg').textContent = err.message; }
+  }
+  $('ss-save').addEventListener('click', async () => {
+    $('ss-save').disabled = true;
+    $('ss-msg').textContent = 'Checking the key…';
+    try {
+      await api('/api/soundslice', JSON_POST('POST', { app: $('ss-app').value, password: $('ss-pw').value }));
+      $('ss-app').value = $('ss-pw').value = '';
+      await soundslice();
+    } catch (err) { $('ss-msg').textContent = err.message; } finally { $('ss-save').disabled = false; }
+  });
+  $('ss-out').addEventListener('click', async () => {
+    try { await api('/api/soundslice', { method: 'DELETE' }); } catch { /* already gone */ }
+    soundslice();
   });
 
   $('check-tab').addEventListener('click', async () => {

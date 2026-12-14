@@ -7,6 +7,7 @@ import { createScore } from './studio-score.js';
 import { createLyrics } from './lyrics.js';
 import { createTab } from './studio-tab.js';
 import { createBlocks } from './blocks.js';
+import { createRecorder } from './record.js';
 import { createSources } from './sources.js';
 import { wireEggs } from './eggs.js';
 import { linkScroll, linkFollow } from './scroll.js';
@@ -75,6 +76,11 @@ const sources = createSources({
   onChange: (id) => { if (state.current?.id === id) { lyrics.open(id); score.retab(id); } },
   onTab: (id, part) => { if (state.current?.id === id) tabView.open(id, part); },
 });
+const recorder = createRecorder({
+  player, api, notice: (m, k) => notice(m, k), current: () => state.current,
+  onTab: (id, part) => { if (state.current?.id === id) tabView.open(id, part); },
+});
+$('ly-sources').addEventListener('click', () => recorder.listen());
 const blocks = createBlocks();
 createSplit();
 const markers = createMarkers({ player, api, bars: () => score.barChords() });

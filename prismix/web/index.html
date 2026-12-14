@@ -414,6 +414,27 @@
       <p class="muted" id="sources-msg" role="status"></p>
       <button class="btn" id="sources-save" type="submit">Apply</button>
       <hr>
+      <div id="ss-box">
+        <p class="muted" id="ss-intro">Your Soundslice account: connect it once and Prismix finds the slices that match this song and adds them. It needs an API key (application ID and password), which Soundslice gives to Teacher and Licensing plans.</p>
+        <div id="ss-connect" hidden>
+          <label class="band-row">Application ID <input id="ss-app" type="text" maxlength="200" autocomplete="off" spellcheck="false"></label>
+          <label class="band-row">Password <input id="ss-pw" type="password" maxlength="200" autocomplete="off" spellcheck="false"></label>
+          <button class="btn" id="ss-save" type="button">Connect Soundslice</button>
+          <a class="muted" href="https://www.soundslice.com/help/data-api/" target="_blank" rel="noopener">Where do I get a key?</a>
+        </div>
+        <div id="ss-found" hidden>
+          <ul id="ss-list" class="ss-list"></ul>
+          <button class="btn ghost small" id="ss-out" type="button">Disconnect Soundslice</button>
+        </div>
+        <p class="muted" id="ss-msg" role="status"></p>
+      </div>
+      <hr>
+      <p class="muted">Or play a part yourself: connect a MIDI keyboard or MIDI guitar, press Record and play along with the song. The take becomes a part of its own in the Tabs view, on the song's bars, and you can edit it.</p>
+      <div class="band-row"><select id="rec-kind-pick" aria-label="Instrument"><option value="keys">Keys</option><option value="guitar">Guitar</option><option value="bass">Bass</option></select>
+        <input id="rec-name" type="text" maxlength="60" placeholder="Name (optional)" aria-label="Name of the take"></div>
+      <p class="muted"><span id="rec-status">Not listening</span> <select id="rec-port" aria-label="MIDI port" hidden></select></p>
+      <button class="btn" id="rec-go" type="button" disabled>Record</button>
+      <hr>
       <p class="muted">Or add the tab of a public Soundslice slice. It is kept beside the existing tab, labelled by source, and lined up with this recording; if it is another recording it is refused.</p>
       <label class="band-row">Tab from Soundslice <input id="src-slice" type="url" maxlength="300" placeholder="https://www.soundslice.com/slices/PtNBc/"></label>
       <p class="muted" id="slice-msg" role="status"></p>
@@ -431,6 +452,11 @@
       <button class="btn" id="check-tab" type="button" hidden>Check tab against the recording</button>
     </form>
   </dialog>
+
+  <div id="rec-bar" class="rec-bar" role="status" hidden>
+    <i class="rec-dot" aria-hidden="true"></i><span>Recording <b id="rec-kind"></b> · <span id="rec-count">0 notes</span></span>
+    <button class="btn small" id="rec-stop" type="button">Stop</button>
+  </div>
 
   <dialog id="cloud-dialog">
     <div class="pl-head"><h3>Band cloud</h3><button class="icon-btn" id="cloud-close" type="button" aria-label="Close">×</button></div>

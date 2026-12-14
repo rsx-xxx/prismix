@@ -9,6 +9,7 @@ const el = (tag, props = {}, ...kids) => {
 };
 import { glide, cancelGlide, offsetIn, lockstep, anchorAt, stepY, settle, unaim, LEAD } from './scroll.js';
 import { SCORE_KINDS, scoreLayout, paintScore, clefColumn } from './studio-staff.js';
+import { openRoll } from './roll.js';
 const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const BAR_MIN = 11; // rem a bar needs before a row takes one more
 const PART_KEY = 'stems:tab-part';
@@ -139,7 +140,7 @@ export function createTab({ player, chordsIn = () => [] }) {
 
   // A part the user brought in (their own file or a Soundslice slice) opens first, in the instrument they last used; every other part stays in the picker.
   function importedPart(tab, kind) {
-    const mine = Object.keys(tab.tracks).filter((k) => !tab.tracks[k].auto && ['file', 'soundslice'].includes(tab.tracks[k].source || tab.source));
+    const mine = Object.keys(tab.tracks).filter((k) => !tab.tracks[k].auto && ['file', 'soundslice', 'recorded'].includes(tab.tracks[k].source || tab.source));
     return mine.find((k) => tab.tracks[k].kind === kind) || mine[0] || null;
   }
   async function open(id, focus) {
@@ -214,6 +215,8 @@ export function createTab({ player, chordsIn = () => [] }) {
     const src = p.auto ? 'auto' : p.source || tab.source;
     credit.replaceChildren(...(src === 'auto'
       ? [`${shortName(p, part)} · written from the recording by the app, check it by ear`]
+      : src === 'recorded'
+        ? [`${shortName(p, part)} · played by you on a MIDI instrument`]
       : src === 'file'
         ? [`${shortName(p, part)} · from `, el('span', { textContent: p.label || 'your file', title: fileTip(p) })]
         : [`${shortName(p, part)} · tab by `, el('a', { href: p.url || tab.url, target: '_blank', rel: 'noopener', textContent: src === 'soundslice' ? 'Soundslice' : 'Songsterr' })]), p.edited ? ' · edited' : '',
@@ -361,7 +364,7 @@ export function createTab({ player, chordsIn = () => [] }) {
   const tagOf = (t) => {
     if (!mixed()) return '';
     const s = sourceOf(t);
-    return ` (${s === 'soundslice' ? 'Soundslice' : s === 'file' ? t.label || 'file' : s === 'auto' ? 'auto' : 'Songsterr'})`;
+    return ` (${s === 'soundslice' ? 'Soundslice' : s === 'file' ? t.label || 'file' : s === 'recorded' ? 'recorded' : s === 'auto' ? 'auto' : 'Songsterr'})`;
   };
   const shortName = (p, key) => p.name.split('|').at(-1).trim() || `${cap(p.kind || kindOf(key))}`;
 
@@ -481,7 +484,13 @@ export function createTab({ player, chordsIn = () => [] }) {
     };
     const edit = btn(editing ? 'Done' : 'Edit', 'Edit this tab: click a spot on the staff, type a fret number. Arrows move, Backspace deletes, Ctrl/⌘+Z undoes. Changes are saved.', () => { editing = !editing; if (!editing) { flush(); sel = null; } render(); });
     edit.setAttribute('aria-pressed', String(editing));
-    const kids = SCORE_KINDS.has(p.kind) ? [] : [edit];
+    const roll = btn('Edit notes', 'Open the piano roll: click to add a note, click a note to remove it. Changes are saved.', () => {
+      const key = part;
+      remember();
+      openRoll({ part: part_(), title: `${shortName(p, key)} · notes`, onChange: () => { part_().edited = true; queueSave(); } }).addEventListener('close', () => { flush(); render(); });
+    });
+    const kids = p.kind === 'drums' ? [] : SCORE_KINDS.has(p.kind) ? [roll] : [edit];
+    if (SCORE_KINDS.has(p.kind) && p.kind !== 'drums' && p.edited) kids.push(btn('Original', 'Throw away your edits of this part', revert));
     if (p.kind === 'drums') kids.unshift(btn(isPat() ? 'Scroll' : 'Patterns', 'Drums: show each repeated pattern once with a bar countdown, or scroll the whole chart', () => { localStorage.setItem('stems:tab-pattern', isPat() ? '0' : '1'); render(); }));
     if (editing) {
       const u = btn('Undo', 'Undo (Ctrl/⌘+Z)', undo);

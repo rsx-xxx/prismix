@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.75.0
+
+Connect your Soundslice account (Song sources, with an API key from a Teacher or Licensing plan): Prismix lists the account's slices, ranks the ones that look like the open song, and adds the chosen one beside the existing tab, from the slice's own Guitar Pro or MusicXML file, or Soundslice's MusicXML export for a scanned or edited slice. The key stays in a file only you can read. Record a part: with a MIDI keyboard or MIDI guitar plugged in, press Record, play along with the song, and the take becomes a part of its own on the song's bars, shared through the band cloud like an imported file. Keys and other pitched parts get a piano roll (Edit notes) to add or remove notes; guitar and bass use the fret editor as before. Also updated FastAPI, httpx, cryptography, pydantic, librosa, huggingface-hub and other libraries to their latest versions.
+
 ## 0.74.0
 
 A playlist imported from YouTube or Spotify now keeps the cover it has there, and you can set your own: a Cover button on the playlist page takes any picture (kept small and synced to your other devices and the band cloud), Reset cover goes back. The processing queue marks a split that is not in the Default mode, such as Fast, with an orange tag and edge, and the dock turns orange while one is waiting. A key change no longer lets the original key leak out: while the new key is being prepared the stems go quiet instead of playing the old pitch and then jumping, a phone that repeats the host's loop no longer restarts the sound every couple of seconds, and if the key cannot be prepared the key resets to the original in the display too. A new test keeps the stretch engine honest through pauses, seeks, tempo changes and loops.

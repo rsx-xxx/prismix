@@ -600,7 +600,7 @@ def read(video_id: str) -> dict | None:
     return tab
 
 
-_SHARED_SOURCES = ("file", "soundslice")
+_SHARED_SOURCES = ("file", "soundslice", "recorded")
 
 
 def _shared(tab: dict, part: dict) -> bool:
@@ -736,6 +736,27 @@ def _write(path, data) -> None:
 
 def _save(video_id: str, data: dict) -> None:
     _write(_path(video_id), data)
+
+
+def add_recorded(video_id: str, kind: str, notes: list[tuple[int, float, float]], name: str = "") -> dict:
+    """Keep a take played on a MIDI instrument as a part of its own, on the recording's bars; returns the tab.
+
+    Every take is a new part, so a second pass does not overwrite the first. It can be edited like any other part."""
+    import time
+
+    from . import autotab
+
+    structure = analysis.read_structure(video_id)
+    if not structure or not library.read_info(video_id):
+        raise TabDataError("Analyse the track first")
+    clean = [(p, a, b) for p, a, b in notes if 0 <= p <= 127 and 0 <= a < b < 86400]
+    bars = autotab.to_bars(clean, structure, kind)
+    if autotab.density(bars) == 0:
+        raise TabDataError("No notes were recorded inside the song")
+    label = " ".join(name.split()) or f"{kind.capitalize()} recording"
+    part = {"kind": kind, "name": f"{label} (recorded)", "tuning": autotab.TUNINGS[kind], "bars": bars,
+            "source": "recorded", "origin": f"rec:{kind}:{int(time.time() * 1000)}", "label": label}
+    return add_auto(video_id, {kind: part}, len(structure["bars"]))
 
 
 def add_auto(video_id: str, parts: dict[str, dict], nbars: int, flagged: dict[str, set[int]] | None = None) -> dict:

@@ -597,8 +597,10 @@ def name_score(path: Path, info: dict) -> float:
     return best
 
 
-def import_file(video_id: str, filename: str, data: bytes) -> dict:
-    """Read one uploaded score, fit it to this recording's bars and keep it as the song's tab."""
+def import_file(video_id: str, filename: str, data: bytes, source: dict | None = None) -> dict:
+    """Read one uploaded score, fit it to this recording's bars and keep it as the song's tab.
+
+    `source` replaces the default "file" provenance (origin, label, url, ...) for a score that came from a service."""
     suffix = Path(filename).suffix.lower()
     if suffix not in EXTS:
         raise FileError("Unsupported file: use Guitar Pro (.gp, .gp3-.gp5), MusicXML (.musicxml, .xml, .mxl) or MIDI")
@@ -621,7 +623,7 @@ def import_file(video_id: str, filename: str, data: bytes) -> dict:
     tabdata.gapfill(parts, fitted, structure)
     tabdata.mark_weak(parts, fitted, structure)
     tabdata.retune(parts, fitted["shift"])
-    return tabdata.add_source(video_id, parts, fitted, {
+    return tabdata.add_source(video_id, parts, fitted, source or {
         "source": "file", "origin": f"file:{Path(filename).name}", "label": label_of(filename, about), "title": Path(filename).stem,
         "file": {"name": Path(filename).name, **about},
     })

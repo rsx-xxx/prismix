@@ -40,11 +40,16 @@ class MidiSession:
         self._open = open_port or (lambda name, cb: _mido().open_input(name, callback=cb))
         self._port = None
         self.wanted = ""  # the port the page asked for; reopened when the kit is plugged back in
+        self.raw = False  # recording: every note-on and note-off goes to the page, not just the drum hits
         self.ports: list[str] = []
 
     def _on_message(self, msg) -> None:
         # runs on the driver's thread: stamp first, do the rest on the loop
         stamp = time.monotonic()
+        if self.raw and msg.type in ("note_on", "note_off"):
+            on = msg.type == "note_on" and msg.velocity > 0
+            self.loop.call_soon_threadsafe(self._put, {"type": "note", "on": on, "s": stamp * 1000, "n": msg.note, "v": msg.velocity, "ch": msg.channel})
+            return
         if msg.type != "note_on" or not msg.velocity:
             return
         event = {"type": "hit", "s": stamp * 1000, "n": msg.note, "v": msg.velocity, "ch": msg.channel}
