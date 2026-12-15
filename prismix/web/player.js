@@ -119,6 +119,10 @@ export class StemPlayer extends EventTarget {
     return clamp(p, 0, this.duration);
   }
 
+  /** For anything that must sound with the music (a metronome): the song position heard at audio time `t`, and how fast the song moves. */
+  heardPosition(t) { return this._positionAt(t); }
+  get speed() { return this._rate; }
+
   get pitch() { return this.semitones + this.cents / 100; }
 
   _each(fn) { this.stems.forEach((s) => s.node && fn(s.node, s)); }

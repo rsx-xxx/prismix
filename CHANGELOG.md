@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.79.0
+
+A metronome in the player (the metronome button beside the volume). It clicks on the song's own beats, found by the analysis, so it follows the pace and every tempo drift of the recording; the first beat of each bar is accented, and a click on the half beats is optional. It stays locked to the stems when you change the speed or the key, seek or loop, because the clicks are placed on the same audio clock as the stems, a fraction of a second ahead, by a scheduler a hidden tab does not slow down. The tracker's beat times are smoothed to a steady grid (never more than 40 ms from where the beat was heard) so the click track is even, and a sudden tempo change is followed, not rounded off. The button blinks with the beat. Volume, sound (click, wood, beep) and options are saved.
+
 ## 0.78.3
 
 Bars are now counted from the detected downbeats instead of one fixed beat phase. Songs with a bar of five (or three) beats, or a downbeat the tracker dropped or invented, used to get every bar after that point one beat off, so the same chord appeared split between two bars. On a sample of songs the share of chord changes that land on a bar start rose from about 0.55 to 0.95 (Noize MC), from 0.37 to 0.89 (Океан Ельзи), and similar for others, and no song got worse. Every song is re-analysed once in the background (the "Preparing songs" panel); a tab you have keeps its notes and is laid on the new bars, and the online chord sheet is looked up again.

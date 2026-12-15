@@ -1377,3 +1377,19 @@ canvas.roll { display: block; cursor: crosshair; }
 #studio .trackhead img { width: 44px; height: 44px; }
 #studio .chips { margin-bottom: 4px; }
 #studio .mixer { margin-top: 0; }
+
+/* metronome */
+.metro { position: relative; }
+.metro-pop { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); width: 260px; padding: 12px 14px; gap: 8px; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 22px rgb(0 0 0 / .16); z-index: 5; }
+.metro-pop::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; }
+.metro:hover .metro-pop, .metro:focus-within .metro-pop { display: flex; }
+.metro-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.metro-row input[type=range] { width: 130px; }
+.metro-pop p { margin: 0; font-size: 12px; }
+#metro-btn[aria-pressed=true] { color: var(--accent); background: var(--surface-2); }
+#metro-btn:disabled { opacity: .4; }
+#metro-btn.tick { animation: metro-tick .14s ease-out; }
+#metro-btn.tick-strong { animation: metro-strong .18s ease-out; }
+@keyframes metro-tick { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
+@keyframes metro-strong { from { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 60%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { #metro-btn.tick, #metro-btn.tick-strong { animation: none; } }

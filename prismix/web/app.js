@@ -8,6 +8,7 @@ import { createLyrics } from './lyrics.js';
 import { createTab } from './studio-tab.js';
 import { createBlocks } from './blocks.js';
 import { watchPanes } from './fit.js';
+import { createMetronome } from './metronome.js';
 import { createRecorder } from './record.js';
 import { createSources } from './sources.js';
 import { wireEggs } from './eggs.js';
@@ -82,6 +83,7 @@ const recorder = createRecorder({
   onTab: (id, part) => { if (state.current?.id === id) tabView.open(id, part); },
 });
 $('ly-sources').addEventListener('click', () => recorder.listen());
+const metronome = createMetronome({ player, $ });
 const blocks = createBlocks();
 watchPanes();
 createSplit();
@@ -857,9 +859,10 @@ async function openStudio(id, model) {
   if (token !== state.token) { player.dispose(); return; }
   state.current = { id, model, meta };
   state.baseBpm = 0;
+  metronome.setStructure(null);
   state.baseKey = null;
   rehearse.setBeats([]);
-  fetch(`/media/${id}/structure.json`).then((r) => (r.ok ? r.json() : null)).then((s) => { if (state.current?.id === id) { state.baseBpm = s?.bpm || 0; state.baseKey = s?.key || null; rehearse.setBeats(s?.beats); syncDock(); } }).catch(() => {});
+  fetch(`/media/${id}/structure.json`).then((r) => (r.ok ? r.json() : null)).then((s) => { if (state.current?.id === id) { state.baseBpm = s?.bpm || 0; state.baseKey = s?.key || null; rehearse.setBeats(s?.beats); metronome.setStructure(s); syncDock(); } }).catch(() => {});
   $('nt-toggle').hidden = false;
   stickers.load();
   const setup = await api(`/api/library/${id}/setup`).catch(() => ({}));

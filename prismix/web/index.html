@@ -293,6 +293,20 @@
         </div>
       </div>
 
+      <div class="group master metro" id="metro-box">
+        <button class="icon-btn" id="metro-btn" type="button" aria-pressed="false" aria-label="Metronome" title="Metronome" disabled>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 3h6l3.5 17.5a1 1 0 0 1-1 1.2h-11a1 1 0 0 1-1-1.2zM12 16l4-9M10 12h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="metro-pop">
+          <div class="metro-row"><b>Metronome</b><button class="btn small" id="metro-on" type="button" aria-pressed="false">Off</button></div>
+          <label class="metro-row">Volume <input id="metro-vol" type="range" min="0" max="100" step="1" value="60" aria-label="Metronome volume"></label>
+          <label class="metro-row">Sound <select id="metro-sound" aria-label="Click sound"><option value="click">Click</option><option value="wood">Wood</option><option value="beep">Beep</option></select></label>
+          <label class="metro-row"><input id="metro-accent" type="checkbox" checked> Accent the first beat of each bar</label>
+          <label class="metro-row"><input id="metro-sub" type="checkbox"> Click the half beats too</label>
+          <p class="muted" id="metro-info"></p>
+        </div>
+      </div>
+
       <div class="group">
         <button class="btn small" id="video-btn" type="button" aria-pressed="false" title="Watch the video along with your edits (V)" hidden>
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 10.5 5-3v9l-5-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
