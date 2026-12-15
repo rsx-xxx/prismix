@@ -11,14 +11,17 @@ export function fitPanes() {
   const blocks = [...panes.children].filter((b) => b.classList.contains('block') && !b.hidden && b.offsetParent !== null && !b.classList.contains('fing-side'));
   if (!blocks.length) return;
   const was = panes.style.getPropertyValue('--pane-h');
-  panes.style.setProperty('--pane-h', '100px'); // collapse the panes: what is left of each block is its own chrome
-  const chrome = Math.max(...blocks.map((b) => b.offsetHeight - 100), 0);
+  // What is around a pane, measured as it is (shrinking the panes to measure would shorten the page for a moment and the browser
+  // would pull the scroll position up with it): a block's height minus its pane's height.
+  const body = (b) => b.querySelector('.ly-body, .chart, .tab-body');
+  const chrome = Math.max(...blocks.map((b) => (body(b) && body(b).offsetParent ? b.offsetHeight - body(b).offsetHeight : 0)), 0);
   const top = document.querySelector('.topbar')?.getBoundingClientRect().height || 0;
-  const dock = $('dock')?.hidden ? 0 : $('dock')?.offsetHeight || 0;
+  const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || $('dock')?.offsetHeight || 0; // the space kept for the dock, which does not shrink
   const room = innerHeight - top - dock - chrome - GAP;
   const h = Math.round(Math.min(MAX, Math.max(MIN, room)));
+  if (was === `${h}px` || Math.abs(parseFloat(was) - h) < 2) return; // already right: leave the page alone
   panes.style.setProperty('--pane-h', `${h}px`);
-  if (was !== `${h}px`) document.dispatchEvent(new Event('panes:fit'));
+  document.dispatchEvent(new Event('panes:fit'));
 }
 
 export function watchPanes() {

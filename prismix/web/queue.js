@@ -2,6 +2,24 @@
 export function createQueue({ $, api }) {
   const dock = $('queue');
   let timer = 0;
+  // One small button in the top bar stands for all background work; its popover holds the queue and the songs being prepared.
+  const bg = { queue: '', prefetch: '' };
+  const pop = $('bg-pop'), bgBtn = $('bg-btn');
+  function bgPaint() {
+    const text = bg.queue || bg.prefetch;
+    bgBtn.hidden = !text;
+    $('bg-txt').textContent = text;
+    if (!text) { pop.hidden = true; bgBtn.setAttribute('aria-expanded', 'false'); }
+    else if (!pop.hidden) { pop.hidden = !(!dock.hidden || !$('prefetch').hidden); }
+  }
+  function bgToggle(open = pop.hidden) {
+    pop.hidden = !open;
+    bgBtn.setAttribute('aria-expanded', String(open));
+    if (open) { setOpen(true); setPrefetchOpen(true); }
+  }
+  bgBtn.addEventListener('click', (e) => { e.stopPropagation(); bgToggle(); });
+  document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target) && e.target !== bgBtn) bgToggle(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) bgToggle(false); });
 
   function row(j) {
     const li = document.createElement('li');
@@ -60,13 +78,16 @@ export function createQueue({ $, api }) {
     try { jobs = await api('/api/jobs'); } catch { return; }
     const live = jobs.filter((j) => j.stage !== 'done' && j.stage !== 'error');
     dock.hidden = !live.length;
-    if (!live.length) { setOpen(false); return; }
+    if (!live.length) { setOpen(false); bg.queue = ''; bgPaint(); return; }
     const run = live.find((j) => j.stage !== 'queued') || live[0];
     const pct = run.stage === 'queued' ? 0 : Math.round(run.progress * 100);
     dock.classList.toggle('q-off', live.some((j) => j.level && !j.levelDefault));
     $('queue-sum').textContent = `${run.title}${pct ? ` · ${pct}%` : ''}${live.length > 1 ? ` · +${live.length - 1} waiting` : ''}`;
     $('queue-bar').style.width = `${pct}%`;
     $('queue-list').replaceChildren(...live.map(row));
+    bg.queue = `${live.length > 1 ? `${live.length} songs` : 'Processing'}${pct ? ` · ${pct}%` : ''}`;
+    bgBtn.classList.toggle('q-off', live.some((j) => j.level && !j.levelDefault));
+    bgPaint();
   }
 
   function setOpen(on) {
@@ -82,6 +103,8 @@ export function createQueue({ $, api }) {
     let st;
     try { st = await api('/api/prefetch'); } catch { return; }
     box.hidden = !st.active;
+    bg.prefetch = st.active ? `Preparing ${Math.min(st.done + 1, st.total)}/${st.total}` : '';
+    bgPaint();
     if (!st.active) return;
     $('prefetch-title').textContent = `Preparing songs · ${st.done + 1} of ${st.total}`;
     $('prefetch-now').textContent = st.current ? `${st.current.title}: ${WHAT[st.current.step] || st.current.step}` : '';

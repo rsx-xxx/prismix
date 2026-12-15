@@ -42,6 +42,7 @@
     <button class="btn ghost" id="cloud-btn" type="button" title="Your band's cloud: songs shared between everyone's devices, processed once">Band cloud sign-in</button>
     <button class="icon-btn" id="out-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Play on a device" title="Play on: this computer, speakers or a phone on this Wi-Fi"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 17V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11M2 20h20M9 14.5a4 4 0 0 1 6 0M12 17.5h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="btn ghost" id="band-btn" type="button" title="Play with phones or another Prismix computer on this Wi-Fi">Band</button>
+    <button class="btn ghost bg-btn" id="bg-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Songs being processed and prepared" hidden><i class="bg-ring" id="bg-ring"></i><span id="bg-txt"></span></button>
     <button class="icon-btn" id="settings-btn" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
   </header>
 
@@ -542,6 +543,13 @@
     </div>
   </dialog>
 
+  <div id="bg-pop" class="bg-pop" hidden>
+  <aside id="queue" class="qdock" hidden>
+    <button id="queue-head" class="qhead" type="button" aria-expanded="false" title="Show the whole queue">
+      <span id="queue-sum"></span><i class="qbar"><i id="queue-bar"></i></i><span class="qchev" aria-hidden="true">▴</span>
+    </button>
+    <ul id="queue-list" class="queue-list" hidden></ul>
+  </aside>
   <aside id="prefetch" role="status" aria-live="polite" hidden>
     <button id="prefetch-head" class="pf-head" type="button" aria-expanded="false" title="Show what is being prepared">
       <img src="/app-icon.png" alt="" width="28" height="28">
@@ -552,6 +560,7 @@
     <ul id="prefetch-list" class="pf-list" hidden></ul>
     <p class="pf-note muted" hidden>Chords, lyrics and tabs are fetched once and kept on this computer. A step that finds nothing is not retried for a day.</p>
   </aside>
+  </div>
   <aside id="update-toast" class="toast" role="alertdialog" aria-label="Update ready" hidden>
     <img src="/app-icon.png" alt="" width="40" height="40">
     <div class="toast-text"><b id="update-toast-title">Update ready</b><span class="muted">Install it and Prismix restarts by itself.</span></div>
@@ -565,12 +574,6 @@
     <div class="bar" id="update-dlg-bar"><i></i></div>
     <small class="muted" id="update-dlg-pct"></small>
   </dialog>
-  <aside id="queue" class="qdock" hidden>
-    <button id="queue-head" class="qhead" type="button" aria-expanded="false" title="Show the whole queue">
-      <span id="queue-sum"></span><i class="qbar"><i id="queue-bar"></i></i><span class="qchev" aria-hidden="true">▴</span>
-    </button>
-    <ul id="queue-list" class="queue-list" hidden></ul>
-  </aside>
 
   <div id="settings" class="pop" hidden>
     <div class="pl-head"><h3>Settings</h3><button class="icon-btn" id="settings-close" type="button" aria-label="Close">×</button></div>

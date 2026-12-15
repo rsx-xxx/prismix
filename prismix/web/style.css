@@ -1393,3 +1393,18 @@ canvas.roll { display: block; cursor: crosshair; }
 @keyframes metro-tick { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
 @keyframes metro-strong { from { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 60%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { #metro-btn.tick, #metro-btn.tick-strong { animation: none; } }
+
+/* background work (the queue, songs being prepared) lives in a small topbar button and a popover, so nothing floats over the player */
+.bg-btn { gap: 8px; padding-inline: 12px; font-variant-numeric: tabular-nums; }
+.bg-btn[hidden] { display: none; }
+.bg-ring { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--surface-2); border-top-color: var(--accent); animation: bg-spin 1s linear infinite; flex: none; }
+@keyframes bg-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bg-ring { animation: none; } }
+.bg-pop { position: fixed; top: 64px; right: 16px; z-index: 60; width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: auto; display: grid; gap: 10px; padding: 10px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 10px 34px rgb(0 0 0 / .25); }
+.bg-pop[hidden] { display: none; }
+.bg-pop .qdock, .bg-pop #prefetch { position: static; width: auto; right: auto; bottom: auto; opacity: 1; box-shadow: none; backdrop-filter: none; background: transparent; border: 1px solid var(--line); }
+.bg-pop .qdock[hidden], .bg-pop #prefetch[hidden] { display: none; }
+/* the update notices come in at the top, out of the player's way */
+.toast { right: auto; bottom: auto; top: 68px; left: 50%; transform: translateX(-50%); }
+.upd-dlg { inset: 68px auto auto 50%; transform: translateX(-50%); }
+.bg-btn.q-off { border-color: oklch(0.72 0.16 55); }

@@ -35,7 +35,12 @@ export function createVideo({ player, notice }) {
 
   const frame = document.querySelector('.video-frame');
   const dockEl = $('dock');
-  new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', `${dockEl.offsetHeight || 112}px`)).observe(dockEl);
+  // The player dock grows and shrinks as the line being sung and the chords ahead come and go; the page must not, or everything above it
+  // would jump. So the space kept for it only grows, until the dock is closed or the window is resized.
+  let tall = 0;
+  const keepDock = () => { tall = Math.max(tall, dockEl.offsetHeight || 0); document.documentElement.style.setProperty('--dock-h', `${tall || 112}px`); };
+  new ResizeObserver(() => { if (dockEl.hidden) tall = 0; else keepDock(); }).observe(dockEl);
+  addEventListener('resize', () => { tall = 0; keepDock(); });
   const veil = (state, text = '') => {
     let v = frame.querySelector('.video-veil');
     if (!state) { v?.remove(); return; }

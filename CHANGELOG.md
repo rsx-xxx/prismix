@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.79.1
+
+The page no longer jumps while you play. Fitting the lyrics and chords panes measured them by shrinking them for an instant, which shortened the page and made the browser pull the scroll position up, cutting the window in half; and the room kept for the player followed it as the sung line and the chords ahead came and went, so everything above shifted. The panes are now measured as they are, and the room for the player only grows. The queue and "Preparing songs" boxes no longer float over the player: one small button in the top bar shows the progress and opens them in a popover, and the update notices come in at the top.
+
 ## 0.79.0
 
 A metronome in the player (the metronome button beside the volume). It clicks on the song's own beats, found by the analysis, so it follows the pace and every tempo drift of the recording; the first beat of each bar is accented, and a click on the half beats is optional. It stays locked to the stems when you change the speed or the key, seek or loop, because the clicks are placed on the same audio clock as the stems, a fraction of a second ahead, by a scheduler a hidden tab does not slow down. The tracker's beat times are smoothed to a steady grid (never more than 40 ms from where the beat was heard) so the click track is even, and a sudden tempo change is followed, not rounded off. The button blinks with the beat. Volume, sound (click, wood, beep) and options are saved.
