@@ -9,6 +9,7 @@ so a re-download never loses them.
 """
 from __future__ import annotations
 
+import bisect
 import gzip
 import hashlib
 import json
@@ -944,6 +945,28 @@ def _refresh(video_id: str, hit: dict) -> dict:
     raw = {**_raw(video_id), "v": FORMAT, "tracks": parts}
     _save(video_id, raw)
     return read(video_id) or hit
+
+
+def remap(video_id: str, before: dict, after: dict) -> bool:
+    """The recording's bars were counted again (`before` -> `after`, both structures): lay the tab on the new bars.
+
+    Every tab bar keeps the notes it has and moves to the new bar that holds the beat its old bar started on. The beats
+    themselves did not move, so this is exact; only the grouping of beats into bars changed."""
+    raw = _raw(video_id)
+    if not raw or not raw.get("found") or not isinstance(raw.get("map"), list):
+        return False
+    old_bars, new_bars = before["bars"], after["bars"]
+    if not new_bars:
+        return False
+
+    def to_new(j):
+        if j is None or not 0 <= j < len(old_bars):
+            return None
+        return max(0, bisect.bisect_right(new_bars, old_bars[j]) - 1)
+
+    raw["map"] = [to_new(j) for j in raw["map"]]
+    _save(video_id, raw)
+    return True
 
 
 def outdated(video_id: str) -> bool:

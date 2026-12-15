@@ -65,3 +65,44 @@ def test_shift_bins_fills_with_floor():
     up = analysis._shift_bins(f, 2)
     assert (up[2:] == f[:-2]).all() and (up[:2] == f.min()).all()
     assert (analysis._shift_bins(f, -2)[:-2] == f[2:]).all()
+
+
+def _bars_for(idx):
+    import numpy as np
+
+    n = max(idx) + 6
+    beats = np.arange(n) * 0.5
+    return analysis._bars(n, beats, np.array([beats[i] for i in idx]))[0]
+
+
+def test_bars_follow_the_downbeats_through_a_bar_of_five_beats():
+    assert _bars_for(range(0, 40, 4)) == list(range(0, 40, 4))
+    # the phase moves after a five-beat bar: the later bars stay on the detected downbeats, not on the first phase
+    idx = [0, 4, 8, 13, 17, 21, 25, 29, 33, 37, 41, 45]
+    assert _bars_for(idx) == idx
+
+
+def test_a_downbeat_that_was_invented_or_dropped_does_not_move_the_bars():
+    assert _bars_for([0, 4, 8, 9, 12, 16, 20, 24, 28, 32]) == list(range(0, 36, 4))
+    assert _bars_for([0, 4, 12, 16, 20, 24, 28, 32, 36, 40]) == list(range(0, 44, 4))
+    assert _bars_for([2, 6, 10, 14, 18, 22, 26, 30, 34, 38])[:3] == [0, 2, 6]  # a pickup before the first downbeat
+
+
+def test_a_tab_moves_with_the_bars_when_they_are_counted_again(tmp_path, monkeypatch):
+    import json
+
+    from prismix import library, tabdata
+
+    monkeypatch.setattr(library, "LIBRARY_DIR", tmp_path)
+    vid = "dQw4w9WgXcQ"
+    (tmp_path / vid).mkdir()
+    tab = {"found": True, "v": tabdata.FORMAT, "source": "file", "map": [0, 1, 2, 3, None], "tracks": {}}
+    (tmp_path / vid / "tabdata.json").write_text(json.dumps(tab))
+    old = {"bars": [0, 4, 8, 12, 16]}
+    new = {"bars": [0, 1, 5, 9, 13]}  # the first bar is a one-beat pickup now
+    assert tabdata.remap(vid, old, new)
+    assert json.loads((tmp_path / vid / "tabdata.json").read_text())["map"] == [0, 1, 2, 3, None]
+    assert tabdata.remap(vid, old, {"bars": [0, 2, 6, 10, 14]})
+    assert json.loads((tmp_path / vid / "tabdata.json").read_text())["map"] == [0, 1, 2, 3, None]
+    assert tabdata.remap(vid, old, {"bars": [0, 8, 12]})  # two old bars are one bar now
+    assert json.loads((tmp_path / vid / "tabdata.json").read_text())["map"] == [0, 0, 1, 2, None]

@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.78.3
+
+Bars are now counted from the detected downbeats instead of one fixed beat phase. Songs with a bar of five (or three) beats, or a downbeat the tracker dropped or invented, used to get every bar after that point one beat off, so the same chord appeared split between two bars. On a sample of songs the share of chord changes that land on a bar start rose from about 0.55 to 0.95 (Noize MC), from 0.37 to 0.89 (Океан Ельзи), and similar for others, and no song got worse. Every song is re-analysed once in the background (the "Preparing songs" panel); a tab you have keeps its notes and is laid on the new bars, and the online chord sheet is looked up again.
+
 ## 0.78.2
 
 The lyrics, chords and tabs panes are now sized to the screen: what sits around them (the top bar, their own header, the player at the bottom) is measured and they take the rest, so a whole pane is in view at once instead of running under the player. The top of the song page is tighter, so the mixer starts higher. In the notation view a chord that carries on over a barline is named once, where it starts, instead of again over every bar.

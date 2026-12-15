@@ -27,7 +27,7 @@ Report = Callable[[str, float, str], None]
 
 BTC_REPO = "puar-playground/btc-chord"
 BTC_REVISION = "d436f2f664f5107cd987774279b8ce171846e376"  # pinned: the repo ships code we execute
-SCHEMA = 2  # 2: chords decoded from probabilities (see 'soft decoding'); older charts are recomputed on demand
+SCHEMA = 3  # 3: bars follow the detected downbeats (a bar of one beat more or less is kept, the phase may move); 2: chords decoded from probabilities (see 'soft decoding'); older charts are recomputed on demand
 
 _NOTE_NAMES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 # BTC quality -> canonical quality used by the client
@@ -274,16 +274,52 @@ def detect_key(chords: list[dict]) -> dict | None:
 def _bars(n_beats: int, beats: np.ndarray, downbeats: np.ndarray) -> tuple[list[int], int]:
     """Beat index of every bar start, and the time signature numerator.
 
-    Downbeat trackers wobble in intros and breaks, so the meter is regularised: the most common
-    bar length wins, and bars are laid on the most common downbeat phase.
+    Downbeat trackers wobble in intros and breaks and now and then drop or invent one, while real songs now and then
+    have a bar of one beat more or less (and the downbeats after it sit on a new phase). So bars are not laid on one fixed
+    phase: the cheapest path through the beats is taken, where a bar of the usual length is free, an odd-length bar costs a
+    little, and ignoring a detected downbeat or adding one that was not detected costs more.
     """
     idx = sorted({int(np.argmin(np.abs(beats - d))) for d in downbeats})
     if len(idx) < 2:
         return list(range(0, n_beats, 4)), 4
     num = int(min(max(Counter(np.diff(idx).tolist()).most_common(1)[0][0], 2), 12))
-    phase = Counter(i % num for i in idx).most_common(1)[0][0]
-    bars = list(range(phase, n_beats, num))
-    return ([0, *bars] if phase else bars), num
+    starts = _bar_path(n_beats, set(idx), num)
+    return ([0, *starts] if starts[0] else starts), num
+
+
+def _bar_path(n: int, found: set[int], num: int) -> list[int]:
+    """Cheapest bar starts over beats 0..n-1 given the detected downbeats `found`, bars being 1..12 beats long."""
+    MISS, EXTRA, ODD, MAXLEN = 2.0, 2.0, 1.2, 12
+    before = np.concatenate([[0], np.cumsum([1 if i in found else 0 for i in range(n)])])  # found downbeats among beats < k
+
+    def between(a: int, b: int) -> int:  # detected downbeats strictly between beats a and b
+        return int(before[b] - before[a + 1])
+
+    def length(k: int) -> float:
+        return 0.0 if k == num else ODD if abs(k - num) == 1 else 3.0 + 0.5 * abs(k - num)
+
+    inf = float("inf")
+    cost = [inf] * n
+    back = [-1] * n
+    for p in range(min(n, MAXLEN + 1)):  # the first bar starts within the first bar or two; what comes before is a pickup
+        cost[p] = (0.0 if p in found else EXTRA) + MISS * int(before[p])
+    for i in range(1, n):
+        for k in range(1, min(MAXLEN, i) + 1):
+            j = i - k
+            if cost[j] == inf:
+                continue
+            c = cost[j] + length(k) + (0.0 if i in found else EXTRA) + MISS * between(j, i)
+            if c < cost[i]:
+                cost[i], back[i] = c, j
+    last, best = 0, inf
+    for f in range(max(0, n - MAXLEN), n):  # the last bar may be cut short by the end of the song
+        c = cost[f] + MISS * int(before[n] - before[f + 1])
+        if c < best:
+            best, last = c, f
+    path = [last]
+    while back[path[-1]] >= 0:
+        path.append(back[path[-1]])
+    return path[::-1]
 
 
 def analyze_structure(source: Path, report: Report, harmonic: np.ndarray | None = None) -> dict:
@@ -385,9 +421,28 @@ def analyze(video_id: str, model: str, report: Report, *, force: bool = False) -
         if not source:
             raise AnalysisError("The original download is gone; split the track again")
         structure = analyze_structure(source, report, harmonic_mix(video_id, model))
-        _write(library.video_dir(video_id) / "structure.json", structure)
+        path = library.video_dir(video_id) / "structure.json"
+        try:
+            before = json.loads(path.read_text())  # whatever version: its bars are what an existing tab was laid on
+        except (OSError, ValueError):
+            before = None
+        _write(path, structure)
         library.stamp(video_id, "structure", SCHEMA)
+        if before and before.get("bars") and before["bars"] != structure["bars"]:
+            _carry_over(video_id, before, structure)
     report("analyze", 1.0, "Analysis ready")
+
+
+def _carry_over(video_id: str, before: dict, after: dict) -> None:
+    """The bars were counted differently: a tab keeps its notes and is laid on the new bars, and the online chord sheet,
+    matched to the old chords one by one, is looked up again."""
+    from . import tabdata
+
+    try:
+        tabdata.remap(video_id, before, after)
+        (library.video_dir(video_id) / "tabs.json").unlink(missing_ok=True)
+    except (OSError, ValueError, KeyError):
+        log.exception("could not carry the tab of %s over to the new bars", video_id)
 
 
 def is_stale(video_id: str) -> bool:
