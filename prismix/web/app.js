@@ -1330,7 +1330,14 @@ $('key-down').addEventListener('click', () => player.setSemitones(player.semiton
 $('key-up').addEventListener('click', () => player.setSemitones(player.semitones + 1));
 $('cents').addEventListener('input', (e) => player.setCents(Number(e.target.value)));
 $('formants').addEventListener('change', (e) => player.setFormants(e.target.checked));
-$('master').addEventListener('input', (e) => { e.target.style.setProperty('--p', `${e.target.value}%`); player.setMaster(e.target.value / 100); $('master-out').textContent = `${e.target.value}%`; band.publish(); });
+$('master').addEventListener('input', (e) => { e.target.style.setProperty('--p', `${e.target.value}%`); player.setMaster(e.target.value / 100); $('master-out').textContent = `${e.target.value}%`; $('master-btn').setAttribute('aria-pressed', String(Number(e.target.value) === 0)); band.publish(); });
+// the speaker button switches the sound off, and back on to the level it had
+let masterBefore = 90;
+$('master-btn').addEventListener('click', () => {
+  const m = $('master');
+  if (Number(m.value) > 0) { masterBefore = Number(m.value); m.value = '0'; } else m.value = String(masterBefore);
+  m.dispatchEvent(new Event('input'));
+});
 $('tempo-reset').addEventListener('click', () => player.setTempo(1));
 $('key-reset').addEventListener('click', () => player.setSemitones(0));
 $('tempo-out').addEventListener('dblclick', () => player.setTempo(1));

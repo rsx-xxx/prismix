@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.80.3
+
+Clicking the speaker button in the player now switches the sound off, and clicking it again brings the volume back to the level it had; before, the button did nothing unless you dragged the slider in its popover. The button dims while the sound is off.
+
 ## 0.80.2
 
 The metronome no longer drifts off the beat or plays an uneven rhythm. Its clicks were placed by a timer on the page's main thread, a fraction of a second ahead; whenever the page was busy (drawing, scrolling, the notation) a click came late and the next ones bunched up behind it, so a steady 0.52 s beat turned into 0.65 s and 0.35 s. The clicks are now made in an AudioWorklet on the audio thread: it is told where the song is heard (position, audio time, speed, loop) and puts each click on the exact sample its beat falls on, so nothing on the page can move one. With the page deliberately stalled for 170 ms every second, the spacing now stays at 0.51 s (within 2 ms). A test checks the sample positions at several speeds, block sizes and through a loop.

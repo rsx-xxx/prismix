@@ -1408,3 +1408,5 @@ canvas.roll { display: block; cursor: crosshair; }
 .toast { right: auto; bottom: auto; top: 68px; left: 50%; transform: translateX(-50%); }
 .upd-dlg { inset: 68px auto auto 50%; transform: translateX(-50%); }
 .bg-btn.q-off { border-color: oklch(0.72 0.16 55); }
+
+#master-btn[aria-pressed=true] { color: var(--muted); opacity: .6; }
