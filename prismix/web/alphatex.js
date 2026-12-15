@@ -139,3 +139,22 @@ export function timeline(map, n, secs, recEnds) {
   for (let i = 1; i < n; i++) starts[i] = Math.max(starts[i], starts[i - 1]);
   return { starts, ends: ends.map((e, i) => Math.max(e, starts[i])) };
 }
+
+/**
+ * The part with every fret moved by `by` semitones, as written for a key change or a capo: the same shapes sit lower or higher on the neck.
+ * Fretted parts stay between fret 0 and 24 by taking an octave off or on; keys are shifted as they are.
+ */
+export function transposeFrets(part, by) {
+  const n = Math.round(by || 0);
+  if (!n || !part?.bars?.length || part.kind === 'drums') return part;
+  let s = n;
+  if (part.kind === 'guitar' || part.kind === 'bass') {
+    const frets = part.bars.flatMap((b) => b.n.flatMap((beat) => beat[2].map((x) => x[1])));
+    if (frets.length) {
+      const lo = Math.min(...frets), hi = Math.max(...frets);
+      while (lo + s < 0) s += 12;
+      while (hi + s > 24 && lo + s - 12 >= 0) s -= 12;
+    }
+  }
+  return { ...part, bars: part.bars.map((b) => ({ ...b, n: b.n.map((beat) => [beat[0], beat[1], beat[2].map((x) => [x[0], x[1] + s, ...x.slice(2)]), ...beat.slice(3)]) })) };
+}

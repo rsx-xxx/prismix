@@ -48,3 +48,15 @@ def test_every_kind_of_part_becomes_alphatex_that_alphatab_reads():
     assert got["keys"]["beats"] == [2] and got["bass"]["bars"] == 1
     assert got["named"] == 2  # a chord that carries on over a barline is named once
     assert got["drums"] is None  # drums stay on the classic view
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_a_key_change_moves_the_frets_and_keeps_them_on_the_neck():
+    script = """
+import { transposeFrets } from %r;
+const p = { kind: 'guitar', bars: [{ n: [[0, 0.25, [[0, 3], [1, 5, 'h']]]] }] };
+const f = (x) => x.bars[0].n[0][2].map((n) => n.slice(0, 2).join(':'));
+console.log(JSON.stringify([f(transposeFrets(p, 0)), f(transposeFrets(p, 2)), f(transposeFrets(p, -5)), f(transposeFrets(p, 23))]));
+""" % str(WEB / "alphatex.js")
+    run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
+    assert json.loads(run.stdout) == [["0:3", "1:5"], ["0:5", "1:7"], ["0:10", "1:12"], ["0:14", "1:16"]]

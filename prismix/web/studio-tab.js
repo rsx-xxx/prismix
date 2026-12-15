@@ -10,7 +10,7 @@ const el = (tag, props = {}, ...kids) => {
 import { glide, cancelGlide, offsetIn, lockstep, anchorAt, stepY, settle, unaim, LEAD } from './scroll.js';
 import { SCORE_KINDS, scoreLayout, paintScore, clefColumn } from './studio-staff.js';
 import { openRoll } from './roll.js';
-import { toAlphaTex, timeline } from './alphatex.js';
+import { toAlphaTex, timeline, transposeFrets } from './alphatex.js';
 import { createNotation } from './notation.js';
 const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const BAR_MIN = 11; // rem a bar needs before a row takes one more
@@ -73,7 +73,7 @@ function floorIndex(arr, x) {
 }
 
 
-export function createTab({ player, chordsIn = () => [] }) {
+export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 }) {
   const root = $('tabview'), body = $('tab-body'), credit = $('tab-credit'), pick = $('tab-part'), variants = $('tab-variant'), tools = $('tab-tools');
   let zoom = Number(localStorage.getItem('prismix.tabZoom')) || 1.25;
   const applyZoom = (d = 0) => {
@@ -133,7 +133,7 @@ export function createTab({ player, chordsIn = () => [] }) {
   /** Draws the part with alphaTab. False when it cannot (the caller then draws the classic view). */
   function renderNotation(p) {
     const { tab, st } = cur;
-    const tex = toAlphaTex(p, {
+    const tex = toAlphaTex(transposeFrets(p, shapeShift()), {
       title: tab.title, artist: tab.artist, bpm: st.bpm,
       chords: (i) => {
         const j = tab.map[i];

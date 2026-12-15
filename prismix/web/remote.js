@@ -9,7 +9,7 @@ import { describe } from './band.js';
 import { timeLine, splitAt } from './lyrics.js';
 import { createSocket } from './socket.js';
 import { createNotes } from './notes.js';
-import { toAlphaTex, timeline } from './alphatex.js';
+import { toAlphaTex, timeline, transposeFrets } from './alphatex.js';
 import { createNotation } from './notation.js';
 import { createTuner } from './tuner.js';
 
@@ -645,7 +645,7 @@ function renderNotation(stage, t, part) {
   const diffs = bars.slice(1).map((b, i) => b - bars[i]).sort((a, b) => a - b);
   const bpb = diffs.length ? diffs[diffs.length >> 1] : 4;
   const barEnd = (j) => bars[j + 1] ?? bars[j] + bpb;
-  const tex = toAlphaTex(part, {
+  const tex = toAlphaTex(transposeFrets(part, chordShift()), {
     title: tab.title, artist: tab.artist, bpm: st.bpm,
     chords: (i) => {
       if (!S.tabChords) return [];
@@ -842,6 +842,7 @@ function update() {
   const wb = barNo > 0 ? String(barNo) : '–', wc = ci >= 0 && bi >= 0 ? cname(t.chords[ci]) : '';
   if (last.wb !== wb) { $('w-bar').textContent = wb; last.wb = wb; }
   if (last.wc !== wc) { $('w-chord').textContent = wc; last.wc = wc; }
+  if (last.semis !== chordShift() && nodes.at) { render(); return; } // the notation is drawn in the key it is read in
   if (last.semis !== chordShift()) { relabel(); last.semis = chordShift(); last.wc = null; }
 
   if (S.view === 'lyrics' && nodes.lines) {

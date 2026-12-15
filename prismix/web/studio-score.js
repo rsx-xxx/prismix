@@ -802,7 +802,7 @@ export function createScore({ player, api, notice, onSetup }) {
   new ResizeObserver(() => { if (cur?.data) requestAnimationFrame(renderRuler); }).observe($('lane-col'));
 
   return {
-    tuning: tuningState, open, close, retab, frame, tuned, timeline, barChords, chordsIn, refreshRuler: renderRuler,
+    tuning: tuningState, shapeShift, open, close, retab, frame, tuned, timeline, barChords, chordsIn, refreshRuler: renderRuler,
     // scroll-link adapter: chart rows keyed by song time
     pane: () => ({
       root: $('score'), anchor: 0.4,
