@@ -122,6 +122,8 @@ export class StemPlayer extends EventTarget {
   /** For anything that must sound with the music (a metronome): the song position heard at audio time `t`, and how fast the song moves. */
   heardPosition(t) { return this._positionAt(t); }
   get speed() { return this._rate; }
+  /** Where the song is heard: position `pos` sounds at audio time `t`, moving at `rate`; with the loop it wraps in. */
+  get clock() { return { pos: this._anchor.pos, t: this._anchor.t, rate: this._rate, playing: this.playing, loop: this.loop }; }
 
   get pitch() { return this.semitones + this.cents / 100; }
 

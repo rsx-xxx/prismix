@@ -14,29 +14,47 @@ def run(script: str):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
-def test_clicks_follow_the_songs_beats_and_accent_the_bars_at_any_speed():
+def test_every_click_lands_on_the_sample_its_beat_falls_on_at_any_speed_and_through_a_loop():
     got = run(f"""
-const {{ plan, beatsIn }} = await import({str(WEB / 'metronome.js')!r});
-const s = {{ beats: [0, 0.5, 1.0, 1.5, 2.0, 2.4, 2.8, 3.2, 3.6], bars: [0, 4, 8] }}; // the tempo speeds up after two seconds
-const normal = plan(s, {{ from: 0.2, to: 2.1, speed: 1 }});
-const slow = plan(s, {{ from: 0.2, to: 2.1, speed: 0.5 }});
-const sub = plan(s, {{ from: 0, to: 1.0, speed: 1, sub: true }});
-const loop = plan(s, {{ from: 1.8, to: 2.9, speed: 1, loop: {{ a: 0, b: 2.2 }} }});
+const SR = 48000;
+globalThis.sampleRate = SR;
+globalThis.currentFrame = 0;
+let Proc = null;
+globalThis.AudioWorkletProcessor = class {{ constructor() {{ this.port = {{ postMessage() {{}}, onmessage: null }}; }} }};
+globalThis.registerProcessor = (_n, c) => {{ Proc = c; }};
+const {{ WORKLET, clickList }} = await import({str(WEB / 'metronome.js')!r});
+new Function(WORKLET)();
+const beats = [0, 0.5, 1.0, 1.5, 2.0, 2.4, 2.8, 3.2, 3.6]; // the tempo speeds up after two seconds
+const list = clickList({{ beats, bars: [0, 4, 8] }}, false);
+const sub = clickList({{ beats: [0, 1, 2], bars: [0] }}, true);
+function frames(map, seconds, block) {{
+  const p = new Proc();
+  p.onmessage = null;
+  p.at = new Float64Array(list.at); p.kind = new Uint8Array(list.kind); p.map = map;
+  const out = [];
+  for (let f = 0; f < seconds * SR; f += block) for (const c of p.clicksIn(f, block)) out.push([c.frame, c.kind]);
+  return out;
+}}
+const base = {{ t0: 1, p0: 0, rate: 1, loopA: 0, loopB: 0 }};
+const a = frames(base, 6, 128), b = frames(base, 6, 1000);
+const slow = frames({{ ...base, rate: 0.5 }}, 10, 128);
+const mid = frames({{ t0: 1, p0: 1.0, rate: 1, loopA: 0, loopB: 0 }}, 6, 128); // starts half way: earlier beats are not clicked
+const loop = frames({{ t0: 1, p0: 1.8, rate: 1, loopA: 0, loopB: 2.2 }}, 5, 128);
 console.log(JSON.stringify({{
-  secs: normal.map((c) => c.sec), accents: normal.map((c) => c.accent),
-  dt: normal.map((c) => +c.dt.toFixed(3)), slow: slow.map((c) => +c.dt.toFixed(3)),
-  sub: sub.map((c) => [c.sec, c.sub]),
-  loop: loop.map((c) => [c.sec, +c.dt.toFixed(3)]),
-  none: beatsIn(s, 5, 6).length + beatsIn(null, 0, 1).length,
+  a: a.map((x) => x[0]), same: JSON.stringify(a) === JSON.stringify(b), kinds: a.map((x) => x[1]),
+  slow: slow.map((x) => x[0]), mid: mid.map((x) => x[0]), loop: loop.slice(0, 5).map((x) => x[0]),
+  sub: sub.kind,
 }}));
 """)
-    assert got["secs"] == [0.5, 1.0, 1.5, 2.0] and got["accents"] == [False, False, False, True]
-    assert got["dt"] == [0.3, 0.8, 1.3, 1.8]
-    assert got["slow"] == [0.6, 1.6, 2.6, 3.6]  # half speed: every click comes twice as late
-    assert got["sub"] == [[0, False], [0.25, True], [0.5, False], [0.75, True]]
-    # the loop ends at 2.2: the beat at 2.0 sounds, then the song carries on from the loop start (0, 0.5 ...) without a gap
-    assert got["loop"][0] == [2.0, 0.2] and got["loop"][1][0] == 0 and got["loop"][1][1] == 0.4
-    assert got["none"] == 0
+    sec = lambda t: round(t * 48000)  # noqa: E731
+    assert got["a"] == [sec(1 + t) for t in (0, 0.5, 1.0, 1.5, 2.0, 2.4, 2.8, 3.2, 3.6)]
+    assert got["same"]  # the result does not depend on the block size
+    assert got["kinds"][0] == 1 and got["kinds"][4] == 1 and got["kinds"][1] == 0  # the bar starts are accented
+    assert got["slow"] == [sec(1 + 2 * t) for t in (0, 0.5, 1.0, 1.5, 2.0, 2.4, 2.8, 3.2, 3.6)]  # half speed: twice as late
+    assert got["mid"][0] == sec(1) and len(got["mid"]) == 7
+    # position 1.8 at audio time 1; the loop ends at 2.2: the beat at 2.0 sounds, then the song carries on from the loop start (0, 0.5 ...)
+    assert got["loop"][:3] == [sec(1.2), sec(1.4), sec(1.9)]
+    assert got["sub"] == [1, 2, 0, 2, 0]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")

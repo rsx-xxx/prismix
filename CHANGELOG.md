@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.80.2
+
+The metronome no longer drifts off the beat or plays an uneven rhythm. Its clicks were placed by a timer on the page's main thread, a fraction of a second ahead; whenever the page was busy (drawing, scrolling, the notation) a click came late and the next ones bunched up behind it, so a steady 0.52 s beat turned into 0.65 s and 0.35 s. The clicks are now made in an AudioWorklet on the audio thread: it is told where the song is heard (position, audio time, speed, loop) and puts each click on the exact sample its beat falls on, so nothing on the page can move one. With the page deliberately stalled for 170 ms every second, the spacing now stays at 0.51 s (within 2 ms). A test checks the sample positions at several speeds, block sizes and through a loop.
+
 ## 0.80.1
 
 The notation view no longer writes "TAB" at the start of every line. Parts that alphaTab could not read, such as the "Lead 2 (sawtooth)" synth part of Noize MC - Вселенная бесконечна?, now draw: a section name written right before a note named like a letter (A4) swallowed the note, and a tie on a staff with pitches is not valid. Every part of every song in the library was checked and reads. When a part still cannot be read, only that part falls back to the classic view for the session, where before the whole app was switched to it for good.

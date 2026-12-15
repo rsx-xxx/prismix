@@ -1,10 +1,9 @@
 // A metronome that clicks on the song's own beats, not on a fixed tempo: the beats and bars the analysis found carry every tempo drift,
-// the downbeat of each bar is accented, and the clicks are scheduled on the same audio clock the stems play on, so they stay sample-locked
-// through tempo changes, key changes, seeks and loops. A small look-ahead scheduler (driven by a worker timer, which a hidden tab does not throttle)
-// places each click a fraction of a second before it sounds, with an oscillator envelope: no samples, no latency of its own.
+// the downbeat of each bar is accented, and it stays locked to the stems through speed and key changes, seeks and loops.
+// The clicks are made on the audio thread, in an AudioWorklet: it is told where the song is heard (the player's anchor: song position
+// and audio time, speed, loop) and places each click on the exact sample the beat falls on. Nothing on the page's main thread (drawing,
+// scrolling, a busy tab) can make a click late, bunch two together or skip one, which a timer-scheduled metronome cannot promise.
 
-const LOOK = 0.14; // seconds ahead that clicks are placed
-const TICK_MS = 25;
 const KEY = 'prismix.metronome';
 const SOUNDS = {
   click: { type: 'square', hi: 2400, lo: 1600, decay: 0.028 },
@@ -46,152 +45,178 @@ export function smoothBeats(beats, reach = 4) {
   });
 }
 
-/**
- * Clicks that fall in the song-time span [a, b): [{ sec, accent, sub }] from the analysis' beats and bar starts.
- * `sub` adds a softer click halfway between two beats.
- */
-export function beatsIn(structure, a, b, sub = false) {
+/** Every click of a song in time order: song seconds and a kind (0 beat, 1 first beat of a bar, 2 half beat), from the analysis' beats and bar starts. */
+export function clickList(structure, sub = false) {
   const beats = structure?.beats || [];
-  if (!beats.length || b <= a) return [];
-  const bars = new Set(structure.bars || []);
-  let lo = 0, hi = beats.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (beats[mid] < a) lo = mid + 1; else hi = mid; }
-  const out = [];
-  for (let i = Math.max(0, lo - 1); i < beats.length && beats[i] < b; i++) {
-    if (beats[i] >= a) out.push({ sec: beats[i], accent: bars.has(i), sub: false });
-    if (sub && i + 1 < beats.length) {
-      const mid = (beats[i] + beats[i + 1]) / 2;
-      if (mid >= a && mid < b) out.push({ sec: mid, accent: false, sub: true });
-    }
-  }
-  return out;
+  const bars = new Set(structure?.bars || []);
+  const at = [], kind = [];
+  beats.forEach((t, i) => {
+    at.push(t);
+    kind.push(bars.has(i) ? 1 : 0);
+    if (sub && i + 1 < beats.length) { at.push((t + beats[i + 1]) / 2); kind.push(2); }
+  });
+  return { at, kind };
 }
 
-/**
- * What to sound now: the clicks between the song position `from` and `to` (song seconds) with the delay in seconds from `now` at which each
- * is heard, given the speed the song plays at and an optional loop that carries on from its start.
- */
-export function plan(structure, { from, to, speed, loop = null, sub = false }) {
-  const out = [];
-  const at = (sec, wrapped) => (wrapped ? loop.b - from + (sec - loop.a) : sec - from) / speed;
-  if (loop && from < loop.b) {
-    for (const c of beatsIn(structure, from, Math.min(to, loop.b), sub)) out.push({ ...c, dt: at(c.sec, false) });
-    if (to > loop.b) for (const c of beatsIn(structure, loop.a, loop.a + (to - loop.b), sub)) out.push({ ...c, dt: at(c.sec, true) });
+// The audio-thread half. It is plain text so it can be loaded as a module and also run in tests.
+export const WORKLET = `
+class MetronomeProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.at = new Float64Array(0);
+    this.kind = new Uint8Array(0);
+    this.map = null; // { t0, p0, rate, loopA, loopB }: song position p0 is heard at audio time t0, moving at rate
+    this.cfg = { vol: 0.36, type: 'square', hi: 2400, lo: 1600, decay: 0.028, accent: true };
+    this.voices = [];
+    this.port.onmessage = (e) => {
+      const m = e.data;
+      if (m.at) { this.at = m.at; this.kind = m.kind; }
+      if ('map' in m) this.map = m.map;
+      if (m.cfg) this.cfg = { ...this.cfg, ...m.cfg };
+    };
+  }
+
+  /** Index of the first click at or after song time x. */
+  first(x) {
+    let lo = 0, hi = this.at.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (this.at[mid] < x) lo = mid + 1; else hi = mid; }
+    return lo;
+  }
+
+  /** The clicks whose sample falls in frames [f0, f0 + n): [{ frame, kind }]. */
+  clicksIn(f0, n) {
+    const m = this.map, out = [];
+    if (!m || !this.at.length) return out;
+    const sr = sampleRate;
+    // song time (not wrapped by the loop) at the ends of this block
+    const ua = m.p0 + (f0 / sr - m.t0) * m.rate, ub = m.p0 + ((f0 + n) / sr - m.t0) * m.rate;
+    if (ub <= m.p0) return out; // not started yet
+    const len = m.loopB > m.loopA ? m.loopB - m.loopA : 0;
+    const emit = (lo, hi, shift) => { // clicks of the loop-domain span [lo, hi), heard at unwrapped song time + shift
+      for (let i = this.first(lo); i < this.at.length && this.at[i] < hi; i++) {
+        const u = this.at[i] + shift;
+        if (u < m.p0) continue;
+        const frame = Math.round((m.t0 + (u - m.p0) / m.rate) * sr);
+        if (frame >= f0 && frame < f0 + n) out.push({ frame, kind: this.kind[i] });
+      }
+    };
+    if (!len || ub <= m.loopB) { emit(ua, ub, 0); return out; }
+    if (ua < m.loopB) emit(ua, m.loopB, 0);
+    // past the loop end: the song carries on from the loop start, pass after pass
+    const from = Math.max(ua, m.loopB);
+    const k = Math.floor((from - m.loopA) / len); // which pass
+    const lo = m.loopA + (from - m.loopA - k * len), hi = lo + (ub - from);
+    emit(lo, Math.min(hi, m.loopB), k * len);
+    if (hi > m.loopB) emit(m.loopA, m.loopA + (hi - m.loopB), (k + 1) * len);
     return out;
   }
-  return beatsIn(structure, from, to, sub).map((c) => ({ ...c, dt: at(c.sec, false) }));
+
+  process(inputs, outputs) {
+    const ch = outputs[0][0];
+    if (!ch) return true;
+    const n = ch.length;
+    for (const c of this.clicksIn(currentFrame, n)) {
+      const strong = c.kind === 1 && this.cfg.accent;
+      this.voices.push({
+        at: c.frame - currentFrame, phase: 0, freq: strong ? this.cfg.hi : this.cfg.lo,
+        amp: (c.kind === 2 ? 0.35 : strong ? 1 : 0.7) * this.cfg.vol, k: Math.exp(-1 / (this.cfg.decay * (strong ? 1.3 : 1) * sampleRate / 4.6)),
+      });
+      this.port.postMessage({ frame: c.frame, strong });
+    }
+    const square = this.cfg.type === 'square';
+    this.voices = this.voices.filter((v) => {
+      for (let i = Math.max(0, v.at); i < n; i++) {
+        const s = Math.sin(v.phase);
+        ch[i] += v.amp * (square ? (s > 0 ? 0.6 : -0.6) : s);
+        v.phase += (2 * Math.PI * v.freq) / sampleRate;
+        v.amp *= v.k;
+      }
+      v.at -= n;
+      return v.amp > 0.0005;
+    });
+    return true;
+  }
 }
+registerProcessor('prismix-metronome', MetronomeProcessor);
+`;
 
 export function createMetronome({ player, $ }) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
   const st = { on: !!saved.on, vol: Number.isFinite(saved.vol) ? saved.vol : 0.6, sound: SOUNDS[saved.sound] ? saved.sound : 'click', accent: saved.accent !== false, sub: !!saved.sub };
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage blocked */ } };
   let structure = null;
-  let horizon = null; // song time up to which clicks are already placed
-  let pending = []; // placed clicks that have not sounded yet: { osc, t }
-  let out = null; // gain between the clicks and the player's master volume
-  let outCtx = null;
-  let timer = null;
+  let node = null; // the worklet node of the current audio context
+  let nodeCtx = null;
+  let loading = null;
   let flashes = [];
   let raf = 0;
+  let url = null;
 
   const btn = $('metro-btn');
+  const level = () => st.vol * st.vol * 0.9; // perceptual taper
+  const cfg = () => ({ vol: level(), accent: st.accent, ...SOUNDS[st.sound] });
 
-  function gainNode() {
+  /** The worklet node for the player's current audio context (made once per context). */
+  async function ensure() {
     const ctx = player.ctx;
     if (!ctx) return null;
-    if (out && outCtx === ctx) return out;
-    outCtx = ctx;
-    out = ctx.createGain();
-    out.connect(player.master || ctx.destination);
-    return out;
-  }
-  const level = () => st.vol * st.vol; // perceptual taper
-
-  function click(t, c) {
-    const g = gainNode();
-    if (!g) return;
-    const ctx = player.ctx, s = SOUNDS[st.sound];
-    const strong = c.accent && st.accent;
-    const osc = ctx.createOscillator(), env = ctx.createGain();
-    osc.type = s.type;
-    osc.frequency.value = strong ? s.hi : s.lo;
-    const peak = (c.sub ? 0.35 : strong ? 1 : 0.7) * level();
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(Math.max(peak, 0.0002), t + 0.002);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + s.decay * (strong ? 1.3 : 1));
-    osc.connect(env).connect(g);
-    osc.start(t);
-    osc.stop(t + s.decay * 2 + 0.02);
-    const rec = { osc, t };
-    pending.push(rec);
-    osc.onended = () => { pending = pending.filter((p) => p !== rec); try { env.disconnect(); } catch { /* gone */ } };
-    flashes.push({ t, strong });
+    if (node && nodeCtx === ctx) return node;
+    if (loading?.ctx === ctx) return loading.promise;
+    const promise = (async () => {
+      url ??= URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
+      await ctx.audioWorklet.addModule(url);
+      if (player.ctx !== ctx) return null; // the song changed while it loaded
+      const n = new AudioWorkletNode(ctx, 'prismix-metronome', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+      n.connect(player.master || ctx.destination);
+      n.port.onmessage = (e) => { flashes.push({ t: e.data.frame / ctx.sampleRate, strong: e.data.strong }); };
+      node?.disconnect();
+      node = n;
+      nodeCtx = ctx;
+      sendList();
+      push();
+      return n;
+    })().finally(() => { loading = null; });
+    loading = { ctx, promise };
+    return promise;
   }
 
-  function cancel() {
-    const now = player.ctx?.currentTime ?? 0;
-    for (const p of pending) if (p.t > now) { try { p.osc.stop(); p.osc.disconnect(); } catch { /* already over */ } }
-    pending = pending.filter((p) => p.t <= now);
-    flashes = flashes.filter((f) => f.t <= now);
-    horizon = null;
+  function sendList() {
+    if (!node || !structure) return;
+    const { at, kind } = clickList(structure, st.sub);
+    node.port.postMessage({ at: new Float64Array(at), kind: new Uint8Array(kind), cfg: cfg() });
   }
 
-  function tick() {
-    const ctx = player.ctx;
-    if (!st.on || !structure || !ctx || !player.playing) return;
-    const now = ctx.currentTime;
-    const pos = player.heardPosition(now);
-    const speed = Math.max(0.1, player.speed || 1);
-    const loop = player.loop;
-    if (horizon == null || horizon < pos - 0.05 || horizon > pos + 2 * LOOK * speed + 0.05) horizon = pos; // fell behind, or the song jumped
-    const to = pos + LOOK * speed;
-    if (to <= horizon) return;
-    for (const c of plan(structure, { from: horizon, to, speed, loop, sub: st.sub })) {
-      const t = now + c.dt;
-      if (t >= now - 0.003) click(Math.max(t, now), c);
-    }
-    horizon = loop && to > loop.b ? loop.a + (to - loop.b) : to;
+  /** Tells the worklet where the song is heard right now, or that nothing is playing. */
+  function push() {
+    if (!node) return;
+    const c = player.clock;
+    const on = st.on && !!structure && c.playing && c.rate > 0;
+    node.port.postMessage({ map: on ? { t0: c.t, p0: c.pos, rate: c.rate, loopA: c.loop?.a ?? 0, loopB: c.loop?.b ?? 0 } : null });
   }
-
-  function startTimer() {
-    if (timer) return;
-    try {
-      const src = `let id=0;onmessage=(e)=>{clearInterval(id);if(e.data)id=setInterval(()=>postMessage(0),e.data)}`;
-      const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-      w.onmessage = tick;
-      w.postMessage(TICK_MS);
-      timer = { stop: () => { w.postMessage(0); w.terminate(); } };
-    } catch {
-      const id = setInterval(tick, TICK_MS);
-      timer = { stop: () => clearInterval(id) };
-    }
-    tick();
-    flash();
-  }
-  function stopTimer() { timer?.stop(); timer = null; cancel(); cancelAnimationFrame(raf); }
 
   // the button blinks with the beat the speakers are playing: the click's audio time plus the output delay
   function flash() {
     cancelAnimationFrame(raf);
     const loop = () => {
       const ctx = player.ctx;
-      if (ctx && timer) {
-        const heard = ctx.currentTime - player.outLatency;
-        while (flashes.length && flashes[0].t <= heard) {
-          const f = flashes.shift();
-          if (heard - f.t < 0.12) { btn.classList.remove('tick', 'tick-strong'); void btn.offsetWidth; btn.classList.add(f.strong ? 'tick-strong' : 'tick'); }
-        }
-        raf = requestAnimationFrame(loop);
+      if (!ctx || !st.on) { flashes = []; return; }
+      const heard = ctx.currentTime - player.outLatency;
+      while (flashes.length && flashes[0].t <= heard) {
+        const f = flashes.shift();
+        if (heard - f.t < 0.12) { btn.classList.remove('tick', 'tick-strong'); void btn.offsetWidth; btn.classList.add(f.strong ? 'tick-strong' : 'tick'); }
       }
+      raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
   }
 
-  function sync() {
-    const run = st.on && !!structure && player.playing;
-    if (run) startTimer(); else stopTimer();
+  async function sync() {
     paint();
+    if (st.on && structure) {
+      try { await ensure(); } catch (e) { console.warn('metronome', e); btn.disabled = true; btn.title = 'Metronome: this browser cannot run it'; return; }
+      flash();
+    }
+    push();
   }
 
   function paint() {
@@ -209,20 +234,19 @@ export function createMetronome({ player, $ }) {
     $('metro-info').textContent = ready ? `${bpm} BPM · ${structure.timeSig?.[0] || 4}/${structure.timeSig?.[1] || 4} · follows the song, its tempo changes and your speed` : 'Open an analysed song to use it.';
   }
 
-  const change = (patch) => { Object.assign(st, patch); store(); if ('sound' in patch || 'accent' in patch || 'sub' in patch) cancel(); sync(); };
+  const change = (patch) => { Object.assign(st, patch); store(); if ('sub' in patch) sendList(); node?.port.postMessage({ cfg: cfg() }); sync(); };
   btn.addEventListener('click', () => change({ on: !st.on }));
   $('metro-on').addEventListener('click', () => change({ on: !st.on }));
-  $('metro-vol').addEventListener('input', (e) => { st.vol = Number(e.target.value) / 100; store(); });
+  $('metro-vol').addEventListener('input', (e) => { st.vol = Number(e.target.value) / 100; store(); node?.port.postMessage({ cfg: cfg() }); });
   $('metro-sound').addEventListener('change', (e) => change({ sound: e.target.value }));
   $('metro-accent').addEventListener('change', (e) => change({ accent: e.target.checked }));
   $('metro-sub').addEventListener('change', (e) => change({ sub: e.target.checked }));
 
-  for (const ev of ['seek', 'tune', 'loop', 'rate']) player.addEventListener(ev, () => { if (timer) { cancel(); tick(); } paint(); });
-  player.addEventListener('state', sync);
-  document.addEventListener('visibilitychange', () => { if (timer && !document.hidden) { cancel(); tick(); } });
+  // every change of where the song is heard (play, pause, seek, speed, key, loop) is sent on, after the player has settled its anchor
+  for (const ev of ['state', 'seek', 'tune', 'loop', 'rate']) player.addEventListener(ev, () => { paint(); if (st.on) ensure().then(push).catch(() => {}); else push(); });
 
   return {
-    setStructure(s) { structure = s?.beats?.length ? { ...s, beats: smoothBeats(s.beats) } : null; cancel(); sync(); },
-    dispose() { stopTimer(); out = null; outCtx = null; },
+    setStructure(s) { structure = s?.beats?.length ? { ...s, beats: smoothBeats(s.beats) } : null; sendList(); sync(); },
+    dispose() { cancelAnimationFrame(raf); node?.disconnect(); node = null; nodeCtx = null; },
   };
 }
