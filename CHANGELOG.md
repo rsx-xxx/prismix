@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.81.0
+
+Switching between instruments in the tab block no longer throws the page up to the stems: the scroll position is held while the part is redrawn, until you scroll yourself. And when you scroll down to the lyrics and chords and stop with the block mostly in view, the page now eases the last bit so the whole block is visible. It is gentle: it only finishes the move you were making, only when most of the block is already on screen and the step is short, never while you are still scrolling or holding the screen, and never against a scroll in the other direction.
+
 ## 0.80.3
 
 Clicking the speaker button in the player now switches the sound off, and clicking it again brings the volume back to the level it had; before, the button did nothing unless you dragged the slider in its popover. The button dims while the sound is off.

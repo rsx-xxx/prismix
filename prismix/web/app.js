@@ -8,6 +8,7 @@ import { createLyrics } from './lyrics.js';
 import { createTab } from './studio-tab.js';
 import { createBlocks } from './blocks.js';
 import { watchPanes } from './fit.js';
+import { watchSnap } from './snap.js';
 import { createMetronome } from './metronome.js';
 import { createRecorder } from './record.js';
 import { createSources } from './sources.js';
@@ -86,6 +87,7 @@ $('ly-sources').addEventListener('click', () => recorder.listen());
 const metronome = createMetronome({ player, $ });
 const blocks = createBlocks();
 watchPanes();
+watchSnap();
 createSplit();
 const markers = createMarkers({ player, api, bars: () => score.barChords() });
 // The box beside the lyrics is either Chords or Tabs; one proxy follows whichever is showing.
