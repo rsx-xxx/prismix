@@ -21,7 +21,8 @@ export function createNotation(host, { onRendered = () => {}, onError = () => {}
         scale, layoutMode: alphaTab.LayoutMode.Page, barsPerRow: -1, padding: [6, 6, 6, 6],
         resources: { staffLineColor: line, barSeparatorColor: line, barNumberColor: line, mainGlyphColor: ink, secondaryGlyphColor: ink, scoreInfoColor: ink },
       },
-      notation: { elements: new Map([[alphaTab.NotationElement.ScoreTitle, false], [alphaTab.NotationElement.ScoreSubTitle, false], [alphaTab.NotationElement.ScoreArtist, false]]) },
+      // no "TAB" clef at the start of every line: the fret numbers on six lines say it, and the tuning is written once at the top
+      notation: { elements: new Map([[alphaTab.NotationElement.ScoreTitle, false], [alphaTab.NotationElement.ScoreSubTitle, false], [alphaTab.NotationElement.ScoreArtist, false], [alphaTab.NotationElement.GuitarTabsClef, false]]) },
     };
   };
   let api = null;

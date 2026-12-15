@@ -144,7 +144,8 @@ export function createTab({ player, chordsIn = () => [] }) {
   // ── notation view (alphaTab): the default for guitar, bass and keys; drums and the fret editor use the classic view below ──
   let at = null, atHost = null, atKey = '';
   const engine = () => (localStorage.getItem('prismix.tabEngine') === 'classic' ? 'classic' : 'notation');
-  const notationPart = (p) => engine() === 'notation' && !editing && p.kind !== 'drums';
+  const failed = new Set(); // parts alphaTab could not read this session: they are drawn the classic way, the rest stay on notation
+  const notationPart = (p) => engine() === 'notation' && !editing && p.kind !== 'drums' && !failed.has(`${cur?.id}:${part}`);
   function destroyNotation() { at?.destroy(); at = null; atHost = null; atKey = ''; if (cur) cur.at = false; }
   const hostTop = () => offsetIn(body, atHost) + body.scrollTop;
   /** Draws the part with alphaTab. False when it cannot (the caller then draws the classic view). */
@@ -167,7 +168,7 @@ export function createTab({ player, chordsIn = () => [] }) {
       body.replaceChildren(atHost);
       at = createNotation(atHost, {
         onRendered: () => { trackKey = ''; if (cur) { cur.now = -1; frame(player.position); } },
-        onError: (e) => { console.warn('alphaTab', e); localStorage.setItem('prismix.tabEngine', 'classic'); render(); },
+        onError: (e) => { console.warn('alphaTab', e); failed.add(`${cur?.id}:${part}`); render(); },
       });
       atHost.addEventListener('click', (e) => {
         const r = atHost.getBoundingClientRect(), i = at.barAt(e.clientX - r.left, e.clientY - r.top);

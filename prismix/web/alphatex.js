@@ -46,14 +46,14 @@ export function toAlphaTex(part, opts = {}) {
   const fretted = part.kind === 'guitar' || part.kind === 'bass';
   const pitchOf = (s, f) => part.tuning[s] + f;
   const lines = [];
-  if (opts.title) lines.push(`\\title ${quote(opts.title)}`);
-  if (opts.artist) lines.push(`\\artist ${quote(opts.artist)}`);
-  if (opts.bpm) lines.push(`\\tempo ${Math.round(opts.bpm)}`);
-  lines.push('.', `\\track ${quote(part.name || part.kind)}`, `\\staff{${fretted ? 'tabs' : 'score'}}`);
-  if (fretted) lines.push(`\\tuning ${part.tuning.map(noteName).join(' ')}`);
+  if (opts.title) lines.push(`\\title (${quote(opts.title)})`);
+  if (opts.artist) lines.push(`\\artist (${quote(opts.artist)})`);
+  if (opts.bpm) lines.push(`\\tempo (${Math.round(opts.bpm)})`);
+  lines.push('.', `\\track (${quote(part.name || part.kind)})`, `\\staff{${fretted ? 'tabs' : 'score'}}`);
+  if (fretted) lines.push(`\\tuning (${part.tuning.map(noteName).join(' ')})`);
   else {
     const all = part.bars.flatMap((b) => b.n.flatMap((n) => n[2].map(([s, f]) => pitchOf(s, f)))).sort((a, b) => a - b);
-    lines.push(`\\clef ${all.length && all[all.length >> 1] < 55 ? 'F4' : 'G2'}`);
+    lines.push(`\\clef (${all.length && all[all.length >> 1] < 55 ? 'F4' : 'G2'})`);
   }
 
   // A hammer-on or pull-off is flagged on the note it arrives at; alphaTab wants it on the note it leaves.
@@ -71,8 +71,8 @@ export function toAlphaTex(part, opts = {}) {
     const slots = Math.max(1, Math.round((b.len || 1) * SLOTS));
     const ts = timeSig(b.len || 1).join(' ');
     const head = [];
-    if (b.mark) head.push(`\\section ${quote(b.mark)}`);
-    if (ts !== sig) { head.push(`\\ts ${ts}`); sig = ts; }
+    if (b.mark) head.push(`\\section (${quote(b.mark)})`);
+    if (ts !== sig) { head.push(`\\ts (${ts})`); sig = ts; }
     const chords = (opts.chords?.(i) || [])
       .filter((c) => c.name !== lastChord && ((lastChord = c.name), true))
       .map((c) => ({ at: Math.min(slots - 1, Math.round(c.f * slots)), name: c.name }));
@@ -103,10 +103,9 @@ export function toAlphaTex(part, opts = {}) {
         if (flags.includes('s')) fx.push('sl');
         if (flags.includes('m')) fx.push('pm');
         if (origin.has(`${i}:${k}:${m}`)) fx.push('h');
-        const tied = flags.includes('t');
-        if (tied) fx.push('t');
+        if (fretted && flags.includes('t')) fx.push('t'); // ties are only written on a tab staff; a pitched staff shows the note again
         const dead = flags.includes('x');
-        const body = fretted ? `${dead ? 'x' : f}.${s + 1}` : noteName(pitchOf(s, f)).toLowerCase();
+        const body = fretted ? `${dead ? 'x' : f}.${s + 1}` : noteName(pitchOf(s, f));
         return `${body}${fx.length ? `{${fx.join(' ')}}` : ''}`;
       });
       const pack = notes.length > 1 ? `(${notes.join(' ')})` : notes[0];

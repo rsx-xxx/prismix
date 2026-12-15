@@ -20,6 +20,8 @@ const cases = {
     { len: 0.875, n: [[0, 0.875, [[3, 2]]]] },
   ] },
   keys: { kind: 'keys', name: 'P', tuning: [84, 48, 12], bars: [{ len: 1, n: [[0, 0.5, [[1, 12], [1, 16]]], [0.5, 0.5, [[0, 0]]]] }] },
+  // a section name right before a note named like a word (A4) must not swallow the note; a tie on a pitched staff is not written
+  lead: { kind: 'other', name: 'Lead', tuning: guitar, bars: [{ len: 1, n: [] }, { len: 1, mark: 'Припев', n: [[0, 0.25, [[2, 5]]], [0.25, 0.25, [[2, 5, 't']]]] }] },
   bass: { kind: 'bass', name: 'B', tuning: [43, 38, 33, 28], bars: [{ len: 1, n: [[0, 0.0625, [[3, 0]]], [0.03, 0.0625, [[3, 1]]]] }] },
 };
 const chords = (i) => (i === 0 ? [{ name: 'A♭maj7', f: 0 }, { name: 'G', f: 0.5 }] : []);
@@ -42,6 +44,7 @@ def test_every_kind_of_part_becomes_alphatex_that_alphatab_reads():
     out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60, check=True)
     got = json.loads(out.stdout.strip().splitlines()[-1])
     assert got["fx"]["bars"] == 4 and got["fx"]["beats"][1] == 1  # an empty bar is one rest
+    assert got["lead"]["bars"] == 2 and got["lead"]["beats"][1] >= 2
     assert got["keys"]["beats"] == [2] and got["bass"]["bars"] == 1
     assert got["named"] == 2  # a chord that carries on over a barline is named once
     assert got["drums"] is None  # drums stay on the classic view
