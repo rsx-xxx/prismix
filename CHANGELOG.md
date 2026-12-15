@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.82.2
+
+Lyrics are found for songs whose YouTube title spells "й" or "ё" as a letter plus a combining mark (Король и Шут - Проклятый старый дом was one): the title is now normalised before it is looked up, so the published synced lyrics are used instead of words recognised from the audio. Release tags written after the name, like "HD Remastered" or "Official Video 4K", are also dropped from the title, and songs that were recognised from audio get another look for published lyrics.
+
 ## 0.82.1
 
 Changing the key now moves the notation in the tab block: the fret numbers (or, for keys, the notes) are written in the key you are reading in, with the capo and tuning taken into account, the same shapes the chord names show. Frets stay on the neck, between 0 and 24, by taking an octave off or on. The phone page does the same.

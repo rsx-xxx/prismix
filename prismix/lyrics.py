@@ -14,6 +14,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 
 import httpx
 
@@ -24,7 +25,7 @@ API = "https://lrclib.net/api"
 HEADERS = {"User-Agent": "prismix (personal use; https://lrclib.net/docs)"}
 TIMEOUT = 25
 SCHEMA = 3
-AUDIO_REV = 4 # bumped when finding published lyrics or recognising the audio got better
+AUDIO_REV = 5 # bumped when finding published lyrics or recognising the audio got better
 MIN_TITLE_COVERAGE = 0.6
 MAX_CANDIDATES = 14
 
@@ -32,6 +33,16 @@ _STAMP = re.compile(r"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]")
 _ALT = re.compile(
     r"[\(\[][^)\]]*(караоке|karaoke|cover|live|clip|клип|remix|instrumental|official|unofficial|неофициальн|официальн|"
     r"audio|аудио|video|видео|lyric|текст|слова|visuali[sz]er|remaster|hd|4k|mv|full|session|version|версия)[^)\]]*[\)\]]", re.I)
+# release tags left outside brackets: 'Song HD Remastered', 'Song Official Video 4K'
+_TAIL_TAG = re.compile(
+    r"(?:[\s\-–—|,·]+(?:official|officiall?y|music|lyric|lyrics|audio|video|clip|клип|официальный|официальное|видео|аудио|"
+    r"hd|fullhd|full|uhd|4k|8k|1080p|720p|60fps|remaster(?:ed)?|remastered|ремастер|ремастеринг|new|version|версия))+\s*$", re.I)
+
+
+def _strip_tail(title: str) -> str:
+    return _TAIL_TAG.sub("", title).strip(" -_.") or title
+
+
 _ANY_BRACKET = re.compile(r"\s*[\(\[][^)\]]*[\)\]]")
 
 
@@ -70,8 +81,15 @@ def _entry(hit: dict) -> dict | None:
     return None
 
 
+def _nfc(info: dict) -> dict:
+    """YouTube titles often spell 'й' and 'ё' as a letter plus a combining mark; LRCLIB only knows the composed form."""
+    return {k: unicodedata.normalize("NFC", v) if isinstance(v, str) and k in ("title", "channel", "description", "match") else v
+            for k, v in info.items()}
+
+
 def guess(info: dict) -> tuple[str, str]:
     """(artist, title) for a library item, from its tags or its YouTube title."""
+    info = _nfc(info)
     channel = (info.get("channel") or "").strip()
     if info.get("id") and (known := library.spotify_hint(info["id"])):  # the Spotify link named the song
         return known
@@ -80,7 +98,7 @@ def guess(info: dict) -> tuple[str, str]:
     else:
         head = (info.get("title") or "").split("|")[0]  # 'Artist - Song | Official Audio | 2024 | Label'
         artist, title = uploads._split_youtube_title({"title": head, "channel": channel})
-    return artist.strip(), re.sub(r"\s+", " ", _ALT.sub(" ", title)).strip(" -_.")
+    return artist.strip(), _strip_tail(re.sub(r"\s+", " ", _ALT.sub(" ", title)).strip(" -_."))
 
 
 # ───────────────────────── who is the original artist? ─────────────────────────
@@ -151,11 +169,12 @@ def _from_description(desc: str, base_title: str) -> list[tuple[str | None, str 
 
 def _tidy_title(title: str) -> str:
     """'Song (Live At Resonant Arts)' -> 'Song': a release tag in brackets is not part of the name LRCLIB knows."""
-    return re.sub(r"\s+", " ", _ALT.sub(" ", title)).strip(" -_.") or title
+    return _strip_tail(re.sub(r"\s+", " ", _ALT.sub(" ", title)).strip(" -_.")) or title
 
 
 def candidates(info: dict) -> list[tuple[str | None, str]]:
     """Ordered (artist, title) guesses; artist None means 'search by title alone'."""
+    info = _nfc(info)
     artist, title = guess(info)
     cover = is_cover(info)
     head = (info.get("title") or "").split("|")[0]

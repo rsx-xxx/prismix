@@ -125,3 +125,11 @@ def test_title_only_hit_is_kept_only_when_the_sung_words_match(monkeypatch):
     assert lyrics.sung_by_hit("v", MAYAK, hit)[0] is False
     monkeypatch.setattr(lyrics.transcribe, "transcribe", lambda *_: sung("водная гладь успокоится боль под нею укроется"))
     assert lyrics.sung_by_hit("v", MAYAK, hit)[0] is True
+
+
+def test_guess_drops_release_tags_that_sit_outside_brackets():
+    # YouTube spells the й as и plus a combining breve, which LRCLIB does not match
+    title = "Король и Шут - Проклятый старый дом [Official video] HD Remastered".replace("й", "и\u0306")
+    info = {"title": title, "channel": "ХИТ ЗА ХИТОМ!"}
+    assert lyrics.guess(info) == ("Король и Шут", "Проклятый старый дом")
+    assert lyrics.guess({"title": "Queen - Full Moon Official Video 4K", "channel": "x"})[1] == "Full Moon"
