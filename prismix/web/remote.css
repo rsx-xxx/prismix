@@ -334,3 +334,26 @@ html.split .stage { padding: 0 max(1.1rem, 6vw); }
 .tab.notation .at-host { position: relative; width: 100%; min-height: 8rem; }
 .tab.notation .at-cursor { position: absolute; left: 0; top: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--accent); opacity: .85; pointer-events: none; display: none; z-index: 2; }
 .tab.notation .at-host svg { max-width: 100%; }
+
+/* drums: the same five-line drum staff as on the desktop */
+.tab.drums { --hs: .34rem; }
+.tab .bar .stf.score { background: none; margin: .35rem .5rem .1rem .6rem; height: auto; color: var(--ink); }
+.tab .bar.blank .stf.score { opacity: .35; }
+.stf.score .s { position: absolute; pointer-events: none; }
+.stf.score .lines { position: absolute; left: -.5rem; right: -.4rem; height: calc(8 * var(--hs) + 1px); background: repeating-linear-gradient(to bottom, color-mix(in oklch, var(--ink-2) 70%, transparent) 0 1px, transparent 1px calc(2 * var(--hs))); }
+.stf.score .nh { width: calc(2.7 * var(--hs)); box-sizing: border-box; border-radius: 50%; background: currentColor; transform: translateX(-50%) rotate(-18deg); }
+.stf.score .nh.open { background: transparent; border: 1.5px solid currentColor; }
+.stf.score .nh.cross { background: none; border: 0; transform: translateX(-50%); text-align: center; font-size: calc(3.4 * var(--hs)); line-height: calc(2 * var(--hs)); font-weight: 700; }
+.stf.score .ho { transform: translateX(-50%); font-size: calc(2.2 * var(--hs)); line-height: calc(2 * var(--hs)); }
+.stf.score .sstem { width: 1.2px; background: currentColor; opacity: .85; }
+.stf.score .beam { background: currentColor; opacity: .9; border-radius: 1px; }
+.stf.score .flag { opacity: .9; }
+.stf.score .flag svg { display: block; width: 100%; height: 100%; }
+.stf.score .acc { font-size: calc(3.4 * var(--hs)); line-height: calc(3.6 * var(--hs)); }
+.stf.score .led { height: 1px; background: color-mix(in oklch, var(--ink-2) 85%, transparent); }
+.stf.score .dot { width: calc(.6 * var(--hs)); border-radius: 50%; background: currentColor; }
+.stf.score .rest { color: var(--ink); opacity: .85; }
+.stf.score .rest svg { display: block; width: 100%; height: 100%; }
+.stf.score .rest.r1, .stf.score .rest.r2 { background: currentColor; }
+.stf.score .arc { border: 1px solid var(--ink-2); border-bottom: 0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
+.stf.score .arc.below { border: 1px solid var(--ink-2); border-top: 0; border-radius: 0 0 50% 50% / 0 0 100% 100%; }

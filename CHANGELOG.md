@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.82.3
+
+Drums on the phone page are written on the same five-line drum staff as on the desktop (noteheads, crosses for cymbals, stems, beams and rests), instead of the four-lane sketch of dots and crosses the phone drew before. A drum bar gets a row to itself on a narrow screen so the notes do not crowd.
+
 ## 0.82.2
 
 Lyrics are found for songs whose YouTube title spells "й" or "ё" as a letter plus a combining mark (Король и Шут - Проклятый старый дом was one): the title is now normalised before it is looked up, so the published synced lyrics are used instead of words recognised from the audio. Release tags written after the name, like "HD Remastered" or "Official Video 4K", are also dropped from the title, and songs that were recognised from audio get another look for published lyrics.

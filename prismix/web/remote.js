@@ -11,6 +11,7 @@ import { createSocket } from './socket.js';
 import { createNotes } from './notes.js';
 import { toAlphaTex, timeline, transposeFrets } from './alphatex.js';
 import { createNotation } from './notation.js';
+import { scoreLayout, paintScore } from './studio-staff.js';
 import { createTuner } from './tuner.js';
 
 const $ = (id) => document.getElementById(id);
@@ -397,9 +398,6 @@ const scrollLock = { until: 0 };
 const roleKey = () => (store.role === 'bass' ? 'bass' : store.role === 'keys' ? 'keys' : store.role === 'drums' ? 'drums' : 'guitar');
 const KINDS = ['guitar', 'bass', 'keys', 'drums', 'other'];
 // Drum lanes, top to bottom: cymbals/hats, toms, snare, kick. Each hit becomes a mark in its lane.
-const DRUM_LANES = 4;
-const drumLane = (m) => ([35, 36].includes(m) ? 3 : [37, 38, 39, 40].includes(m) ? 2 : [41, 43, 45, 47, 48, 50].includes(m) ? 1 : 0);
-const drumMark = (m) => (m === 46 ? 'o' : drumLane(m) === 0 ? 'x' : '●');
 const firstOf = (tab, kind) => Object.keys(tab.tracks).find((k) => tab.tracks[k].kind === kind);
 const cap = (k) => k[0].toUpperCase() + k.slice(1);
 // Where a part came from: the web (Songsterr), a Soundslice slice, the user's own file, or Prismix's own transcription.
@@ -554,10 +552,13 @@ function tabWords(t) {
   return out;
 }
 
+// bars per row; a drum bar holds up to sixteen notes, so it wants about twice the room of a fret bar
+const tabRows = (stage, drums) => Math.max(1, Math.floor(stage.clientWidth / (TAB_BAR_MIN * (drums ? 2 : 1) * parseFloat(getComputedStyle(document.documentElement).fontSize))));
+
 function renderTab(stage, t) {
   const tab = t.tab, st = t.structure, part = tab.tracks[S.part];
   if (!part || !st) return;
-  const rows = Math.max(1, Math.floor(stage.clientWidth / (TAB_BAR_MIN * parseFloat(getComputedStyle(document.documentElement).fontSize))));
+  const rows = tabRows(stage, part.kind === 'drums');
   const bars = st.bars;
   const diffs = bars.slice(1).map((b, i) => b - bars[i]).sort((a, b) => a - b);
   const bpb = diffs.length ? diffs[diffs.length >> 1] : 4;
@@ -569,8 +570,9 @@ function renderTab(stage, t) {
   if (part.kind !== 'drums' && !notationFailed.has(`${t.id}:${S.part}`) && localStorage.getItem('prismix.tabEngine') !== 'classic' && renderNotation(stage, t, part)) return;
   const words = tabWords(t);
   const drums = part.kind === 'drums';
-  const strings = drums ? DRUM_LANES : part.tuning.length;
-  const box = el('div', { className: `tab${S.tabChords ? ' with-chords' : ''}`, style: `--strings:${strings}` });
+  const lay = drums ? scoreLayout(part, st.key) : null; // drums are written on the same five-line staff as on the desktop
+  const strings = part.tuning.length;
+  const box = el('div', { className: `tab${S.tabChords && !drums ? ' with-chords' : ''}${drums ? ' drums' : ''}`, style: `--strings:${strings}` });
   const srcName = sourceName(tab, part), link = sourceOf(tab, part) === 'songsterr' || sourceOf(tab, part) === 'soundslice' ? part.url || tab.url : '';
   box.append(el('p', { className: 'tab-src' },
     `${part.name.split('|').at(-1).trim() || S.part} · tab from `,
@@ -596,18 +598,20 @@ function renderTab(stage, t) {
     const cell = el('div', { className: `bar tb${tb ? '' : ' blank'}` });
     cell.append(el('span', { className: 'n', textContent: String(j + (bars[0] > 0 ? 0 : 1)) }));
     if (tb?.mark) cell.append(el('span', { className: 'sec-tag', textContent: tb.mark }));
-    const stf = el('div', { className: 'stf' });
-    if (tb) {
-      for (const [pos, , frets] of tb.n) for (const [s, f] of frets) {
-        const lane = drums ? drumLane(f) : s;
-        const n = el('span', { className: drums ? `f dr${lane ? '' : ' hat'}` : 'f', textContent: drums ? drumMark(f) : String(f) });
-        n.style.left = `${pos * 100}%`;
-        n.style.top = `calc(${lane} * var(--row))`;
-        stf.append(n);
+    const stf = el('div', { className: drums ? 'stf score' : 'stf', style: drums ? `height:calc(${lay.height} * var(--hs))` : '' });
+    if (drums) paintScore(stf, tb ? of.get(j) : -1, lay);
+    else {
+      if (tb) {
+        for (const [pos, , frets] of tb.n) for (const [s, f] of frets) {
+          const n = el('span', { className: 'f', textContent: String(f) });
+          n.style.left = `${pos * 100}%`;
+          n.style.top = `calc(${s} * var(--row))`;
+          stf.append(n);
+        }
       }
+      stf.append(el('span', { className: 'cursor' }));
     }
-    stf.append(el('span', { className: 'cursor' }));
-    if (S.tabChords && t.chords) {
+    if (S.tabChords && t.chords && !drums) {
       const lane = el('div', { className: 'tchs' });
       t.chords.forEach((c, i) => {
         if (c.b < bars[j] - 0.01 || c.b >= (bars[j + 1] ?? bars[j] + bpb) - 0.01) return;
@@ -1000,7 +1004,7 @@ let tabCols = 0;
 addEventListener('resize', () => { // a rotated phone fits a different number of bars per row
   if (S.view !== 'tab') return;
   if (nodes.at) { if (Math.abs($('stage').clientWidth - tabCols) > 40) render(); return; }
-  const c = Math.floor($('stage').clientWidth / (TAB_BAR_MIN * parseFloat(getComputedStyle(document.documentElement).fontSize)));
+  const c = tabRows($('stage'), S.track?.tab?.tracks[S.part]?.kind === 'drums');
   if (c !== tabCols) { tabCols = c; render(); }
 });
 
