@@ -330,3 +330,7 @@ html.split .stage { padding: 0 max(1.1rem, 6vw); }
 .setup-row b { font-size: .95rem; }
 .setup-row small { grid-column: 1; color: var(--ink-2); }
 .setup-row .btn { grid-column: 2; grid-row: 1 / span 2; min-height: 40px; padding: 0 1rem; }
+.tab.notation { padding-bottom: 40dvh; }
+.tab.notation .at-host { position: relative; width: 100%; min-height: 8rem; }
+.tab.notation .at-cursor { position: absolute; left: 0; top: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--accent); opacity: .85; pointer-events: none; display: none; z-index: 2; }
+.tab.notation .at-host svg { max-width: 100%; }

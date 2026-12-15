@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.82.0
+
+The tab notation is readable again on the dark theme: staff lines, fret numbers and note heads were drawn in a colour no theme defined, which came out black on the dark background; they now follow the theme's text colour and redraw when the theme or the system light/dark setting changes. The phone page now draws the same notation as the desktop (alphaTab tab staff for guitar and bass, standard staff for keys) instead of the old bar boxes, with the playhead following the song, chord names over the bars, and a tap on a bar jumping to it. Drums and parts alphaTab cannot read keep the classic bars.
+
 ## 0.81.0
 
 Switching between instruments in the tab block no longer throws the page up to the stems: the scroll position is held while the part is redrawn, until you scroll yourself. And when you scroll down to the lyrics and chords and stop with the block mostly in view, the page now eases the last bit so the whole block is visible. It is gentle: it only finishes the move you were making, only when most of the block is already on screen and the step is short, never while you are still scrolling or holding the screen, and never against a scroll in the other direction.

@@ -9,6 +9,8 @@ import { describe } from './band.js';
 import { timeLine, splitAt } from './lyrics.js';
 import { createSocket } from './socket.js';
 import { createNotes } from './notes.js';
+import { toAlphaTex, timeline } from './alphatex.js';
+import { createNotation } from './notation.js';
 import { createTuner } from './tuner.js';
 
 const $ = (id) => document.getElementById(id);
@@ -447,6 +449,7 @@ function chrome() {
 
 function render() {
   last = { semis: chordShift() };
+  nodes.at?.api.destroy();
   nodes = { chords: [] };
   const stage = $('stage');
   stage.replaceChildren();
@@ -563,6 +566,7 @@ function renderTab(stage, t) {
   tab.map.forEach((j, i) => { if (j != null && !of.has(j) && i < part.bars.length) of.set(j, i); });
   const first = [...of.keys()].reduce((a, b) => Math.min(a, b), Infinity);
   const last = [...of.keys()].reduce((a, b) => Math.max(a, b), -1);
+  if (part.kind !== 'drums' && !notationFailed.has(`${t.id}:${S.part}`) && localStorage.getItem('prismix.tabEngine') !== 'classic' && renderNotation(stage, t, part)) return;
   const words = tabWords(t);
   const drums = part.kind === 'drums';
   const strings = drums ? DRUM_LANES : part.tuning.length;
@@ -632,6 +636,54 @@ function renderTab(stage, t) {
   stage.append(box);
   nodes.tabWords.sort((a, b) => a.t - b.t);
   nodes.tabWordT = nodes.tabWords.map((w) => w.t);
+}
+
+// The same notation the desktop draws (alphaTab): a tab staff for guitar and bass, a standard staff for keys. False when it cannot, and the classic bars take over.
+function renderNotation(stage, t, part) {
+  const tab = t.tab, st = t.structure;
+  const bars = st.bars;
+  const diffs = bars.slice(1).map((b, i) => b - bars[i]).sort((a, b) => a - b);
+  const bpb = diffs.length ? diffs[diffs.length >> 1] : 4;
+  const barEnd = (j) => bars[j + 1] ?? bars[j] + bpb;
+  const tex = toAlphaTex(part, {
+    title: tab.title, artist: tab.artist, bpm: st.bpm,
+    chords: (i) => {
+      if (!S.tabChords) return [];
+      const j = tab.map[i];
+      const named = j == null || !t.chords ? [] : t.chords.filter((c) => c.b >= bars[j] - 0.01 && c.b < barEnd(j) - 0.01)
+        .map((c) => ({ name: cname(c), f: (c.b - bars[j]) / (barEnd(j) - bars[j]) }));
+      return named.length ? named : (part.bars[i]?.ch || []).map(([f, name]) => ({ name, f }));
+    },
+  });
+  if (!tex) return false;
+  const recEnds = t.barT.map((_, j) => t.beatSec(barEnd(j)));
+  const { starts, ends } = timeline(tab.map, part.bars.length, t.barT, recEnds);
+  const box = el('div', { className: 'tab notation' });
+  box.append(el('p', { className: 'tab-src' }, `${part.name.split('|').at(-1).trim() || S.part} · tab from `, sourceName(tab, part), ' · original key'));
+  const host = el('div', { className: 'at-host' });
+  box.append(host, el('div', { className: 'pad' }));
+  stage.append(box);
+  const failed = () => { notationFailed.add(`${t.id}:${S.part}`); render(); };
+  const api = createNotation(host, { onRendered: () => { last.tb = null; update(); }, onError: failed });
+  try { api.load(tex, 0.8); } catch { return false; }
+  nodes.at = { api, host, starts, ends, tex };
+  tabCols = Math.floor(stage.clientWidth);
+  return true;
+}
+const notationFailed = new Set(); // parts alphaTab could not read this session: they are drawn as classic bars
+
+function placeNotation(p) {
+  const { api, host, starts, ends } = nodes.at;
+  const j = floorIndex(starts, p);
+  if (j < 0 || !api.ready()) return;
+  const f = clamp((p - starts[j]) / Math.max(1e-6, ends[j] - starts[j]), 0, 1);
+  const at = api.place(j, f);
+  if (at && j !== last.tb) { last.tb = j; centreNode(host, at.y + at.h / 2); }
+}
+function centreNode(host, y) {
+  if (Date.now() < scrollLock.until) return;
+  const stage = $('stage');
+  aim.top = Math.max(0, offsetIn(stage, host) + stage.scrollTop + y - stage.clientHeight * 0.3);
 }
 
 // Words are placed at their time; push right the ones that would overlap the previous word.
@@ -810,6 +862,8 @@ function update() {
     }
     for (const k of [li - 1, li]) if (k >= 0) paintLine(nodes.lines[k], q);
     if (nodes.chords.length && last.ci !== ci) { nodes.chords.forEach((r) => r.el.classList.toggle('on', r.i === ci)); last.ci = ci; }
+  } else if (S.view === 'tab' && nodes.at) {
+    placeNotation(p);
   } else if ((S.view === 'chords' || S.view === 'tab') && nodes.bars) {
     if (bi !== last.bi) {
       nodes.bars.forEach((n, j) => { n.classList.toggle('now', j === bi); n.classList.toggle('past', j < bi); });
@@ -837,6 +891,10 @@ $('stage').addEventListener('click', (e) => {
   const row = e.target.closest('.ln'), bar = e.target.closest('.bar');
   let at = null;
   if (row && nodes.lines) at = nodes.lines.find((n) => n.el === row)?.t;
+  else if (nodes.at && e.target.closest('.at-host')) {
+    const r = nodes.at.host.getBoundingClientRect(), i = nodes.at.api.barAt(e.clientX - r.left, e.clientY - r.top);
+    if (i >= 0) at = nodes.at.starts[i];
+  }
   else if (bar && nodes.bars) { const j = nodes.bars.indexOf(bar); if (j >= 0) at = S.track.barT[j]; }
   if (at == null || !Number.isFinite(at)) return;
   act.seek(Math.max(0, at - 0.05));
@@ -940,6 +998,7 @@ function pickPart(v) {
 let tabCols = 0;
 addEventListener('resize', () => { // a rotated phone fits a different number of bars per row
   if (S.view !== 'tab') return;
+  if (nodes.at) { if (Math.abs($('stage').clientWidth - tabCols) > 40) render(); return; }
   const c = Math.floor($('stage').clientWidth / (TAB_BAR_MIN * parseFloat(getComputedStyle(document.documentElement).fontSize)));
   if (c !== tabCols) { tabCols = c; render(); }
 });

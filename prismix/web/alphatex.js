@@ -120,3 +120,22 @@ export function toAlphaTex(part, opts = {}) {
   });
   return `${lines.join('\n')}\n${out.join('\n')}\n`;
 }
+
+// Start and end second of every tab bar. Bars the recording match skipped (repeats, an intro) are spread over the gap around them.
+export function timeline(map, n, secs, recEnds) {
+  const starts = new Array(n).fill(null), ends = new Array(n).fill(null);
+  const anchors = [];
+  for (let i = 0; i < n; i++) if (map[i] != null && secs[map[i]] != null) { starts[i] = secs[map[i]]; ends[i] = recEnds[map[i]]; anchors.push(i); }
+  if (!anchors.length) return { starts: starts.map((_, i) => i), ends: starts.map((_, i) => i + 1) };
+  const first = anchors[0], last = anchors.at(-1);
+  for (let i = 0; i < first; i++) { starts[i] = starts[first]; ends[i] = starts[first]; }
+  for (let i = last + 1; i < n; i++) { starts[i] = ends[last]; ends[i] = ends[last]; }
+  for (let k = 0; k + 1 < anchors.length; k++) {
+    const a = anchors[k], b = anchors[k + 1], gap = b - a - 1;
+    if (!gap) continue;
+    const t0 = ends[a], t1 = Math.max(t0, starts[b]);
+    for (let m = 1; m <= gap; m++) { starts[a + m] = t0 + ((m - 1) / gap) * (t1 - t0); ends[a + m] = t0 + (m / gap) * (t1 - t0); }
+  }
+  for (let i = 1; i < n; i++) starts[i] = Math.max(starts[i], starts[i - 1]);
+  return { starts, ends: ends.map((e, i) => Math.max(e, starts[i])) };
+}

@@ -10,7 +10,7 @@ const el = (tag, props = {}, ...kids) => {
 import { glide, cancelGlide, offsetIn, lockstep, anchorAt, stepY, settle, unaim, LEAD } from './scroll.js';
 import { SCORE_KINDS, scoreLayout, paintScore, clefColumn } from './studio-staff.js';
 import { openRoll } from './roll.js';
-import { toAlphaTex } from './alphatex.js';
+import { toAlphaTex, timeline } from './alphatex.js';
 import { createNotation } from './notation.js';
 const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const BAR_MIN = 11; // rem a bar needs before a row takes one more
@@ -72,24 +72,6 @@ function floorIndex(arr, x) {
   return r;
 }
 
-// Start and end second of every tab bar. Bars the recording match skipped (repeats, an intro) are spread over the gap around them.
-function timeline(map, n, secs, recEnds) {
-  const starts = new Array(n).fill(null), ends = new Array(n).fill(null);
-  const anchors = [];
-  for (let i = 0; i < n; i++) if (map[i] != null && secs[map[i]] != null) { starts[i] = secs[map[i]]; ends[i] = recEnds[map[i]]; anchors.push(i); }
-  if (!anchors.length) return { starts: starts.map((_, i) => i), ends: starts.map((_, i) => i + 1) };
-  const first = anchors[0], last = anchors.at(-1);
-  for (let i = 0; i < first; i++) { starts[i] = starts[first]; ends[i] = starts[first]; }
-  for (let i = last + 1; i < n; i++) { starts[i] = ends[last]; ends[i] = ends[last]; }
-  for (let k = 0; k + 1 < anchors.length; k++) {
-    const a = anchors[k], b = anchors[k + 1], gap = b - a - 1;
-    if (!gap) continue;
-    const t0 = ends[a], t1 = Math.max(t0, starts[b]);
-    for (let m = 1; m <= gap; m++) { starts[a + m] = t0 + ((m - 1) / gap) * (t1 - t0); ends[a + m] = t0 + (m / gap) * (t1 - t0); }
-  }
-  for (let i = 1; i < n; i++) starts[i] = Math.max(starts[i], starts[i - 1]);
-  return { starts, ends: ends.map((e, i) => Math.max(e, starts[i])) };
-}
 
 export function createTab({ player, chordsIn = () => [] }) {
   const root = $('tabview'), body = $('tab-body'), credit = $('tab-credit'), pick = $('tab-part'), variants = $('tab-variant'), tools = $('tab-tools');

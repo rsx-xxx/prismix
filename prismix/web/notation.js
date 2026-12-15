@@ -5,12 +5,28 @@ import * as alphaTab from './vendor/alphatab/alphaTab.min.mjs';
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
+// alphaTab only parses hex and rgb(): the theme colours are oklch, so the browser turns them into pixels first
+const px = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+const rgb = (color, fallback) => {
+  px.canvas.width = px.canvas.height = 1;
+  px.clearRect(0, 0, 1, 1);
+  px.fillStyle = fallback;
+  px.fillStyle = color;
+  px.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = px.getImageData(0, 0, 1, 1).data;
+  return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
+};
+
 export function createNotation(host, { onRendered = () => {}, onError = () => {} } = {}) {
   const colors = () => {
-    const ink = css('--ink', '#1a1a1a');
-    const line = css('--muted', '#6b6b6b');
-    const c = (hex) => alphaTab.model.Color.fromJson(hex);
-    return { ink: c(ink), line: c(line) };
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    const theme = document.documentElement.dataset.theme;
+    const onDark = theme ? theme !== 'light' : dark;
+    const c = (v) => alphaTab.model.Color.fromJson(v);
+    return {
+      ink: c(rgb(css('--text', css('--ink', '')), onDark ? '#f4f4f5' : '#1a1a1a')),
+      line: c(rgb(css('--muted', css('--ink-2', '')), onDark ? '#a1a1aa' : '#5b5b66')),
+    };
   };
   const settingsFor = (scale) => {
     const { ink, line } = colors();
@@ -42,6 +58,7 @@ export function createNotation(host, { onRendered = () => {}, onError = () => {}
   };
   const theme = new MutationObserver(() => { if (api && tex) build(); });
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (api && tex) build(); });
 
   return {
     load(text, scaleTo) {
