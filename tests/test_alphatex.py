@@ -29,6 +29,8 @@ for (const [k, p] of Object.entries(cases)) {
   const score = parse(tex);
   out[k] = { bars: score.masterBars.length, beats: score.tracks[0].staves[0].bars.map((b) => b.voices[0].beats.length) };
 }
+const same = toAlphaTex({ kind: 'guitar', name: 'G', tuning: guitar, bars: [{ len: 1, n: [] }, { len: 1, n: [] }, { len: 1, n: [] }] }, { chords: (i) => [{ name: i < 2 ? 'Am' : 'G', f: 0 }] });
+out.named = (same.match(/ch "/g) || []).length;
 out.drums = toAlphaTex({ kind: 'drums', tuning: [], bars: [{ len: 1, n: [] }] });
 console.log(JSON.stringify(out));
 """
@@ -41,4 +43,5 @@ def test_every_kind_of_part_becomes_alphatex_that_alphatab_reads():
     got = json.loads(out.stdout.strip().splitlines()[-1])
     assert got["fx"]["bars"] == 4 and got["fx"]["beats"][1] == 1  # an empty bar is one rest
     assert got["keys"]["beats"] == [2] and got["bass"]["bars"] == 1
+    assert got["named"] == 2  # a chord that carries on over a barline is named once
     assert got["drums"] is None  # drums stay on the classic view

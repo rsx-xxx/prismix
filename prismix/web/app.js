@@ -7,6 +7,7 @@ import { createScore } from './studio-score.js';
 import { createLyrics } from './lyrics.js';
 import { createTab } from './studio-tab.js';
 import { createBlocks } from './blocks.js';
+import { watchPanes } from './fit.js';
 import { createRecorder } from './record.js';
 import { createSources } from './sources.js';
 import { wireEggs } from './eggs.js';
@@ -82,6 +83,7 @@ const recorder = createRecorder({
 });
 $('ly-sources').addEventListener('click', () => recorder.listen());
 const blocks = createBlocks();
+watchPanes();
 createSplit();
 const markers = createMarkers({ player, api, bars: () => score.barChords() });
 // The box beside the lyrics is either Chords or Tabs; one proxy follows whichever is showing.

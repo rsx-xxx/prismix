@@ -65,6 +65,7 @@ export function toAlphaTex(part, opts = {}) {
   })));
 
   let sig = '';
+  let lastChord = ''; // a chord that carries on into the next bar is named once, where it starts
   const out = [];
   part.bars.forEach((b, i) => {
     const slots = Math.max(1, Math.round((b.len || 1) * SLOTS));
@@ -72,7 +73,9 @@ export function toAlphaTex(part, opts = {}) {
     const head = [];
     if (b.mark) head.push(`\\section ${quote(b.mark)}`);
     if (ts !== sig) { head.push(`\\ts ${ts}`); sig = ts; }
-    const chords = (opts.chords?.(i) || []).map((c) => ({ at: Math.min(slots - 1, Math.round(c.f * slots)), name: c.name }));
+    const chords = (opts.chords?.(i) || [])
+      .filter((c) => c.name !== lastChord && ((lastChord = c.name), true))
+      .map((c) => ({ at: Math.min(slots - 1, Math.round(c.f * slots)), name: c.name }));
     const beats = [];
     const onsets = [...new Set([...b.n.map((n) => Math.round(n[0] * slots)), ...chords.map((c) => c.at)])].sort((x, y) => x - y);
     const byOnset = new Map();

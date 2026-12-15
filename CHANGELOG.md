@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.78.2
+
+The lyrics, chords and tabs panes are now sized to the screen: what sits around them (the top bar, their own header, the player at the bottom) is measured and they take the rest, so a whole pane is in view at once instead of running under the player. The top of the song page is tighter, so the mixer starts higher. In the notation view a chord that carries on over a barline is named once, where it starts, instead of again over every bar.
+
 ## 0.78.1
 
 Fixes the release build of 0.78.0, which stopped at its first step: the MIDI library has no ready-made package for Python 3.13 and newer, so building the apps on 3.14 needed compilers the build machines lack. The apps are built on Python 3.12 again; running Prismix from source on 3.14 still works. It also carries 0.78.0's changes: the packed `kernels` library the speech model needs (without it the desktop app failed its start-up check after the library updates), current Android build tools and QR library, and current versions of the release workflow's actions.
