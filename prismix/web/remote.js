@@ -299,7 +299,7 @@ async function loadTrack(id, model) {
       t.lyrics = lyrics;
       t.pending = false;
       render();
-    }).catch(() => { t.pending = false; if (mine === loadToken) render(); });
+    }).catch((e) => { console.error('lyrics', e); t.pending = false; if (mine === loadToken) render(); });
     if (structure) {
       getJson(`/api/tabdata/${id}`).then((d) => {
         if (mine !== loadToken) return;
@@ -475,6 +475,14 @@ function renderLyrics(stage, t) {
   const box = el('div', { className: `ly${ly.synced ? '' : ' plain'}${withChords ? ' with-chords' : ''}` });
   nodes.lines = [];
   nodes.lineT = [];
+  nodes.gaps = []; // stretches without singing: a ♪ row lit with a countdown while it plays
+  const REST_S = 4;
+  const restRow = (t0, t1) => {
+    const cnt = el('span', { className: 'cnt' });
+    const row = el('div', { className: 'ln rest' }, el('span', { className: 'mark', textContent: '♪' }), cnt);
+    nodes.gaps.push({ el: row, cnt, t0, t1 });
+    return row;
+  };
   const lines = ly.lines;
   const cs = withChords ? t.chordT.map((tt, i) => ({ t: tt, i, c: t.chords[i] })) : [];
   let ci = 0;
@@ -500,6 +508,7 @@ function renderLyrics(stage, t) {
       const gap = [];
       while (ci < cs.length && cs[ci].t < lo) gap.push(cs[ci++]);
       instr(i === 0 ? 'Intro' : '', gap.length >= 1 && (i === 0 || ln.t - (lines[i - 1].e ?? lines[i - 1].t) > 2) ? gap : []);
+      if (!nodes.lines.some((n) => n.end != null) && ln.t >= REST_S) box.append(restRow(0, ln.t));
       const here = [];
       while (ci < cs.length && cs[ci].t < tl.end) here.push(cs[ci++]);
       splitAt(tl, here.map((k) => k.t));
@@ -527,6 +536,10 @@ function renderLyrics(stage, t) {
     nodes.lines.push(node);
     nodes.lineT.push(node.t);
     box.append(row);
+    if (node.end != null) { // a long pause before the next sung line
+      const nx = lines.slice(i + 1).find((x) => x.t != null && x.text);
+      if (nx && nx.t - node.end >= REST_S) box.append(restRow(node.end, nx.t));
+    }
   });
   if (withChords && ci < cs.length) instr('Outro', cs.slice(ci));
   stage.append(box);
@@ -856,14 +869,22 @@ function update() {
     const q = pl && last.q !== undefined && p < last.q && last.q - p < 0.25 ? last.q : p;
     last.q = q;
     const li = floorIndex(nodes.lineT, q + LEAD);
-    if (li !== last.li) {
+    const gi = nodes.gaps.findIndex((g) => q >= g.t0 && q < g.t1 - LEAD);
+    const rest = gi >= 0 ? nodes.gaps[gi] : null;
+    nodes.gaps.forEach((g) => g.el.classList.toggle('on', g === rest));
+    if (rest) {
+      const left = Math.max(1, Math.ceil(rest.t1 - LEAD - q));
+      if (rest.shown !== left) { rest.shown = left; rest.cnt.textContent = String(left); }
+    }
+    const key = rest ? `r${gi}` : li;
+    if (key !== last.li) {
       nodes.lines.forEach((n, k) => {
-        n.el.classList.toggle('on', k === li);
-        n.el.classList.toggle('past', k < li);
+        n.el.classList.toggle('on', !rest && k === li);
+        n.el.classList.toggle('past', k < li || (!!rest && k === li));
         if (k !== li && k !== li - 1) n.syl.forEach((sy) => setSy(sy, k < li ? 1 : 0));
       });
-      last.li = li;
-      if (li >= 0) centre(nodes.lines[li].el, 0.36); else aim.top = 0;
+      last.li = key;
+      if (rest) centre(rest.el, 0.36); else if (li >= 0) centre(nodes.lines[li].el, 0.36); else aim.top = 0;
     }
     for (const k of [li - 1, li]) if (k >= 0) paintLine(nodes.lines[k], q);
     if (nodes.chords.length && last.ci !== ci) { nodes.chords.forEach((r) => r.el.classList.toggle('on', r.i === ci)); last.ci = ci; }

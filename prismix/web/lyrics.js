@@ -13,7 +13,7 @@ const SING_LEAD = 0.18; // output-latency estimates run short (Bluetooth, AirPla
 const DOCK_MAX = 150; // a longer line would grow the player: it stays in the lyrics block only
 const LEAD = 0.35; // light a line slightly early: reading is faster than singing
 const MAX_WORD = 6; // seconds; no sung word or silence between words is longer
-const BREAK_S = 6; // a pause between sung lines at least this long gets a ♪ row
+const BREAK_S = 4; // a pause between sung lines at least this long gets a ♪ row, lit with a countdown while it plays
 const PAUSE_MS = Infinity; // after the user scrolls by hand, leave the view alone until play, a seek or the Follow button
 
 const VOWELS = 'aeiouyаеёиоуыэюяіїєäöüéèêàâîôû';
@@ -210,9 +210,13 @@ export function createLyrics({ player, api, chords = () => [] }) {
     const firstT = cur.timed.findIndex(Boolean), lastT = cur.timed.findLastIndex(Boolean);
     const intro = firstT < 0 ? [] : cs.filter((c) => c.t < lines[firstT].t - 0.15);
     const outro = lastT < 0 ? [] : cs.filter((c) => c.t >= cur.timed[lastT].end + 0.5);
-    for (const [row, list] of [[cur.intro, intro], [cur.outro, outro]]) {
-      row.replaceChildren(...(list.length ? [el('span', { className: 'ly-instr-mark', textContent: '♪' }), ...list.map(chip)] : []));
+    const longIntro = firstT >= 0 && lines[firstT].t >= BREAK_S;
+    for (const [row, list, show] of [[cur.intro, intro, longIntro], [cur.outro, outro, outro.length > 0]]) {
+      row.replaceChildren(...(show ? [el('span', { className: 'ly-instr-mark', textContent: '♪' }), ...list.map(chip)] : []));
     }
+    // every stretch without singing, in time order: { n: its row, t0, t1 (Infinity after the last line), own: the lyrics file marks it itself }
+    const gaps = [];
+    if (longIntro) gaps.push({ n: cur.intro, t0: 0, t1: lines[firstT].t, intro: true });
     // an instrumental stretch between two sung lines is one small ♪ row; the chords scroll on while the lyrics wait there
     cur.brks ??= new Map();
     // the chords played over a rest are listed in its ♪ row, shown when the chords sit above the words
@@ -224,7 +228,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
     lines.forEach((ln, i) => {
       const tl = cur.timed[i], j = cur.timed.findIndex((x, k) => k > i && x);
       if (!tl) { // a rest the lyrics file already marks with ♪
-        if (!ln.text && ln.t != null && j >= 0) { cur.brks.set(i, { n: nodes[i], own: true, t0: ln.t, t1: lines[j].t }); fill(nodes[i], ln.t, lines[j].t); }
+        if (!ln.text && ln.t != null && j >= 0) { cur.brks.set(i, { n: nodes[i], own: true, t0: ln.t, t1: lines[j].t }); fill(nodes[i], ln.t, lines[j].t); gaps.push(cur.brks.get(i)); }
         return;
       }
       const marked = lines.slice(i + 1, j < 0 ? i + 1 : j).some((x) => !x.text && x.t != null);
@@ -234,9 +238,17 @@ export function createLyrics({ player, api, chords = () => [] }) {
       b.t0 = tl.end; b.t1 = lines[j].t;
       fill(b.n, b.t0, b.t1);
       b.n.dataset.t = String(b.t0);
+      gaps.push(b);
     });
     const lastEnd = lastT < 0 ? null : cur.timed[lastT].end + 0.5;
     if (lastEnd == null) delete cur.outro.dataset.t; else cur.outro.dataset.t = String(lastEnd);
+    if (lastEnd != null && outro.length) gaps.push({ n: cur.outro, t0: lastEnd, t1: Infinity });
+    for (const g of gaps) { // the countdown sits at the end of the row; it is filled in as the row plays
+      g.cnt = el('span', { className: 'ly-count' });
+      g.n.append(g.cnt);
+    }
+    cur.gaps = gaps.sort((a, b) => a.t0 - b.t0);
+    cur.count = null;
     cur.sy = nodes.map((n) => [...n.querySelectorAll('.sy')]);
     cur.sungTo = -1;
   }
@@ -250,27 +262,37 @@ export function createLyrics({ player, api, chords = () => [] }) {
       if (lines[mid].t <= pos + LEAD) { i = mid; lo = mid + 1; } else hi = mid - 1;
     }
     sing(pos);
+    // no singing: the ♪ row of the instrumental is lit with a countdown, and the line sung before it is let go
     let rest = null;
-    for (const b of cur.brks?.values() ?? []) {
-      const on = pos >= b.t0 && pos < b.t1 - LEAD;
-      if (!b.own) b.n.classList.toggle('now', on);
-      if (on) rest = b;
+    for (const g of cur.gaps ?? []) {
+      const on = pos >= g.t0 && pos < g.t1 - LEAD;
+      if (!g.own) g.n.classList.toggle('now', on);
+      g.n.classList.toggle('playing', on);
+      if (on) rest = g;
+    }
+    const left = rest && rest.t1 !== Infinity ? Math.max(1, Math.ceil(rest.t1 - LEAD - pos)) : 0;
+    if (rest && rest.cnt && cur.count !== `${cur.gaps.indexOf(rest)}:${left}`) {
+      cur.count = `${cur.gaps.indexOf(rest)}:${left}`;
+      rest.cnt.textContent = left ? String(left) : '';
     }
     if (rest) { // an instrumental: the ♪ row takes the spot, then the chord being played
       const chips = [...rest.n.querySelectorAll('.ch')];
       lift(chips.findLast((c) => Number(c.dataset.at) <= pos + LEAD) ?? rest.n);
     }
-    if (i === cur.active) return;
-    cur.active = i;
+    const resting = !!rest && !rest.own;
+    const lit = resting ? -1 : i;
+    if (lit === cur.active && resting === cur.resting) return;
+    cur.active = lit;
+    cur.resting = resting;
     cur.nodes.forEach((n, k) => {
-      n.classList.toggle('now', k === i);
-      n.classList.toggle('past', k < i);
+      n.classList.toggle('now', k === lit);
+      n.classList.toggle('past', k < i || (resting && k === i));
     });
     cur.sy?.forEach((list, k) => { if (k !== i) list.forEach((n) => { n.classList.remove('sung', 'sounding'); n.style.removeProperty('--p'); }); });
     cur.sungTo = -2;
-    dock(i);
+    dock(lit);
     sing(pos);
-    center(i);
+    if (!resting) center(lit);
   }
 
   /** Colour what has been sung in the lit line: whole syllables before the current one, and only the part of the current

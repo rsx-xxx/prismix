@@ -1410,3 +1410,11 @@ canvas.roll { display: block; cursor: crosshair; }
 .bg-btn.q-off { border-color: oklch(0.72 0.16 55); }
 
 #master-btn[aria-pressed=true] { color: var(--muted); opacity: .6; }
+
+/* an instrumental stretch: the ♪ row lights up and counts down to the next line */
+.ly-instr:not(:empty), .ly-brk { transition: color .25s, opacity .25s, background-color .25s; }
+.ly-instr.playing, .ly-brk.playing, .ly-line.gap.now { color: var(--accent); opacity: 1; }
+.ly-instr.playing, .ly-brk.playing { padding: 6px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ly-instr.playing .ly-instr-mark, .ly-brk.playing { font-weight: 800; }
+.ly-count { display: none; margin-left: auto; min-width: 1.4em; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+.playing > .ly-count:not(:empty) { display: inline-block; font-size: 22px; padding-left: 10px; }

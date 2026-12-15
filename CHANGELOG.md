@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.83.0
+
+Stretches without singing are now shown as such. When the vocals pause for four seconds or more (the intro, an instrumental between verses, a solo), the lyrics let go of the line that was sung before it and light a ♪ row instead, with a countdown in seconds to the next line, so you know when to come in. The ♪ row is tinted with the accent colour while it plays. The same on the phone page.
+
 ## 0.82.3
 
 Drums on the phone page are written on the same five-line drum staff as on the desktop (noteheads, crosses for cymbals, stems, beams and rests), instead of the four-lane sketch of dots and crosses the phone drew before. A drum bar gets a row to itself on a narrow screen so the notes do not crowd.
