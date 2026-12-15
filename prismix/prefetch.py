@@ -20,6 +20,7 @@ RETRY_AFTER = 24 * 3600  # a step that found nothing (no lyrics published, no ta
 # the attempt is written beside the song so a restart of the app does not start the same work over
 IDLE_SCAN = 20  # seconds between looks at the library while nothing is missing
 
+SHEET_SITES_SINCE = 1797307888  # chord sheets are also looked for on amdm.ru and Ultimate Guitar since this time: earlier "found nothing" notes do not count
 STEPS = ("chords", "lyrics", "tabs", "sheet")
 SCHEMAS = {"chords": ("structure", analysis.SCHEMA), "lyrics": ("lyrics", lyrics.SCHEMA), "tabs": ("tabs", tabdata.FORMAT), "sheet": ("sheet", 1)}  # step: (stage in info.json, current schema)
 
@@ -94,7 +95,10 @@ class Prefetcher:
             vid = item["id"]
             tried = _attempts(vid)
             for step in missing(vid):
-                if max(self._failed.get((vid, step), 0), tried.get(step, 0)) + RETRY_AFTER > now:
+                last = max(self._failed.get((vid, step), 0), tried.get(step, 0))
+                if step == "sheet" and last < SHEET_SITES_SINCE:
+                    last = 0
+                if last + RETRY_AFTER > now:
                     continue
                 work.append((vid, item["models"][0], step))
         return work

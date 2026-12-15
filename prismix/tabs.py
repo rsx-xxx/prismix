@@ -26,6 +26,7 @@ MIN_TITLE_MATCH = 0.55
 MIN_SIMILARITY = 0.35
 MIN_ARTIST_TITLE_ONLY = 0.6  # a title-only search is trusted only when the artist still fits
 MASH_REACH = 2
+SURE_SHEET = 0.6  # a sheet this close to the detected chords ends the search
 
 _ROOTS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 _TRIAD = {
@@ -242,20 +243,63 @@ def read(video_id: str) -> dict | None:
         return None
 
 
+def _sheet_of(url: str) -> dict:
+    """A chord sheet the user pointed at: Songsterr, amdm.ru or Ultimate Guitar."""
+    from . import chordsites
+
+    host = (urllib.parse.urlsplit(url if "://" in url else f"https://{url}").hostname or "").lower()
+    if host.endswith("amdm.ru"):
+        got = chordsites.amdm_sheet(_get(url), url)
+    elif host.endswith("ultimate-guitar.com"):
+        got = chordsites.ug_sheet(_get(url), url)
+    else:
+        sheet = fetch_sheet(song_id_from_url(url))
+        return {"site": "songsterr", "songId": song_id_from_url(url), **sheet}
+    if not got:
+        raise TabsError("That page has no chords")
+    return got
+
+
+def candidates(info: dict, structure: dict, url: str | None, strict: bool) -> list[dict]:
+    """Sheets for the song with how well each fits the detected chords, best first. Songsterr is asked first; the other sites only
+    when it has no sheet or one that fits loosely, so a song Songsterr knows well costs a single request."""
+    found = []
+
+    def add(sheet: dict) -> None:
+        result = align(structure["chords"], sheet["chords"], strict=strict)
+        if result is not None and result["marks"] is not None:
+            found.append({"sheet": sheet, "result": result})
+
+    if url:
+        add(_sheet_of(url))
+    else:
+        try:
+            song = find_song(info)
+            add({"site": "songsterr", "songId": song["songId"], **fetch_sheet(song["songId"])})
+        except TabsError as e:
+            log.info("songsterr chords: %s", e)
+        if not found or found[0]["result"]["similarity"] < SURE_SHEET:
+            from . import chordsites
+
+            for sheet in chordsites.find_sheets(guess_query(info), _norm):
+                try:
+                    add(sheet)
+                except (ValueError, KeyError):
+                    continue
+    return sorted(found, key=lambda c: -c["result"]["similarity"])
+
+
 def lookup(video_id: str, url: str | None = None) -> dict:
-    """Find (or use the given) Songsterr sheet, align it, cache and return the result."""
+    """Find (or use the given) chord sheet on Songsterr, amdm.ru or Ultimate Guitar, align it, cache and return the result."""
     info = library.read_info(video_id)
     structure = analysis.read_structure(video_id)
     if not info or not structure:
         raise TabsError("Analyse the track first")
-    song_id = song_id_from_url(url) if url else find_song(info)["songId"]
-    sheet = fetch_sheet(song_id)
-    result = align(structure["chords"], sheet["chords"], strict=bool(mashup.source(info, "chords")))
-    if result is None or result["marks"] is None:
-        raise TabsError(
-            "That sheet does not look like this recording"
-            + (f" (only {round(result['similarity'] * 100)}% of the chords agree)" if result else ""))
-    out = {"source": "songsterr", "songId": song_id, "url": sheet["url"], "artist": sheet["artist"], "title": sheet["title"], **result}
+    best = candidates(info, structure, url, strict=bool(mashup.source(info, "chords")))
+    if not best:
+        raise TabsError("No chord sheet found online that fits this recording")
+    sheet, result = best[0]["sheet"], best[0]["result"]
+    out = {"source": sheet["site"], "songId": sheet.get("songId"), "url": sheet["url"], "artist": sheet["artist"], "title": sheet["title"], **result}
     path = _path(video_id)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(out, ensure_ascii=False))

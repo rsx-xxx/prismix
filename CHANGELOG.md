@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.80.0
+
+Chord sheets are now also searched on amdm.ru (the largest Russian-language collection) and Ultimate Guitar, not only Songsterr. Songsterr is asked first; when it has no sheet, or one that fits the detected chords loosely, the other sites are searched with the same title and artist readings, every candidate is aligned with the detected chords, and the best fit is kept and named in the Chords header (for example "Noize MC - Вселенная бесконечна · amdm.ru"). Songs that earlier found nothing are searched again the next time the app prepares songs. A link to an amdm.ru or Ultimate Guitar page can be pasted as a source too.
+
 ## 0.79.1
 
 The page no longer jumps while you play. Fitting the lyrics and chords panes measured them by shrinking them for an instant, which shortened the page and made the browser pull the scroll position up, cutting the window in half; and the room kept for the player followed it as the sung line and the chords ahead came and went, so everything above shifted. The panes are now measured as they are, and the room for the player only grows. The queue and "Preparing songs" boxes no longer float over the player: one small button in the top bar shows the progress and opens them in a popover, and the update notices come in at the top.

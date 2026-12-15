@@ -404,7 +404,7 @@ export function createScore({ player, api, notice, onSetup }) {
     const src = cur.tabs;
     // say where the chord names come from: the online sheet, with the page itself, or the app's own detection
     if (opts.useTab && src?.url) {
-      const site = src.source === 'soundslice' ? 'Soundslice' : 'Songsterr';
+      const site = { soundslice: 'Soundslice', amdm: 'amdm.ru', 'ultimate-guitar': 'Ultimate Guitar' }[src.source] || 'Songsterr';
       $('sc-meta').append(el('a', { className: 'pill', href: src.url, target: '_blank', rel: 'noopener', title: 'The chord sheet these chords are matched to', textContent: `Chords: ${[src.artist, src.title].filter(Boolean).join(' - ') || site} · ${site} ↗` }));
     } else {
       $('sc-meta').append(el('span', { className: 'pill', title: 'Worked out from the recording by the app, check it by ear', textContent: cur.noSheet ? 'Chords: detected from the audio · no online sheet found' : 'Chords: detected from the audio' }));
