@@ -62,7 +62,7 @@ def model_dir(video_id: str, model: str) -> Path:
 
 def _read_json(path: Path) -> dict | None:
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text("utf-8"))
     except (OSError, ValueError):
         return None
 
@@ -101,7 +101,7 @@ def rename(video_id: str, title: str) -> dict | None:
     if not info or not info.get("upload"):
         return None
     info["title"] = title.strip()
-    (video_dir(video_id) / "info.json").write_text(json.dumps(info, ensure_ascii=False))
+    (video_dir(video_id) / "info.json").write_text(json.dumps(info, ensure_ascii=False), "utf-8")
     (video_dir(video_id) / "tags.json").unlink(missing_ok=True)
     return read_info(video_id)
 
@@ -132,7 +132,7 @@ def read_setup(video_id: str) -> dict:
 
 def write_setup(video_id: str, setup: object) -> dict:
     clean = clean_setup(setup)
-    (video_dir(video_id) / "setup.json").write_text(json.dumps(clean))
+    (video_dir(video_id) / "setup.json").write_text(json.dumps(clean), "utf-8")
     return clean
 
 
@@ -164,7 +164,7 @@ def tab_kinds(video_id: str) -> list[str]:
     if hit and hit[0] == mtime:
         return hit[1]
     try:
-        tracks = json.loads(path.read_text()).get("tracks") or {}
+        tracks = json.loads(path.read_text("utf-8")).get("tracks") or {}
     except (OSError, ValueError, AttributeError):
         tracks = {}
     found = {(p.get("kind") if isinstance(p, dict) else None) or re.sub(r"\d+$", "", k) for k, p in tracks.items()}
@@ -202,7 +202,7 @@ def stamp(video_id: str, stage: str, schema: int) -> None:
         return
     info["prismix"] = __version__
     info.setdefault("stages", {})[stage] = schema
-    (video_dir(video_id) / "info.json").write_text(json.dumps(info, ensure_ascii=False))
+    (video_dir(video_id) / "info.json").write_text(json.dumps(info, ensure_ascii=False), "utf-8")
 
 
 def delete(video_id: str) -> bool:

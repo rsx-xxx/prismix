@@ -38,7 +38,7 @@ def load(video_id: str) -> list[dict]:
 def _save(video_id: str, notes: list[dict]) -> None:
     path = _path(video_id)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"schema": SCHEMA, "notes": notes}, ensure_ascii=False))
+    tmp.write_text(json.dumps({"schema": SCHEMA, "notes": notes}, ensure_ascii=False), "utf-8")
     os.replace(tmp, path)
 
 

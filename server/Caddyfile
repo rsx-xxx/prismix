@@ -48,7 +48,7 @@ band.deltaclans.win {
 		respond `{"error":"file too large"}` 413
 	}
 
-	@open path /healthz /join
+	@open path /healthz /join /api/v1/redeem
 	handle @open {
 		reverse_proxy 127.0.0.1:8787
 	}

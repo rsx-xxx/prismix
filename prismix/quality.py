@@ -51,7 +51,7 @@ TYPICAL_SEC = 240
 
 def _read() -> dict:
     try:
-        return json.loads(SETTINGS_FILE.read_text())
+        return json.loads(SETTINGS_FILE.read_text("utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -59,7 +59,7 @@ def _read() -> dict:
 def _write(data: dict) -> None:
     SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = SETTINGS_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data))
+    tmp.write_text(json.dumps(data), "utf-8")
     tmp.replace(SETTINGS_FILE)
 
 

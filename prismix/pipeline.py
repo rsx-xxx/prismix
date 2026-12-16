@@ -206,7 +206,7 @@ def download(video_id: str, report: Report) -> dict:
         **extra_meta(meta),
     }
     _save_thumbnail(meta, vdir / "thumb.jpg")
-    (vdir / "info.json").write_text(json.dumps(info, ensure_ascii=False))
+    (vdir / "info.json").write_text(json.dumps(info, ensure_ascii=False), "utf-8")
     return info
 
 
@@ -399,7 +399,7 @@ def _load_roformer():
     from ml_collections import ConfigDict
 
     ckpt, conf = ensure_model_assets(DEFAULT_MODEL)  # downloads once, verifies the checksum
-    with open(conf) as f:
+    with open(conf, encoding="utf-8") as f:
         cfg = ConfigDict(yaml.load(f, Loader=SafeLoaderWithTuple))
     model = get_model_from_config("bs_roformer", cfg)
     model.load_state_dict(torch.load(ckpt, map_location="cpu"))
@@ -533,7 +533,7 @@ def prune(video_id: str, model_name: str) -> list[str]:
     meta["stems"] = [s for s in meta["stems"] if s["name"] in keep]
     for n in gone:
         (mdir / f"{n}.flac").unlink(missing_ok=True)
-    (mdir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
+    (mdir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
     return gone
 
 
@@ -586,7 +586,7 @@ def process(video_id: str, model_name: str, report: Report, *, analyse: bool = T
             "sampleRate": SAMPLE_RATE,
             "stems": entries,
         }
-        (tmp / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
+        (tmp / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
         for extra in final.glob("*") if final.is_dir() else ():  # files other features keep beside the stems
             if extra.suffix != ".flac" and extra.name != "meta.json" and extra.is_file():
                 shutil.copy2(extra, tmp / extra.name)

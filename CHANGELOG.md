@@ -2,6 +2,14 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.84.0
+
+Signing in to the band cloud no longer needs a long link: a member can type a short join code (like K7M2-QX9P) instead. Any signed-in member makes one with "Make a code" on the computer or in the Android app, or the admin with `bandctl add-code`; a code works once, for a week, and the cloud stores it only hashed. The computer, the Android app and the web player all accept a code or a link in the same field. This needs the cloud server updated (`bandauth.py` and the Caddyfile route for `/api/v1/redeem`); links keep working on both old and new servers.
+
+Clicking a member link on Windows now reaches the app that is already open instead of starting a second copy: the new launch hands the link over and quits, and the open window signs in, reloads and comes to the front. A link that arrives while the page is still loading waits for it. The join page waits longer for the browser's "Open Prismix?" question before falling back to the web player.
+
+Windows fixes: text files (titles, lyrics, playlists, tab data, the cloud copy of a song) were written and read in the system's code page, which broke Russian titles and made the band cloud sync fail quietly; they are now always UTF-8. Signing in to the cloud now brings the band's playlists at once (and on every start), where before they appeared only after a second load. Starting a library song now stops a cloud song that is still playing, and starting a cloud song pauses the library player. The interface font list gains more families that have Cyrillic, and the web files are served with fixed MIME types, so a registry entry cannot turn the page's scripts into plain text.
+
 ## 0.83.2
 
 The countdown over an instrumental stretch no longer jumps: its number now changes only on the song's beats, like the metronome (seconds are read on a beat, then 4, 3, 2, 1 on the last bar), with a gentler pulse. The ♪ row keeps its size and its counter slot whether lit or not, so the lyrics no longer shift when a pause starts or ends. The same on the phone page.

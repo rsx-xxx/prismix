@@ -31,7 +31,7 @@ def _marker(video_id: str):
 
 def _attempts(video_id: str) -> dict[str, float]:
     try:
-        data = json.loads(_marker(video_id).read_text())
+        data = json.loads(_marker(video_id).read_text("utf-8"))
         return {k: float(v) for k, v in data.items() if k in STEPS}
     except (OSError, ValueError, AttributeError, TypeError):
         return {}
@@ -43,7 +43,7 @@ def _remember(video_id: str, step: str) -> None:
     path = _marker(video_id)
     try:
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data))
+        tmp.write_text(json.dumps(data), "utf-8")
         tmp.replace(path)
     except OSError:
         log.info("could not record the prefetch attempt for %s", video_id)
@@ -55,7 +55,7 @@ def missing(video_id: str) -> list[str]:
     if analysis.read_structure(video_id) is None:
         out.append("chords")
     try:
-        cached = json.loads((library.video_dir(video_id) / "lyrics.json").read_text())
+        cached = json.loads((library.video_dir(video_id) / "lyrics.json").read_text("utf-8"))
         if cached.get("version") != lyrics.SCHEMA:
             raise ValueError
     except (OSError, ValueError):

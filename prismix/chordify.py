@@ -67,7 +67,7 @@ def fetch(video_id: str) -> dict | None:
     """The reference for a YouTube track, cached next to it ({} when Chordify has none); None when unreachable."""
     path = library.video_dir(video_id) / "chordify.json"
     try:
-        return json.loads(path.read_text()) or None
+        return json.loads(path.read_text("utf-8")) or None
     except (OSError, ValueError):
         pass
     try:
@@ -79,5 +79,5 @@ def fetch(video_id: str) -> dict | None:
         return None
     ref = parse(r.text) if r.status_code == 200 else None
     with contextlib.suppress(OSError):
-        path.write_text(json.dumps(ref or {}))
+        path.write_text(json.dumps(ref or {}), "utf-8")
     return ref

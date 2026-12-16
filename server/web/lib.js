@@ -21,6 +21,14 @@ export function parseInvite(text) {
   return TOKEN_RE.test(token) ? token : null;
 }
 
+/** A typed join code (`k7m2-qx9p`, spaces or dashes allowed) as `K7M2QX9P`; null when the text is a link or cannot be one. */
+export function parseCode(text) {
+  const raw = String(text || '').trim();
+  if (raw.includes('/') || raw.includes('.')) return null;
+  const code = raw.replace(/[\s-]+/g, '').toUpperCase();
+  return /^[A-HJKMNP-Z2-9]{8}$/.test(code) ? code : null;
+}
+
 export const joinUrl = (token) => `/join?t=${encodeURIComponent(token)}`;
 
 /** `/files/<id>/<path>`, with `?v=<sha256>` when known so the browser can cache it for good. */

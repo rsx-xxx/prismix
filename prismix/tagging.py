@@ -100,7 +100,7 @@ def for_track(video_id: str) -> tuple[dict[str, str], Path | None]:
         cover = d / "cover.jpg"
         found = None
         if cache.is_file():
-            found = json.loads(cache.read_text())
+            found = json.loads(cache.read_text("utf-8"))
         elif ONLINE:
             found = lookup(info.get("title", ""), info.get("channel", "")) or {}
             if found.get("cover_url"):
@@ -108,7 +108,7 @@ def for_track(video_id: str) -> tuple[dict[str, str], Path | None]:
                     cover.write_bytes(_fetch(found["cover_url"], 8_000_000))
                 except OSError:
                     found.pop("cover_url", None)
-            cache.write_text(json.dumps(found))
+            cache.write_text(json.dumps(found), "utf-8")
         found = found or {}
         if not cover.is_file() or not found.get("cover_url"):
             thumb = d / "thumb.jpg"

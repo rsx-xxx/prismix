@@ -401,13 +401,13 @@ def _midi_hz(m: int) -> float:
 
 def _write(path: Path, data: dict) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, separators=(",", ":")))
+    tmp.write_text(json.dumps(data, separators=(",", ":")), "utf-8")
     os.replace(tmp, path)
 
 
 def read_structure(video_id: str) -> dict | None:
     try:
-        data = json.loads((library.video_dir(video_id) / "structure.json").read_text())
+        data = json.loads((library.video_dir(video_id) / "structure.json").read_text("utf-8"))
     except (OSError, ValueError):
         return None
     return data if data.get("version") == SCHEMA else None
@@ -423,7 +423,7 @@ def analyze(video_id: str, model: str, report: Report, *, force: bool = False) -
         structure = analyze_structure(source, report, harmonic_mix(video_id, model))
         path = library.video_dir(video_id) / "structure.json"
         try:
-            before = json.loads(path.read_text())  # whatever version: its bars are what an existing tab was laid on
+            before = json.loads(path.read_text("utf-8"))  # whatever version: its bars are what an existing tab was laid on
         except (OSError, ValueError):
             before = None
         _write(path, structure)

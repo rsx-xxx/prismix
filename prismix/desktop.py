@@ -4,7 +4,10 @@ Falls back to the default browser when no native webview is available. Closing t
 """
 from __future__ import annotations
 
+import contextlib
+import json
 import logging
+import os
 import re
 import socket
 import sys
@@ -21,6 +24,7 @@ SCHEME = "prismix://"
 _window = None
 _pending: list[str] = []
 _handler = None  # the Apple event handler must outlive main()
+RUNNING = DATA_DIR / "running.json"  # where the open app can be reached: a second launch hands its link over instead of opening again
 
 
 def _free_port() -> int:
@@ -77,18 +81,62 @@ def song_hash(link: str) -> str | None:
     return f"#/v/{vid}/{model}" + (f"?t={at}" if re.fullmatch(r"\d+(\.\d+)?", at) else "")
 
 
+def forward_to_running(links: list[str]) -> bool:
+    """Hands the clicked links to an app that is already open (Windows starts a new process for every link).
+    True when it took them, so this process has nothing left to do."""
+    import httpx
+
+    try:
+        port = int(json.loads(RUNNING.read_text("utf-8"))["port"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    try:
+        for link in links:
+            r = httpx.post(f"http://127.0.0.1:{port}/api/app-link", json={"link": link}, timeout=5)
+            if r.status_code != 200 or r.json().get("app") != "prismix":
+                return False
+    except (httpx.HTTPError, ValueError):
+        return False  # nobody answers there: a leftover file from an app that closed badly
+    return True
+
+
+def _remember_running(port: int) -> None:
+    try:
+        RUNNING.write_text(json.dumps({"port": port, "pid": os.getpid()}), "utf-8")
+    except OSError:
+        logging.getLogger(__name__).warning("could not write %s", RUNNING)
+
+
+def _forget_running() -> None:
+    try:
+        if json.loads(RUNNING.read_text("utf-8")).get("pid") == os.getpid():
+            RUNNING.unlink(missing_ok=True)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def _front() -> None:
+    """Brings the window up after a link was handled; best effort, not every platform lets an app raise itself."""
+    try:
+        _window.restore()
+        _window.show()
+    except Exception:  # noqa: BLE001 - a window that cannot be raised still opened the link
+        pass
+
+
 def open_link(link: str) -> None:
     """A clicked prismix://join link: sign in to the cloud, then reload the page. Held until the window exists."""
-    import json
-
     if _window is None:
         _pending.append(link)
         return
+    with contextlib.suppress(Exception):  # older pywebview has no such event: go on without waiting
+        _window.events.loaded.wait(20)  # a link that arrives while the page is still loading would reload nothing
     from . import cloud
 
     song = song_hash(link)
     if song:
         _window.evaluate_js(f"location.hash = {json.dumps(song)}")
+        _front()
         return
     try:
         cloud.accept_link(link)
@@ -97,6 +145,7 @@ def open_link(link: str) -> None:
         _window.evaluate_js(f"setTimeout(() => alert({json.dumps(str(e))}), 0)")  # alert() would hold this call until dismissed
     except Exception:
         logging.getLogger(__name__).exception("could not open the link")
+    _front()
 
 
 def _watch_links() -> None:
@@ -142,6 +191,9 @@ def main() -> None:
         selftest()
         return
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    links = [a for a in sys.argv[1:] if a.startswith(SCHEME)]
+    if links and forward_to_running(links):
+        return
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         filename=DATA_DIR / "prismix.log")
@@ -152,6 +204,7 @@ def main() -> None:
     threading.Thread(target=server.run, daemon=True).start()
     url = f"http://127.0.0.1:{port}"
     _wait(f"{url}/api/config")
+    _remember_running(port)
     from . import lan
 
     lan_server = lan.start(app)
@@ -177,6 +230,7 @@ def main() -> None:
                 time.sleep(1)
         except KeyboardInterrupt:
             pass
+    _forget_running()
     server.should_exit = True
     if lan_server:
         lan_server.should_exit = True

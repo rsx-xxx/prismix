@@ -100,3 +100,52 @@ def test_issuing_is_limited_per_issuer(cloud):
     for _ in range(bandauth.INVITES_PER_HOUR):
         assert issue(client, ADMIN).status_code == 200
     assert issue(client, ADMIN).status_code == 429
+
+
+def make_code(client, token, label=None):
+    r = client.post("/api/v1/members", headers=bearer(token), json={"kind": "code", **({"label": label} if label else {})})
+    assert r.status_code == 200
+    return r.json()["code"]
+
+
+def test_a_code_trades_for_a_member_once(cloud):
+    client, app = cloud
+    code = make_code(client, ADMIN, "Petya")
+    assert bandauth.normalize_code(code) and len(code) == 9 and code[4] == "-"
+    assert app.tokens.members() == []  # no member exists until the code is used
+    r = client.post("/api/v1/redeem", json={"code": code.lower().replace("-", " ")})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["name"].startswith("Petya-") and body["link"].endswith(f"/join?t={body['token']}")
+    assert app.tokens.lookup(body["token"]) == (body["name"], "member")
+    assert client.get("/join", params={"t": body["token"]}).status_code == 200
+    assert client.post("/api/v1/redeem", json={"code": code}).status_code == 401  # spent
+
+
+def test_a_member_may_make_a_code_for_somebody_else(cloud):
+    client, app = cloud
+    member = issue(client, ADMIN).json()["link"].split("t=")[1]
+    got = client.post("/api/v1/redeem", json={"code": make_code(client, member)}).json()
+    stored = {m["name"]: m for m in app.tokens._data["members"]}
+    assert stored[got["name"]]["invited_by"] == app.tokens.lookup(member)[0]
+
+
+def test_codes_expire_and_are_stored_hashed(cloud):
+    client, app = cloud
+    code = make_code(client, ADMIN)
+    assert code.replace("-", "") not in json.dumps(app.tokens._data)
+    assert app.tokens.redeem(code, now=__import__("time").time() + bandauth.CODE_TTL + 5) is None
+
+
+def test_wrong_codes_are_refused_and_rate_limited(cloud):
+    client, _ = cloud
+    assert client.post("/api/v1/redeem", json={"code": "nonsense"}).status_code == 401
+    assert client.post("/api/v1/redeem", content=b"not json").status_code == 400
+    for _ in range(12):
+        client.post("/api/v1/redeem", json={"code": "AAAA-AAAA"})
+    assert client.post("/api/v1/redeem", json={"code": "AAAA-AAAA"}).status_code == 429
+
+
+def test_anonymous_cannot_make_a_code(cloud):
+    client, _ = cloud
+    assert client.post("/api/v1/members", json={"kind": "code"}).status_code == 401

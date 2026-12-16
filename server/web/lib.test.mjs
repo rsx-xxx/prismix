@@ -106,3 +106,14 @@ test('loadIndex and loadManifest hit the API paths', async () => {
   assert.deepEqual(await L.loadIndex(reply(200, {})), []);
   assert.throws(() => L.loadManifest('bad', f));
 });
+
+test('parseCode takes a typed join code in any form and never a link', () => {
+  assert.equal(L.parseCode('K7M2-QX9P'), 'K7M2QX9P');
+  assert.equal(L.parseCode(' k7m2 qx9p '), 'K7M2QX9P');
+  assert.equal(L.parseCode('K7M2QX9P'), 'K7M2QX9P');
+  assert.equal(L.parseCode('K7M2-QX90'), null); // 0 is not in the alphabet
+  assert.equal(L.parseCode(`https://band.example/join?t=${TOKEN}`), null);
+  assert.equal(L.parseCode(TOKEN), null);
+  assert.equal(L.parseCode(''), null);
+  assert.equal(L.parseCode(null), null);
+});

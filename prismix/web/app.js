@@ -1724,8 +1724,13 @@ for (const id of ['side-tuner', 'bot-tuner']) $(id).addEventListener('click', tu
 const cloud = createCloud({
   $, el, api, notice, fmt, onChange: () => { renderLibrary(); plview.rerender(); },
   lookup: (id) => { const item = state.library.find((i) => i.id === id); return item && { item, model: item.models.includes(state.defaultModel) ? state.defaultModel : item.models[0] }; },
-  onDownloaded: async () => { await loadLibrary(); await cloud.refresh(); } });
-cloud.refresh();
+  onDownloaded: async () => { await loadLibrary(); await cloud.refresh(); },
+  onSignedIn: () => plview.load(),
+  onListen: () => player.pause() });
+// A signed-in computer takes the band's playlists on start, not on the load after: a phone's changes are here at once.
+cloud.refresh().then(() => cloud.signedIn && api('/api/cloud/playlists/sync', { method: 'POST' }).then(() => plview.load())).catch(() => {});
+// A library song starting stops a cloud song that is still playing.
+player.addEventListener('state', () => { if (player.playing) cloud.stop(); });
 const queue = createQueue({ $, api });
 // Media keys, Now Playing and the Windows media overlay drive the studio player.
 const media = createMedia({

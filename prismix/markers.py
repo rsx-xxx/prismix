@@ -125,7 +125,7 @@ def get(video_id: str) -> dict:
         cached.update(sb=[], sbOk=True)
     if changed:
         cached["schema"] = SCHEMA
-        path.write_text(json.dumps(cached))
+        path.write_text(json.dumps(cached), "utf-8")
     sb = cached.get("sb", [])
     start = max(cached.get("energy") or 0.0, leading_end([s for s in sb if s["cat"] in NON_MUSIC]))
     return {"start": round(start, 2) if start >= 2 else 0.0, "energy": cached.get("energy"),

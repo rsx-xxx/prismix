@@ -1,6 +1,6 @@
 // Band cloud player: browse the committed library, stream with seeking, mix stems, download.
 import {
-  ApiError, audible, bundleUrl, drifted, fileUrl, filterSongs, fmtBytes, fmtTime, joinUrl, loadIndex, loadManifest,
+  ApiError, audible, bundleUrl, drifted, fileUrl, filterSongs, fmtBytes, fmtTime, joinUrl, loadIndex, parseCode, loadManifest,
   neighbour, parseInvite, sortSongs, tracksOf,
 } from './lib.js';
 import { createView } from './view.js';
@@ -32,14 +32,26 @@ function needLogin(message) {
   stop();
   closeSheet();
   $('mini').hidden = true;
-  $('login-msg').textContent = message || 'This device is not signed in, or the invite was revoked. Paste the invite link you were sent.';
+  $('login-msg').textContent = message || 'This device is not signed in, or the invite was revoked. Type the code you were given, or paste the invite link.';
   show('login');
 }
 
-$('login-form').addEventListener('submit', (e) => {
+$('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const err = $('login-err');
+  const code = parseCode($('invite').value);
+  if (code) { // the typed way in: the code is traded for the member credential, then the usual join sets the cookie
+    err.textContent = 'Checking…';
+    try {
+      const r = await fetch('/api/v1/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+      if (r.status === 429) { err.textContent = 'Too many tries, wait a few minutes.'; return; }
+      if (!r.ok) { err.textContent = 'That code is wrong, already used, or expired. Ask for a new one.'; return; }
+      location.href = joinUrl((await r.json()).token);
+    } catch { err.textContent = 'The cloud is not answering.'; }
+    return;
+  }
   const token = parseInvite($('invite').value);
-  if (!token) { $('login-err').textContent = 'That does not look like an invite link.'; return; }
+  if (!token) { err.textContent = 'That does not look like a code or an invite link.'; return; }
   location.href = joinUrl(token);
 });
 

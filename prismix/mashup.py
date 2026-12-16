@@ -59,6 +59,6 @@ def save(video_id: str, sources: dict[str, str | None]) -> dict[str, str]:
             info.pop("mashup", None)
         path = library.video_dir(video_id) / "info.json"
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(info, ensure_ascii=False))
+        tmp.write_text(json.dumps(info, ensure_ascii=False), "utf-8")
         os.replace(tmp, path)
     return new

@@ -100,7 +100,7 @@ def ensure_cert(ip: str, name: str = ""):
     d = DATA_DIR / "band"
     d.mkdir(parents=True, exist_ok=True)
     crt, key, stamp = d / "cert.pem", d / "key.pem", d / "cert.ip"
-    if crt.exists() and key.exists() and stamp.exists() and stamp.read_text() == f"{ip}|{name}":
+    if crt.exists() and key.exists() and stamp.exists() and stamp.read_text("utf-8") == f"{ip}|{name}":
         return crt, key
     k = ec.generate_private_key(ec.SECP256R1())
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Prismix")])
@@ -117,7 +117,7 @@ def ensure_cert(ip: str, name: str = ""):
     key.write_bytes(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                     serialization.NoEncryption()))
     key.chmod(0o600)
-    stamp.write_text(f"{ip}|{name}")
+    stamp.write_text(f"{ip}|{name}", "utf-8")
     return crt, key
 
 
@@ -282,7 +282,7 @@ def _identity_path():
 
 def _identity() -> dict:
     try:
-        return json.loads(_identity_path().read_text())
+        return json.loads(_identity_path().read_text("utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -319,4 +319,4 @@ def set_display_name(name: str) -> str:
 def _write(ident: dict) -> None:
     path = _identity_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(ident))
+    path.write_text(json.dumps(ident), "utf-8")

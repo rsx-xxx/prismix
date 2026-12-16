@@ -376,7 +376,7 @@ def _library_texts(skip: str) -> list[dict]:
         if item["id"] == skip:
             continue
         try:
-            data = json.loads((library.video_dir(item["id"]) / "lyrics.json").read_text())
+            data = json.loads((library.video_dir(item["id"]) / "lyrics.json").read_text("utf-8"))
         except (OSError, ValueError):
             continue
         if data.get("source") in ("lrclib", "genius") and sum(1 for ln in data.get("lines", []) if ln.get("text")) >= 4:
@@ -442,7 +442,7 @@ def _enrich(video_id: str, info: dict) -> dict:
         info = {**info, "description": "", "tags": []}
     path = library.video_dir(video_id) / "info.json"
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(info, ensure_ascii=False))
+    tmp.write_text(json.dumps(info, ensure_ascii=False), "utf-8")
     os.replace(tmp, path)
     return info
 
@@ -503,7 +503,7 @@ def _timed_from_web(video_id: str, web: list[dict]) -> list[dict] | None:
 def _store(video_id: str, result: dict) -> dict:
     path = library.video_dir(video_id) / "lyrics.json"
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+    tmp.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), "utf-8")
     os.replace(tmp, path)
     return result
 
@@ -539,7 +539,7 @@ def lookup(video_id: str, query: str | None = None, *, refresh: bool = False, li
     with _lock:
         if not (refresh or query or listen):
             try:
-                cached = json.loads(path.read_text())
+                cached = json.loads(path.read_text("utf-8"))
                 # audio-only lyrics saved before the title cleanup may have had a published version all along: look once more
                 if cached.get("version") == SCHEMA and not (cached.get("source") == "audio" and cached.get("rev") != AUDIO_REV):
                     return cached

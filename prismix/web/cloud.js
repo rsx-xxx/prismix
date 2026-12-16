@@ -1,6 +1,6 @@
 // The band cloud on the desktop: sign in with an invite link, publish processed songs, and download the band's songs into the library.
-export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, lookup }) {
-  const state = { signedIn: false, host: '', band: { name: 'Band cloud', logo: '' }, songs: [], playing: null, local: new Set(), syncing: false };
+export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, onSignedIn, onListen, lookup }) {
+  const state = { signedIn: false, host: '', defaultHost: '', band: { name: 'Band cloud', logo: '' }, songs: [], playing: null, local: new Set(), syncing: false };
   const audio = $('cloud-audio');
 
   const post = (path, body) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
@@ -119,6 +119,8 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, l
     $('cloud-player').hidden = true;
   }
   audio.addEventListener('ended', () => { state.playing = null; render(); });
+  // Two things never sound at once: starting a cloud song (even from the audio bar's own button) pauses the library player.
+  audio.addEventListener('play', () => onListen?.());
 
   // ── publishing and downloading: both are background jobs on the computer, polled until they settle ──
   async function runJob(path, body, onStep, every, cancelBtn) {
@@ -206,6 +208,8 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, l
     $('cloud-invite-msg').textContent = '';
     $('cloud-invite-label').value = '';
     $('cloud-link').value = '';
+    $('cloud-host').value = state.defaultHost || '';
+    $('cloud-host-row').hidden = true;
     $('cloud-signed').hidden = !state.signedIn;
     $('cloud-form').hidden = state.signedIn;
     $('cloud-who').textContent = `${state.band.name} (${state.host})`;
@@ -213,15 +217,19 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, l
   }
   $('cloud-btn').addEventListener('click', openLogin);
   $('cloud-close').addEventListener('click', () => $('cloud-dialog').close());
+  // A typed code needs to know which cloud it is for; a link already carries the address.
+  const isCode = (v) => /^[A-Za-z0-9\s-]{8,12}$/.test(v.trim()) && !v.includes('/') && !v.includes('.');
+  $('cloud-link').addEventListener('input', (e) => { $('cloud-host-row').hidden = !isCode(e.target.value); });
   $('cloud-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = $('cloud-err');
     err.textContent = 'Checking…';
     try {
-      await post('/api/cloud/login', { link: $('cloud-link').value });
+      await post('/api/cloud/login', { link: $('cloud-link').value, host: isCode($('cloud-link').value) ? $('cloud-host').value : '' });
       $('cloud-link').value = '';
       $('cloud-dialog').close();
       await refresh();
+      await onSignedIn?.(); // the band's playlists came with the sign-in
     } catch (x) { err.textContent = x.message; }
   });
   $('cloud-invite').addEventListener('click', async () => {
@@ -233,6 +241,15 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, l
         msg.textContent = 'Copy this link and send it to them:';
         msg.append(el('input', { readOnly: true, value: link, onfocus: (e) => e.target.select() }));
       }
+    } catch (x) { msg.textContent = x.message; }
+  });
+  $('cloud-code').addEventListener('click', async () => {
+    const msg = $('cloud-invite-msg');
+    msg.textContent = 'Making a code…';
+    try {
+      const { code } = await post('/api/cloud/invite', { label: $('cloud-invite-label').value.trim(), kind: 'code' });
+      msg.textContent = `Code for ${state.host}: `;
+      msg.append(el('b', { textContent: code }), ' works once, for a week. Tell it to them; they type it in the sign-in.');
     } catch (x) { msg.textContent = x.message; }
   });
   $('cloud-out').addEventListener('click', async () => {
@@ -263,5 +280,5 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, l
     return sent;
   }
 
-  return { refresh, publish, publishMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; } };
+  return { refresh, stop: () => { if (state.playing) { stop(); render(); } }, publish, publishMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; } };
 }

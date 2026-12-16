@@ -238,7 +238,7 @@ def _path(video_id: str):
 
 def read(video_id: str) -> dict | None:
     try:
-        return json.loads(_path(video_id).read_text())
+        return json.loads(_path(video_id).read_text("utf-8"))
     except (OSError, ValueError):
         return None
 
@@ -302,6 +302,6 @@ def lookup(video_id: str, url: str | None = None) -> dict:
     out = {"source": sheet["site"], "songId": sheet.get("songId"), "url": sheet["url"], "artist": sheet["artist"], "title": sheet["title"], **result}
     path = _path(video_id)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(out, ensure_ascii=False))
+    tmp.write_text(json.dumps(out, ensure_ascii=False), "utf-8")
     tmp.replace(path)
     return out

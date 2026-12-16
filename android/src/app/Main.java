@@ -868,7 +868,7 @@ public class Main extends Activity {
         host = "";
         listing = false;
         final Cloud.Credential have = Cloud.load(prefs);
-        screen(have == null ? "Band cloud" : have.title(), have == null ? "Paste the invite link you were sent." : "Signed in to " + have.host());
+        screen(have == null ? "Band cloud" : have.title(), have == null ? "Type the code you were given, or paste the invite link." : "Signed in to " + have.host());
         if (have != null) addLogo(have);
         final TextView err = text(problem == null ? "" : problem, 14, Color.parseColor("#ff6b5b"), 8);
         if (have != null) {
@@ -876,13 +876,16 @@ public class Main extends Activity {
             open.setOnClickListener(v -> openCloud(have));
             panel.addView(open);
             Button invite = button("Invite someone", false);
-            invite.setOnClickListener(v -> inviteToCloud(have, err, invite));
+            invite.setOnClickListener(v -> inviteToCloud(have, err, invite, false));
             panel.addView(invite);
+            Button code = button("Make a code", false);
+            code.setOnClickListener(v -> inviteToCloud(have, err, code, true));
+            panel.addView(code);
             Button out = button("Sign out", false);
             out.setOnClickListener(v -> signOutCloud());
             panel.addView(out);
         }
-        final EditText link = field("Invite link");
+        final EditText link = field("Code or invite link");
         final Button in = button(have == null ? "Sign in" : "Sign in with another invite", have == null);
         in.setOnClickListener(v -> {
             in.setEnabled(false);
@@ -1020,7 +1023,11 @@ public class Main extends Activity {
             String bad = null;
             Cloud.Credential c = null;
             try {
-                c = Cloud.parse(text, address);
+                String typed = Cloud.code(text);
+                if (typed != null) { // a join code: the host is the signed-in cloud, else the known band's
+                    Cloud.Credential have = Cloud.load(prefs);
+                    c = Cloud.redeem(have != null ? have.origin : "https://" + Cloud.DEFAULT_HOST, typed);
+                } else c = Cloud.parse(text, address);
                 Cloud.verifyMember(c);
             } catch (Cloud.Failure f) {
                 bad = f.getMessage();
@@ -1062,13 +1069,13 @@ public class Main extends Activity {
     }
 
     /** Makes a member link on the cloud and opens the share sheet with it; the link can play and publish, so it is sent on purpose. */
-    private void inviteToCloud(final Cloud.Credential c, final TextView err, final Button btn) {
+    private void inviteToCloud(final Cloud.Credential c, final TextView err, final Button btn, final boolean asCode) {
         btn.setEnabled(false);
         err.setText("");
         whenNet(() -> new Thread(() -> {
             String link = null, bad = null;
             try {
-                link = Cloud.invite(c, "");
+                link = asCode ? Cloud.inviteCode(c, "") : Cloud.invite(c, "");
             } catch (Cloud.Failure f) {
                 bad = f.getMessage();
             } catch (RuntimeException e) {
@@ -1078,7 +1085,8 @@ public class Main extends Activity {
             ui.post(() -> {
                 btn.setEnabled(true);
                 if (ok == null) { err.setText(why); return; }
-                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, ok);
+                String message = asCode ? "Prismix band cloud: sign in with the code " + ok + " (works once, for a week)" : ok;
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message);
                 try { startActivity(Intent.createChooser(send, "Send the invite")); } catch (RuntimeException e) { err.setText("Nothing to share with"); }
             });
         }, "cloud-invite").start());

@@ -160,7 +160,7 @@ if [ -d "$MNT/Prismix.app" ]; then
 fi
 hdiutil detach "$MNT" >/dev/null 2>&1
 {_RELAUNCH}
-""")
+""", "utf-8")
     subprocess.Popen(["/bin/bash", str(script), str(path), str(app)], start_new_session=True, close_fds=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

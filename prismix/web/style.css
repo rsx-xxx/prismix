@@ -19,7 +19,7 @@
   --radius: 16px;
   --row-h: 84px;
   --dock-h: 176px;
-  --font: ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font: ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif; /* every family here has Cyrillic */
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
@@ -734,6 +734,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .band-url { text-align: center; word-break: break-all; font-size: 13px; margin: 0 0 12px; user-select: all; }
 .band-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
 .band-row input[type=text] { width: 12em; }
+#cloud-link, #cloud-host { width: min(20em, 60vw); }
 .band-clients { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
 .band-clients li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 

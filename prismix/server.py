@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import mimetypes
 import os
 import re
 import threading
@@ -206,11 +207,17 @@ class SongSetup(BaseModel):
 
 
 class CloudLogin(BaseModel):
+    link: str = Field(max_length=2000)  # an invite link, or a join code
+    host: str = Field(default="", max_length=300)  # where a join code goes; empty means the known band cloud
+
+
+class AppLink(BaseModel):
     link: str = Field(max_length=2000)
 
 
 class CloudInvite(BaseModel):
     label: str = Field(default="", max_length=32)
+    kind: str = Field(default="link", pattern="^(link|code)$")
 
 
 class CloudPublish(BaseModel):
@@ -227,6 +234,13 @@ class OriginalRequest(BaseModel):
     kind: Literal["audio", "video"]
     format: str = "original"
     height: int | None = None
+
+
+# Windows takes MIME types from the registry, where another program may have claimed .js as text/plain: a browser then
+# refuses the page's modules. These are fixed here so the UI loads the same everywhere.
+for _ext, _type in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".css", "text/css"), (".json", "application/json"),
+                    (".svg", "image/svg+xml"), (".wasm", "application/wasm"), (".woff2", "font/woff2")):
+    mimetypes.add_type(_type, _ext)
 
 
 class MediaFiles(StaticFiles):
@@ -471,22 +485,34 @@ def create_app() -> FastAPI:
         own_window(request)
         cred = cloud.load_credential()
         host = urlparse(cred[0]).netloc if cred else ""
-        return {"signedIn": bool(cred), "host": host, "band": cloud.band_for(host)}
+        return {"signedIn": bool(cred), "host": host, "band": cloud.band_for(host), "defaultHost": cloud.default_host()}
 
     @app.post("/api/cloud/login")
     def cloud_login(body: CloudLogin, request: Request):
         own_window(request)
         try:
-            cloud.accept_link(body.link)
+            cloud.accept_link(body.link, body.host)
         except cloud.CloudError as e:
             raise HTTPException(e.status, str(e)) from None
+        cloud.sync_playlists_quiet()  # the band's playlists are here the moment the sign-in is
         return cloud_status(request)
+
+    @app.post("/api/app-link")
+    def app_link(body: AppLink, request: Request):
+        """A second launch of the app (a clicked prismix:// link on Windows starts a new process) hands its link to this one."""
+        own_window(request)
+        if not body.link.startswith("prismix://"):
+            raise HTTPException(400, "Not a Prismix link")
+        from . import desktop
+
+        threading.Thread(target=desktop.open_link, args=(body.link,), daemon=True, name="app-link").start()
+        return {"ok": True, "app": "prismix"}
 
     @app.post("/api/cloud/invite")
     def cloud_invite(body: CloudInvite, request: Request):
         cl = cloud_for(request)
         try:
-            return {"link": cl.invite(body.label)}
+            return {"code": cl.invite_code(body.label)} if body.kind == "code" else {"link": cl.invite(body.label)}
         except cloud.CloudError as e:
             raise HTTPException(e.status, str(e)) from None
 

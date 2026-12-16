@@ -50,6 +50,12 @@ MAX_UPLOAD = 300 * 1024 * 1024
 MAX_JSON_BODY = 1024 * 1024
 MAX_MEMBERS = 500
 INVITES_PER_HOUR = 20
+# A join code is the easy way in: eight typeable characters instead of a 43-character link. It works once, for a week,
+# and is only ever stored hashed. Wrong guesses count against the caller's IP like any other bad credential.
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L: a code read aloud or off a screen stays unambiguous
+CODE_LEN = 8
+CODE_TTL = 7 * 24 * 3600
+MAX_CODES = 200
 # Bundles are plain (non-zip64) archives; offsets must fit in 32 bits.
 MAX_BUNDLE = 0xFFFF0000
 COOKIE_NAME = "band_session"
@@ -205,19 +211,20 @@ class TokenStore:
         self.path = Path(path)
         self._lock = threading.Lock()
         self._stamp = None
-        self._data = {"admin_sha256": "", "members": []}
+        self._data = {"admin_sha256": "", "members": [], "codes": []}
 
     def _load(self):
         try:
             stat = self.path.stat()
         except FileNotFoundError:
-            self._stamp, self._data = None, {"admin_sha256": "", "members": []}
+            self._stamp, self._data = None, {"admin_sha256": "", "members": [], "codes": []}
             return
         stamp = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
         if stamp != self._stamp:
-            self._data = json.loads(self.path.read_text() or "{}")
+            self._data = json.loads(self.path.read_text("utf-8") or "{}")
             self._data.setdefault("admin_sha256", "")
             self._data.setdefault("members", [])
+            self._data.setdefault("codes", [])
             self._stamp = stamp
 
     def _save(self):
@@ -269,6 +276,46 @@ class TokenStore:
                 if "already exists" not in str(exc):
                     raise
         raise ValueError("could not pick a free name")
+
+    def new_code(self, label, invited_by, now=None):
+        """A one-time join code for someone the caller invites; the member is made only when it is redeemed."""
+        now = time.time() if now is None else now
+        base = re.sub(r"[^A-Za-z0-9_.-]", "", label or "")[:24] or "guest"
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN))
+        with self._lock:
+            self._load()
+            live = [c for c in self._data["codes"] if c["expires"] > now]
+            if len(live) >= MAX_CODES:
+                raise ValueError("too many unused codes; wait for them to expire")
+            live.append({"sha256": sha256_hex(code), "label": base, "invited_by": invited_by, "expires": int(now + CODE_TTL)})
+            self._data["codes"] = live
+            self._save()
+        return f"{code[:4]}-{code[4:]}", int(now + CODE_TTL)
+
+    def redeem(self, text, now=None):
+        """(name, token) of a fresh member for a valid unused code, which is spent; None for anything else."""
+        code = normalize_code(text)
+        if code is None:
+            return None
+        now = time.time() if now is None else now
+        digest = sha256_hex(code)
+        found = None
+        with self._lock:
+            self._load()
+            keep = []
+            for entry in self._data["codes"]:
+                if entry["expires"] <= now:
+                    continue
+                if found is None and hmac.compare_digest(digest, entry["sha256"]):
+                    found = entry
+                    continue
+                keep.append(entry)
+            if found is not None or len(keep) != len(self._data["codes"]):
+                self._data["codes"] = keep
+                self._save()
+        if found is None:
+            return None
+        return self.invite(found["label"], found["invited_by"])
 
     def revoke(self, name):
         with self._lock:
@@ -360,7 +407,7 @@ class Library:
         path = self.songs / song_id / "manifest.json"
         if path.is_symlink() or not path.is_file():
             return None
-        return json.loads(path.read_text())
+        return json.loads(path.read_text("utf-8"))
 
     def put_file(self, song_id, rel, stream, length, expected_sha):
         """Stream an upload into staging. Returns the file size. Raises on mismatch."""
@@ -537,7 +584,7 @@ class Library:
             if not valid_song_id(child.name) or child.is_symlink() or not child.is_dir():
                 continue
             try:
-                manifest = json.loads((child / "manifest.json").read_text())
+                manifest = json.loads((child / "manifest.json").read_text("utf-8"))
             except (OSError, ValueError):
                 continue
             songs.append(
@@ -562,7 +609,7 @@ class Library:
         if manifest is None:
             return None
         song_dir = self.songs / song_id
-        crcs = json.loads((song_dir / ".zipinfo.json").read_text())
+        crcs = json.loads((song_dir / ".zipinfo.json").read_text("utf-8"))
         mtime = manifest.get("updated") or int(time.time())
         entries = []
         for entry in manifest["files"]:
@@ -732,6 +779,8 @@ def make_handler(app):
                     return self.send_raw(200, b"ok", "text/plain")
                 if path == "/join" and method == "GET":
                     return self.join()
+                if path == "/api/v1/redeem" and method == "POST":
+                    return self.redeem()
                 if path == "/_auth":
                     return self.forward_auth()
                 return self.api(method, path)
@@ -779,7 +828,7 @@ def make_handler(app):
                 "<a style='color:#ff9a3d' href=/>Use the web player</a></p>"
                 "<script>"
                 f"location.href={json.dumps(link)};"
-                "var t=setTimeout(function(){location.replace('/')},2500);"
+                "var t=setTimeout(function(){location.replace('/')},8000);"
                 "addEventListener('blur',function(){clearTimeout(t)});"
                 "document.addEventListener('visibilitychange',function(){if(document.hidden)clearTimeout(t)});"
                 "</script>"
@@ -861,8 +910,33 @@ def make_handler(app):
                 return self.invite(who)
             return self.deny(404, method, path)
 
+        def redeem(self):
+            """Trades a join code for a member token: the typed-in way to sign in, for people who cannot paste a link."""
+            ip = self.client_ip()
+            if app.limiter.blocked(ip):
+                return self.deny(429, "POST", "/api/v1/redeem")
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self.send_json(411, {"error": "Content-Length required"})
+            if length < 0 or length > 1024:
+                self.close_connection = True
+                return self.send_json(413, {"error": "body too large"})
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                return self.send_json(400, {"error": "body is not valid JSON"})
+            got = app.tokens.redeem(body.get("code") if isinstance(body, dict) else None)
+            if got is None:
+                app.limiter.fail(ip)
+                return self.deny(401, "POST", "/api/v1/redeem")
+            name, token = got
+            host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host", "")
+            log.info("redeem name=%s ip=%s", name, ip)
+            return self.send_json(200, {"name": name, "token": token, "link": f"https://{host}/join?t={token}"})
+
         def invite(self, who):
-            """Any signed-in user may hand out a member link: it can play and publish, never delete."""
+            """Any signed-in user may hand out a member link or a join code: either can play and publish, never delete."""
             try:
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
@@ -877,6 +951,14 @@ def make_handler(app):
             label = body.get("label") if isinstance(body, dict) else None
             if app.invites.blocked(who[0]):
                 return self.deny(429, "POST", "/api/v1/members")
+            if isinstance(body, dict) and body.get("kind") == "code":
+                try:
+                    code, expires = app.tokens.new_code(label if isinstance(label, str) else "", who[0])
+                except ValueError as exc:
+                    return self.send_json(409, {"error": str(exc)})
+                app.invites.fail(who[0])
+                log.info("code by=%s", who[0])
+                return self.send_json(200, {"code": code, "expires": expires})
             try:
                 name, token = app.tokens.invite(label if isinstance(label, str) else "", who[0])
             except ValueError as exc:
@@ -987,6 +1069,12 @@ def make_handler(app):
 PROBE_SONG = "AAAAAAAAAAA"
 
 
+def normalize_code(text):
+    """`k7m2-qx9p`, ` K7M2 QX9P ` and `K7M2QX9P` are one code; None when it cannot be one."""
+    code = re.sub(r"[\s-]+", "", str(text or "")).upper()
+    return code if len(code) == CODE_LEN and all(c in CODE_ALPHABET for c in code) else None
+
+
 def decide(app, method, path, who, auth_status):
     """Authorization decision shared by forward_auth and direct API calls."""
     try:
@@ -1037,6 +1125,8 @@ def cli(argv=None):
     srv.add_argument("--port", type=int, default=8787)
     add = sub.add_parser("add-member")
     add.add_argument("name")
+    code = sub.add_parser("add-code", help="print a one-time join code (valid a week) instead of a link")
+    code.add_argument("name", nargs="?", default="guest")
     sub.add_parser("list")
     rev = sub.add_parser("revoke")
     rev.add_argument("name")
@@ -1052,6 +1142,9 @@ def cli(argv=None):
     if args.cmd == "add-member":
         token = store.add_member(args.name)
         print(f"{args.url.rstrip('/')}/join?t={token}")
+    elif args.cmd == "add-code":
+        code, expires = store.new_code(args.name, "admin")
+        print(f"{code}\t(valid until {time.strftime('%Y-%m-%d %H:%M', time.gmtime(expires))} UTC, works once)")
     elif args.cmd == "list":
         for member in store.members():
             created = time.strftime("%Y-%m-%d %H:%M", time.gmtime(member["created"] or 0))

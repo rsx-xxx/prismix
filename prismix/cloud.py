@@ -57,6 +57,57 @@ def parse_credential(text: str) -> tuple[str, str]:
     return f"{base_parts.scheme}://{base_parts.netloc}", token
 
 
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # the same as the server's: no 0/O, 1/I/L
+
+
+def normalize_code(text: str) -> str | None:
+    """A typed join code (`k7m2-qx9p`, `K7M2 QX9P`, `K7M2QX9P`) as `K7M2QX9P`; None when the text cannot be one."""
+    code = re.sub(r"[\s-]+", "", text or "").upper()
+    return code if len(code) == 8 and all(c in CODE_ALPHABET for c in code) else None
+
+
+def clean_host(host: str) -> str:
+    """`band.example`, `https://band.example/` or a pasted page address as the origin `https://band.example`."""
+    host = (host or "").strip()
+    if not host:
+        raise CloudError("Type the cloud address")
+    parts = urlsplit(host if "://" in host else f"https://{host}")
+    name = parts.hostname or ""
+    if not name or parts.scheme not in ("https", "http") or (parts.scheme == "http" and name not in LOCAL_HOSTS):
+        raise CloudError("The cloud address must be https")
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+def redeem_code(origin: str, code: str, transport: httpx.BaseTransport | None = None) -> str:
+    """Trades a join code for a member link at the cloud. The code works once, so a wrong one is only ever a refusal."""
+    typed = normalize_code(code)
+    if typed is None:
+        raise CloudError("That code does not look right: it is 8 letters and digits, like K7M2-QX9P")
+    try:
+        with httpx.Client(base_url=origin, timeout=TIMEOUT, transport=transport) as http:
+            r = http.post("/api/v1/redeem", json={"code": typed})
+    except httpx.HTTPError:
+        raise CloudError("The cloud is not answering", 502) from None
+    if r.status_code == 429:
+        raise CloudError("Too many tries, wait a few minutes", 429)
+    if r.status_code == 401:
+        raise CloudError("That code is wrong, already used, or expired. Ask for a new one", 401)
+    if r.status_code in (400, 404, 405):
+        raise CloudError("This cloud does not take codes yet. Use the invite link", 501)
+    if r.status_code != 200:
+        raise CloudError(f"The cloud answered {r.status_code}", 502)
+    try:
+        return f"{origin}/join?t={r.json()['token']}"
+    except (ValueError, KeyError, TypeError):
+        raise CloudError("The cloud sent an unexpected answer", 502) from None
+
+
+def default_host() -> str:
+    """The address a typed code goes to when none is given: the signed-in cloud, else the first known band's."""
+    cred = load_credential()
+    return urlsplit(cred[0]).netloc if cred else next(iter(BANDS))
+
+
 # What each known cloud is called and how it looks. The cloud itself only has an address, so this is keyed by it.
 BANDS = {"band.deltaclans.win": {"name": "TigerKiss", "logo": "tigerkiss.png"}}
 
@@ -74,7 +125,7 @@ def valid_path(rel: str) -> bool:
 
 def load_credential() -> tuple[str, str] | None:
     try:
-        data = json.loads(CRED_FILE.read_text())
+        data = json.loads(CRED_FILE.read_text("utf-8"))
         return data["url"], data["token"]
     except (OSError, ValueError, KeyError):
         return None
@@ -84,7 +135,7 @@ def save_credential(url: str, token: str) -> None:
     CRED_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = CRED_FILE.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump({"url": url, "token": token}, f)
     os.replace(tmp, CRED_FILE)
 
@@ -163,6 +214,18 @@ class Cloud:
             raise CloudError(f"The cloud could not save the playlists ({r.status_code})", 502)
         return True
 
+    def invite_code(self, label: str = "") -> str:
+        """A one-time join code (8 letters and digits) for somebody else; valid for a week."""
+        r = self.request("POST", "/api/v1/members", json={"label": label, "kind": "code"})
+        if r.status_code in (400, 404, 405):
+            raise CloudError("This cloud cannot issue codes yet", 501)
+        if r.status_code != 200:
+            raise CloudError(f"The cloud could not issue a code ({r.status_code})", 502)
+        code = r.json().get("code")
+        if not isinstance(code, str):
+            raise CloudError("This cloud cannot issue codes yet", 501)  # an older server ignores the kind and returns a link
+        return code
+
     def invite(self, label: str = "") -> str:
         """A fresh member link for somebody else; any signed-in user may ask for one."""
         r = self.request("POST", "/api/v1/members", json={"label": label})
@@ -192,8 +255,10 @@ def connect(link: str) -> Cloud:
     return cloud
 
 
-def accept_link(link: str) -> None:
-    """Sign in from a clicked or pasted invite link."""
+def accept_link(link: str, host: str = "", transport: httpx.BaseTransport | None = None) -> None:
+    """Sign in from a clicked or pasted invite link, or from a typed join code (then `host` names the cloud)."""
+    if normalize_code(link) and "://" not in link:
+        link = redeem_code(clean_host(host or default_host()), link, transport)
     cl = connect(link)
     save_credential(cl.url, cl.token)
     cl.close()
@@ -267,10 +332,10 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
             if (src / rel).is_file():
                 (src / rel).replace(tmp / name)
         shutil.rmtree(src)
-        (tmp / "info.json").write_text(json.dumps(info, ensure_ascii=False))
+        (tmp / "info.json").write_text(json.dumps(info, ensure_ascii=False), "utf-8")
         if setup := library.clean_setup(manifest.get("setup")):
-            (tmp / "setup.json").write_text(json.dumps(setup))
-        (mdir / "meta.json").write_text(json.dumps({**info, "model": model, "quality": manifest.get("quality"), "sampleRate": SAMPLE_RATE, "stems": entries}, ensure_ascii=False))
+            (tmp / "setup.json").write_text(json.dumps(setup), "utf-8")
+        (mdir / "meta.json").write_text(json.dumps({**info, "model": model, "quality": manifest.get("quality"), "sampleRate": SAMPLE_RATE, "stems": entries}, ensure_ascii=False), "utf-8")
         final = library.video_dir(song_id)
         if final.exists():  # the song is already here under another model: keep what it has, add this model
             for item in tmp.iterdir():
@@ -452,7 +517,7 @@ def pull_tab(video_id: str, every: float = 120.0) -> bool:
         with tempfile.TemporaryDirectory(prefix="prismix-tab-") as d:
             dest = Path(d) / "tab.json"
             _fetch(cloud, video_id, entry, dest)
-            theirs = json.loads(dest.read_text())
+            theirs = json.loads(dest.read_text("utf-8"))
         _tab_seen[video_id] = entry["sha256"]
         if not isinstance(theirs, dict) or not theirs.get("found") or not isinstance(theirs.get("tracks"), dict):
             return False

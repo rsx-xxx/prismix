@@ -14,6 +14,9 @@ import java.util.regex.Pattern;
 /** The private band cloud: a member signs in with an invite link or token and only that credential is kept. */
 final class Cloud {
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{16,128}");
+    /** The cloud a typed join code goes to when the phone is not signed in to one yet. */
+    static final String DEFAULT_HOST = "band.deltaclans.win";
+    private static final Pattern CODE = Pattern.compile("[A-HJKMNP-Z2-9]{8}"); // no 0/O, 1/I/L, like the server's
     private static final Pattern QUERY_T = Pattern.compile("(?:^|[?&])t=([^&#]*)");
 
     /** A failure whose message is safe to show to the user. */
@@ -60,6 +63,75 @@ final class Cloud {
         }
         if (!TOKEN.matcher(token).matches()) throw new Failure("That token does not look right");
         return new Credential(u.getScheme() + "://" + u.getRawAuthority(), token);
+    }
+
+    /** A typed join code (K7M2-QX9P in any case, with spaces or dashes) as K7M2QX9P; null when the text is a link or cannot be one. */
+    static String code(String text) {
+        if (text == null || text.contains("/") || text.contains(".")) return null;
+        String c = text.replaceAll("[\\s-]+", "").toUpperCase(java.util.Locale.ROOT);
+        return CODE.matcher(c).matches() ? c : null;
+    }
+
+    /** Trades a join code for a member credential: the typed-in way to sign in. The code works once. */
+    static Credential redeem(String origin, String code) throws Failure {
+        HttpURLConnection h = null;
+        try {
+            h = (HttpURLConnection) new URL(origin + "/api/v1/redeem").openConnection();
+            h.setRequestMethod("POST");
+            h.setRequestProperty("Content-Type", "application/json");
+            h.setConnectTimeout(8000);
+            h.setReadTimeout(15000);
+            h.setDoOutput(true);
+            try (OutputStream o = h.getOutputStream()) { o.write(new org.json.JSONObject().put("code", code).toString().getBytes(StandardCharsets.UTF_8)); }
+            int status = h.getResponseCode();
+            if (status == 429) throw new Failure("Too many tries, wait a few minutes");
+            if (status == 401) throw new Failure("That code is wrong, already used, or expired. Ask for a new one");
+            if (status == 400 || status == 404 || status == 405) throw new Failure("This cloud does not take codes yet. Use the invite link");
+            if (status != 200) throw new Failure("The cloud answered " + status);
+            try (InputStream in = h.getInputStream(); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] buf = new byte[1024];
+                for (int n; (n = in.read(buf)) > 0 && out.size() < 8192; ) out.write(buf, 0, n);
+                String token = new org.json.JSONObject(out.toString("UTF-8")).getString("token");
+                if (!TOKEN.matcher(token).matches()) throw new Failure("The cloud sent something unexpected");
+                return new Credential(origin, token);
+            }
+        } catch (java.io.IOException e) {
+            throw new Failure("The cloud is not answering");
+        } catch (org.json.JSONException e) {
+            throw new Failure("The cloud sent something unexpected");
+        } finally {
+            if (h != null) h.disconnect();
+        }
+    }
+
+    /** Asks the cloud for a one-time join code (8 characters, valid a week) to tell somebody; any signed-in member may. */
+    static String inviteCode(Credential c, String label) throws Failure {
+        HttpURLConnection h = null;
+        try {
+            h = (HttpURLConnection) new URL(c.origin + "/api/v1/members").openConnection();
+            h.setRequestMethod("POST");
+            h.setRequestProperty("Authorization", "Bearer " + c.token);
+            h.setRequestProperty("Content-Type", "application/json");
+            h.setConnectTimeout(8000);
+            h.setReadTimeout(15000);
+            h.setDoOutput(true);
+            String body = new org.json.JSONObject().put("label", label == null ? "" : label).put("kind", "code").toString();
+            try (OutputStream o = h.getOutputStream()) { o.write(body.getBytes(StandardCharsets.UTF_8)); }
+            int status = h.getResponseCode();
+            if (status == 429) throw new Failure("Too many invites, try again later");
+            if (status != 200) throw new Failure("This cloud cannot issue codes yet");
+            try (InputStream in = h.getInputStream(); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] buf = new byte[1024];
+                for (int n; (n = in.read(buf)) > 0 && out.size() < 8192; ) out.write(buf, 0, n);
+                return new org.json.JSONObject(out.toString("UTF-8")).getString("code"); // an older cloud ignores the kind and sends no code
+            }
+        } catch (java.io.IOException e) {
+            throw new Failure("The cloud is not answering");
+        } catch (org.json.JSONException e) {
+            throw new Failure("This cloud cannot issue codes yet");
+        } finally {
+            if (h != null) h.disconnect();
+        }
     }
 
     private static URI uri(String s) throws Failure {

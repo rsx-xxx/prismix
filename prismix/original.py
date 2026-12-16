@@ -52,7 +52,7 @@ def video_selector(container: str, height: int | None) -> str:
 
 def _best(src: Path, out_dir: Path, tags: dict[str, str], cover: Path | None) -> Path:
     """Copy the audio stream into a tagged file: AAC stays M4A with an attached picture, Opus becomes .opus with the picture in its comments."""
-    probe = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", str(src)], capture_output=True, text=True, check=False).stderr
+    probe = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", str(src)], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False).stderr
     opus = "Audio: opus" in probe
     meta = [a for k, v in tags.items() if v for a in ("-metadata", f"{k}={v}")]
     out = out_dir / ("audio.opus" if opus else "audio.m4a")

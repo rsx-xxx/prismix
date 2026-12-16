@@ -476,15 +476,19 @@
   <dialog id="cloud-dialog">
     <div class="pl-head"><h3>Band cloud</h3><button class="icon-btn" id="cloud-close" type="button" aria-label="Close">×</button></div>
     <form id="cloud-form" class="band-pane">
-      <p class="muted">Paste the invite link. Everyone with the link can play and publish songs.</p>
-      <label class="band-row">Invite link <input id="cloud-link" type="password" maxlength="2000" placeholder="https://…/join?t=…" spellcheck="false" autocomplete="off"></label>
+      <p class="muted">Type the 8-character code you were given, or paste the invite link. Either lets you play and publish songs.</p>
+      <label class="band-row">Code or invite link <input id="cloud-link" type="text" maxlength="2000" placeholder="K7M2-QX9P" spellcheck="false" autocomplete="off" autocapitalize="characters"></label>
+      <label class="band-row" id="cloud-host-row" hidden>Cloud address <input id="cloud-host" type="text" maxlength="300" placeholder="band.example.com" spellcheck="false" autocomplete="off"></label>
       <button class="btn primary" type="submit">Sign in</button>
       <p id="cloud-err" class="muted" role="alert"></p>
     </form>
     <div id="cloud-signed" class="band-pane" hidden>
       <p>Signed in to <b id="cloud-who"></b>.</p>
       <label class="band-row">Invite someone <input id="cloud-invite-label" maxlength="32" placeholder="Name (optional)" spellcheck="false" autocomplete="off"></label>
-      <button class="btn" id="cloud-invite" type="button">Copy a member link</button>
+      <div class="band-row">
+        <button class="btn" id="cloud-invite" type="button">Copy a member link</button>
+        <button class="btn" id="cloud-code" type="button">Make a code</button>
+      </div>
       <p id="cloud-invite-msg" class="muted" role="status"></p>
       <button class="btn ghost" id="cloud-out" type="button">Sign out</button>
     </div>

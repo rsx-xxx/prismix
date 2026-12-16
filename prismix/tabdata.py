@@ -563,7 +563,7 @@ def _edits_path(video_id: str):
 
 def _read_edits(video_id: str) -> dict:
     try:
-        edits = json.loads(_edits_path(video_id).read_text())
+        edits = json.loads(_edits_path(video_id).read_text("utf-8"))
     except (OSError, ValueError):
         return {}
     return edits if isinstance(edits, dict) else {}
@@ -571,7 +571,7 @@ def _read_edits(video_id: str) -> dict:
 
 def _raw(video_id: str) -> dict | None:
     try:
-        return json.loads(_path(video_id).read_text())
+        return json.loads(_path(video_id).read_text("utf-8"))
     except (OSError, ValueError):
         return None
 
@@ -623,7 +623,7 @@ def _synced_path(video_id: str):
 def read_synced(video_id: str) -> set[str]:
     """The user's parts as they were when this computer last agreed with the cloud copy."""
     try:
-        got = json.loads(_synced_path(video_id).read_text())
+        got = json.loads(_synced_path(video_id).read_text("utf-8"))
     except (OSError, ValueError):
         return set()
     return {x for x in got if isinstance(x, str)} if isinstance(got, list) else set()
@@ -731,7 +731,7 @@ def revert_edit(video_id: str, key: str) -> dict | None:
 
 def _write(path, data) -> None:
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
     tmp.replace(path)
 
 

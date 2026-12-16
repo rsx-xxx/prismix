@@ -316,7 +316,7 @@ def save(chunks: Iterator[bytes], filename: str) -> dict:
             "preview": preview,
             "match": {k: match[k] for k in ("id", "title", "channel")} if match else None,
         }
-        (tmp / "info.json").write_text(json.dumps(record, ensure_ascii=False))
+        (tmp / "info.json").write_text(json.dumps(record, ensure_ascii=False), "utf-8")
         final = library.video_dir(vid)
         shutil.rmtree(final, ignore_errors=True)
         tmp.rename(final)

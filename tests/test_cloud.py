@@ -32,7 +32,10 @@ class FakeCloud:
         if path == "/api/v1/index.json":
             return httpx.Response(200, json={"songs": [{"id": VID, "title": "T"}]})
         if path == "/api/v1/members" and req.method == "POST":
-            self.invited = json.loads(req.content)["label"]
+            body = json.loads(req.content)
+            self.invited = body["label"]
+            if body.get("kind") == "code":
+                return httpx.Response(200, json={"code": "K7M2-QX9P", "expires": 1})
             return httpx.Response(200, json={"name": "x-1", "link": f"https://band.test/join?t={'C' * 43}"})
         if path == "/api/v1/playlists.json":
             if self.pl is None:
@@ -332,12 +335,12 @@ def test_invite_on_an_old_cloud_says_so():
 
 
 def test_login_flow_and_proxy(api):
-    assert api.get("/api/cloud").json() == {"signedIn": False, "host": "", "band": cloud.band_for("")}
+    assert api.get("/api/cloud").json() == {"signedIn": False, "host": "", "band": cloud.band_for(""), "defaultHost": next(iter(cloud.BANDS))}
     assert api.get("/api/cloud/index").status_code == 401
     assert api.post("/api/cloud/login", json={"link": "short"}).status_code == 400
     assert api.post("/api/cloud/login", json={"link": f"https://band.test/join?t={'B' * 43}"}).status_code == 401
     r = api.post("/api/cloud/login", json={"link": LINK})
-    assert r.json() == {"signedIn": True, "host": "band.test", "band": cloud.band_for("band.test")}
+    assert r.json() == {"signedIn": True, "host": "band.test", "band": cloud.band_for("band.test"), "defaultHost": "band.test"}
     assert TOKEN not in json.dumps(api.get("/api/cloud").json())
     assert api.get("/api/cloud/index").json()["songs"][0]["id"] == VID
     r = api.get(f"/api/cloud/files/{VID}/mix.m4a", headers={"range": "bytes=2-5"})
@@ -506,3 +509,104 @@ def test_sync_is_quiet_without_endpoint_or_credential(pl_dir, tmp_path, monkeypa
     assert cloud.playlist_state == "unsupported"
     monkeypatch.setattr(cloud, "CRED_FILE", tmp_path / "none.json")
     assert cloud.sync_playlists_quiet() is False
+
+
+# ── join codes: the typed way in ──
+
+def code_transport(seen: list):
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append((req.url.host, json.loads(req.content)))
+        if json.loads(req.content)["code"] == "K7M2QX9P":
+            return httpx.Response(200, json={"name": "g-1", "token": TOKEN, "link": LINK})
+        return httpx.Response(401, json={"error": "unauthorized"})
+    return httpx.MockTransport(handler)
+
+
+def test_code_is_recognised_however_it_is_typed():
+    for typed in ["K7M2-QX9P", "k7m2 qx9p", " K7M2QX9P "]:
+        assert cloud.normalize_code(typed) == "K7M2QX9P"
+    for bad in ["", "K7M2-QX9", "K7M2-QX9PP", "K7M2-QX90", "https://band.test/join?t=" + TOKEN, TOKEN]:
+        assert cloud.normalize_code(bad) is None
+
+
+def test_clean_host_takes_an_address_in_any_form():
+    assert cloud.clean_host("band.test") == "https://band.test"
+    assert cloud.clean_host(" https://band.test:8443/join ") == "https://band.test:8443"
+    for bad in ["", "http://band.test", "ftp://band.test"]:
+        with pytest.raises(cloud.CloudError):
+            cloud.clean_host(bad)
+
+
+def test_redeem_trades_a_code_for_a_link():
+    seen: list = []
+    assert cloud.redeem_code("https://band.test", "k7m2-qx9p", code_transport(seen)) == LINK
+    assert seen == [("band.test", {"code": "K7M2QX9P"})]
+    with pytest.raises(cloud.CloudError, match="wrong, already used, or expired") as e:
+        cloud.redeem_code("https://band.test", "AAAA-AAAA", code_transport(seen))
+    assert e.value.status == 401
+    with pytest.raises(cloud.CloudError, match="does not look right"):
+        cloud.redeem_code("https://band.test", "nope", code_transport(seen))
+
+
+def test_redeem_on_an_old_cloud_says_so():
+    with pytest.raises(cloud.CloudError, match="does not take codes"):
+        cloud.redeem_code("https://band.test", "K7M2-QX9P", httpx.MockTransport(lambda req: httpx.Response(404)))
+
+
+def test_sign_in_with_a_code(api):
+    seen: list = []
+    cloud.accept_link("K7M2-QX9P", "band.test", code_transport(seen))
+    assert cloud.load_credential() == ("https://band.test", TOKEN)
+    assert seen[0][0] == "band.test"
+
+
+def test_sign_in_with_a_wrong_code_saves_nothing(api):
+    with pytest.raises(cloud.CloudError):
+        cloud.accept_link("AAAA-AAAA", "band.test", code_transport([]))
+    assert cloud.load_credential() is None
+
+
+def test_code_without_an_address_goes_to_the_known_band(api):
+    seen: list = []
+    cloud.accept_link("K7M2-QX9P", "", code_transport(seen))
+    assert seen[0][0] == next(iter(cloud.BANDS))
+
+
+def test_make_a_code_for_somebody_else(api):
+    assert api.post("/api/cloud/invite", json={"label": "V", "kind": "code"}).status_code == 401  # not signed in
+    api.post("/api/cloud/login", json={"link": LINK})
+    r = api.post("/api/cloud/invite", json={"label": "V", "kind": "code"})
+    assert r.status_code == 200 and r.json() == {"code": "K7M2-QX9P"}
+    assert api.post("/api/cloud/invite", json={"kind": "bogus"}).status_code == 422
+
+
+# ── a clicked link reaches the app that is already open ──
+
+def test_open_link_hands_a_prismix_link_to_the_window(api, monkeypatch):
+    from prismix import desktop
+
+    got = threading.Event()
+    seen = []
+    monkeypatch.setattr(desktop, "open_link", lambda link: (seen.append(link), got.set()))
+    r = api.post("/api/app-link", json={"link": f"prismix://join?o=https%3A%2F%2Fband.test&t={TOKEN}"})
+    assert r.status_code == 200 and r.json() == {"ok": True, "app": "prismix"}
+    assert got.wait(2) and seen[0].startswith("prismix://join")
+    assert api.post("/api/app-link", json={"link": "https://evil.test/"}).status_code == 400
+
+
+def test_second_launch_forwards_its_link_and_stale_files_are_ignored(tmp_path, monkeypatch):
+    from prismix import desktop
+
+    monkeypatch.setattr(desktop, "RUNNING", tmp_path / "running.json")
+    assert desktop.forward_to_running(["prismix://join?t=x"]) is False  # nothing is running
+    (tmp_path / "running.json").write_text(json.dumps({"port": 9, "pid": 1}))
+    assert desktop.forward_to_running(["prismix://join?t=x"]) is False  # a leftover file: nobody answers on that port
+    posted = []
+
+    def fake_post(url, json=None, timeout=None):  # noqa: A002
+        posted.append((url, json))
+        return httpx.Response(200, json={"ok": True, "app": "prismix"})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    assert desktop.forward_to_running(["prismix://join?t=x", "prismix://song/dQw4w9WgXcQ"]) is True
+    assert [p[0] for p in posted] == ["http://127.0.0.1:9/api/app-link"] * 2
