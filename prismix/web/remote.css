@@ -363,3 +363,7 @@ html.split .stage { padding: 0 max(1.1rem, 6vw); }
 .ln.rest.on { color: var(--accent); opacity: 1; background: color-mix(in oklch, var(--accent) 14%, transparent); }
 .ln.rest .cnt { display: none; min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; font-size: 1.5rem; }
 .ln.rest.on .cnt:not(:empty) { display: inline-block; }
+.ln.rest .cnt.beat { color: var(--ink); }
+.ln.rest .cnt.tick { animation: rest-tick .32s ease-out; }
+@keyframes rest-tick { from { transform: scale(1.5); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ln.rest .cnt.tick { animation: none; } }

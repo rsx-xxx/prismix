@@ -864,7 +864,8 @@ async function openStudio(id, model) {
   metronome.setStructure(null);
   state.baseKey = null;
   rehearse.setBeats([]);
-  fetch(`/media/${id}/structure.json`).then((r) => (r.ok ? r.json() : null)).then((s) => { if (state.current?.id === id) { state.baseBpm = s?.bpm || 0; state.baseKey = s?.key || null; rehearse.setBeats(s?.beats); metronome.setStructure(s); syncDock(); } }).catch(() => {});
+  lyrics.setBeats([]);
+  fetch(`/media/${id}/structure.json`).then((r) => (r.ok ? r.json() : null)).then((s) => { if (state.current?.id === id) { state.baseBpm = s?.bpm || 0; state.baseKey = s?.key || null; rehearse.setBeats(s?.beats); lyrics.setBeats(s?.beats); metronome.setStructure(s); syncDock(); } }).catch(() => {});
   $('nt-toggle').hidden = false;
   stickers.load();
   const setup = await api(`/api/library/${id}/setup`).catch(() => ({}));

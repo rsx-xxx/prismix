@@ -1,6 +1,7 @@
 // Spotify-style lyrics: the current line is lit and kept centred, click a line to jump to it.
 // Lines come from LRCLIB or Genius through the server (first open of a track only); Genius text is timed against the audio, and when nothing is published the words are recognised from the audio.
 
+import { smoothBeats } from './metronome.js';
 import { glide, cancelGlide, offsetIn, lockstep, anchorAt, visible, settle, unaim } from './scroll.js';
 
 const $ = (id) => document.getElementById(id);
@@ -85,6 +86,7 @@ export function splitAt(tl, times) {
 
 export function createLyrics({ player, api, chords = () => [] }) {
   let cur = null; // { id, data, nodes: HTMLElement[], active: number }
+  let beats = []; // the song's own beats (smoothed like the metronome's): the last bar of a pause counts down on them
   let token = 0;
   let manualUntil = 0;
   let holdUntil = 0;
@@ -270,10 +272,22 @@ export function createLyrics({ player, api, chords = () => [] }) {
       g.n.classList.toggle('playing', on);
       if (on) rest = g;
     }
-    const left = rest && rest.t1 !== Infinity ? Math.max(1, Math.ceil(rest.t1 - LEAD - pos)) : 0;
-    if (rest && rest.cnt && cur.count !== `${cur.gaps.indexOf(rest)}:${left}`) {
-      cur.count = `${cur.gaps.indexOf(rest)}:${left}`;
-      rest.cnt.textContent = left ? String(left) : '';
+    if (rest?.cnt && rest.t1 !== Infinity) {
+      // the last bar counts the beats (4 3 2 1, each number on its beat); before that, the seconds
+      const end = rest.t1 - LEAD;
+      let k = 0, lo = 0, hi = beats.length - 1;
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (beats[mid] <= pos) lo = mid + 1; else hi = mid - 1; }
+      for (k = lo; k < beats.length && beats[k] <= end && k - lo < 5; k++);
+      const n = k - lo;
+      const beat = n >= 1 && n <= 4;
+      const text = beat ? String(n) : n === 0 && beats.length ? '' : String(Math.max(1, Math.ceil(end - pos))); // past the last beat the line is about to start
+      const key = `${cur.gaps.indexOf(rest)}:${beat ? 'b' : 's'}${text}`;
+      if (cur.count !== key) {
+        cur.count = key;
+        rest.cnt.textContent = text;
+        rest.cnt.classList.toggle('beat', beat);
+        if (beat) { rest.cnt.classList.remove('tick'); void rest.cnt.offsetWidth; rest.cnt.classList.add('tick'); }
+      }
     }
     if (rest) { // an instrumental: the ♪ row takes the spot, then the chord being played
       const chips = [...rest.n.querySelectorAll('.ch')];
@@ -382,6 +396,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
   applyLayout();
 
   return {
+    setBeats(b) { beats = Array.isArray(b) ? smoothBeats(b) : []; if (cur) cur.count = null; },
     open(id) {
       close();
       $('lyrics').hidden = false;

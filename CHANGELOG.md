@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.83.1
+
+The countdown over an instrumental stretch now follows the song's beats: it counts seconds until the last bar before the next line, then counts 4, 3, 2, 1 with each number landing on its beat (the same beats the metronome clicks on) and a small pulse. The release build is fixed too: a lint error in a test had been failing the checks since 0.82.1, so 0.82.1 to 0.83.0 never produced downloads; this release builds them.
+
 ## 0.83.0
 
 Stretches without singing are now shown as such. When the vocals pause for four seconds or more (the intro, an instrumental between verses, a solo), the lyrics let go of the line that was sung before it and light a ♪ row instead, with a countdown in seconds to the next line, so you know when to come in. The ♪ row is tinted with the accent colour while it plays. The same on the phone page.

@@ -1418,3 +1418,9 @@ canvas.roll { display: block; cursor: crosshair; }
 .ly-instr.playing .ly-instr-mark, .ly-brk.playing { font-weight: 800; }
 .ly-count { display: none; margin-left: auto; min-width: 1.4em; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
 .playing > .ly-count:not(:empty) { display: inline-block; font-size: 22px; padding-left: 10px; }
+
+/* the last bar of a pause counts the beats: each number lands on its beat */
+.ly-count.beat { color: var(--text); }
+.ly-count.tick { animation: ly-tick .32s ease-out; }
+@keyframes ly-tick { from { transform: scale(1.5); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ly-count.tick { animation: none; } }

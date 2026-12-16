@@ -872,9 +872,19 @@ function update() {
     const gi = nodes.gaps.findIndex((g) => q >= g.t0 && q < g.t1 - LEAD);
     const rest = gi >= 0 ? nodes.gaps[gi] : null;
     nodes.gaps.forEach((g) => g.el.classList.toggle('on', g === rest));
-    if (rest) {
-      const left = Math.max(1, Math.ceil(rest.t1 - LEAD - q));
-      if (rest.shown !== left) { rest.shown = left; rest.cnt.textContent = String(left); }
+    if (rest) { // the last bar counts the beats (4 3 2 1, each number on its beat); before that, the seconds
+      const end = rest.t1 - LEAD, bt = S.track.structure?.beats ? S.track.beatT ??= S.track.structure.beats.slice() : [];
+      let lo = 0, hi = bt.length - 1;
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (bt[mid] <= q) lo = mid + 1; else hi = mid - 1; }
+      let k = lo;
+      while (k < bt.length && bt[k] <= end && k - lo < 5) k++;
+      const n = k - lo, beat = n >= 1 && n <= 4, text = beat ? String(n) : n === 0 && bt.length ? '' : String(Math.max(1, Math.ceil(end - q)));
+      if (rest.shown !== `${beat}${text}`) {
+        rest.shown = `${beat}${text}`;
+        rest.cnt.textContent = text;
+        rest.cnt.classList.toggle('beat', beat);
+        if (beat) { rest.cnt.classList.remove('tick'); void rest.cnt.offsetWidth; rest.cnt.classList.add('tick'); }
+      }
     }
     const key = rest ? `r${gi}` : li;
     if (key !== last.li) {
