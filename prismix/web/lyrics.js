@@ -280,13 +280,15 @@ export function createLyrics({ player, api, chords = () => [] }) {
       for (k = lo; k < beats.length && beats[k] <= end && k - lo < 5; k++);
       const n = k - lo;
       const beat = n >= 1 && n <= 4;
-      const text = beat ? String(n) : n === 0 && beats.length ? '' : String(Math.max(1, Math.ceil(end - pos))); // past the last beat the line is about to start
-      const key = `${cur.gaps.indexOf(rest)}:${beat ? 'b' : 's'}${text}`;
+      // the number only changes on a beat, like the metronome: seconds are read at the last beat that sounded
+      const at = lo > 0 ? beats[lo - 1] : pos;
+      const text = beat ? String(n) : n === 0 && beats.length ? '' : String(Math.max(1, Math.ceil(end - at - 0.05)));
+      const key = `${cur.gaps.indexOf(rest)}:${beats.length ? lo : text}`;
       if (cur.count !== key) {
         cur.count = key;
         rest.cnt.textContent = text;
         rest.cnt.classList.toggle('beat', beat);
-        if (beat) { rest.cnt.classList.remove('tick'); void rest.cnt.offsetWidth; rest.cnt.classList.add('tick'); }
+        if (text) { rest.cnt.classList.remove('tick'); void rest.cnt.offsetWidth; rest.cnt.classList.add('tick'); }
       }
     }
     if (rest) { // an instrumental: the ♪ row takes the spot, then the chord being played

@@ -878,12 +878,16 @@ function update() {
       while (lo <= hi) { const mid = (lo + hi) >> 1; if (bt[mid] <= q) lo = mid + 1; else hi = mid - 1; }
       let k = lo;
       while (k < bt.length && bt[k] <= end && k - lo < 5) k++;
-      const n = k - lo, beat = n >= 1 && n <= 4, text = beat ? String(n) : n === 0 && bt.length ? '' : String(Math.max(1, Math.ceil(end - q)));
-      if (rest.shown !== `${beat}${text}`) {
-        rest.shown = `${beat}${text}`;
+      const n = k - lo, beat = n >= 1 && n <= 4;
+      // the number only changes on a beat, like the metronome: seconds are read at the last beat that sounded
+      const at = lo > 0 ? bt[lo - 1] : q;
+      const text = beat ? String(n) : n === 0 && bt.length ? '' : String(Math.max(1, Math.ceil(end - at - 0.05)));
+      const shown = `${gi}:${bt.length ? lo : text}`;
+      if (rest.shown !== shown) {
+        rest.shown = shown;
         rest.cnt.textContent = text;
         rest.cnt.classList.toggle('beat', beat);
-        if (beat) { rest.cnt.classList.remove('tick'); void rest.cnt.offsetWidth; rest.cnt.classList.add('tick'); }
+        if (text) { rest.cnt.classList.remove('tick'); void rest.cnt.offsetWidth; rest.cnt.classList.add('tick'); }
       }
     }
     const key = rest ? `r${gi}` : li;

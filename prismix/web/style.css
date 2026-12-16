@@ -573,7 +573,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .lyrics:not(.merged) .brk-ch .ly-instr-mark { margin: 0; }
 .brk-ch .ch { cursor: pointer; padding: 2px 6px; border-radius: 6px; font-weight: 700; font-size: 14px; }
 .brk-ch .ch.on { outline: 2px solid var(--text); }
-.ly-instr:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; }
+.ly-instr:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; }
 .ly-instr-mark { color: var(--muted); margin-right: 4px; }
 .ly-instr .ch { cursor: pointer; padding: 2px 6px; border-radius: 6px; font-weight: 700; font-size: 14px; }
 .ly-instr .ch.on { outline: 2px solid var(--text); }
@@ -1413,14 +1413,16 @@ canvas.roll { display: block; cursor: crosshair; }
 
 /* an instrumental stretch: the ♪ row lights up and counts down to the next line */
 .ly-instr:not(:empty), .ly-brk { transition: color .25s, opacity .25s, background-color .25s; }
+.ly-brk { padding: 6px 12px; border-radius: 12px; }
 .ly-instr.playing, .ly-brk.playing, .ly-line.gap.now { color: var(--accent); opacity: 1; }
-.ly-instr.playing, .ly-brk.playing { padding: 6px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ly-instr.playing, .ly-brk.playing { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .ly-instr.playing .ly-instr-mark, .ly-brk.playing { font-weight: 800; }
-.ly-count { display: none; margin-left: auto; min-width: 1.4em; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
-.playing > .ly-count:not(:empty) { display: inline-block; font-size: 22px; padding-left: 10px; }
+.ly-count { display: inline-block; vertical-align: top; margin-left: auto; min-width: 2ch; height: 22px; line-height: 22px; text-align: center; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; visibility: hidden; }
+.ly-brk > .ly-count { float: right; }
+.playing > .ly-count:not(:empty) { visibility: visible; }
 
 /* the last bar of a pause counts the beats: each number lands on its beat */
 .ly-count.beat { color: var(--text); }
 .ly-count.tick { animation: ly-tick .32s ease-out; }
-@keyframes ly-tick { from { transform: scale(1.5); } to { transform: scale(1); } }
+@keyframes ly-tick { from { transform: scale(1.2); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .ly-count.tick { animation: none; } }

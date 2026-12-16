@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.83.2
+
+The countdown over an instrumental stretch no longer jumps: its number now changes only on the song's beats, like the metronome (seconds are read on a beat, then 4, 3, 2, 1 on the last bar), with a gentler pulse. The ♪ row keeps its size and its counter slot whether lit or not, so the lyrics no longer shift when a pause starts or ends. The same on the phone page.
+
 ## 0.83.1
 
 The countdown over an instrumental stretch now follows the song's beats: it counts seconds until the last bar before the next line, then counts 4, 3, 2, 1 with each number landing on its beat (the same beats the metronome clicks on) and a small pulse. The release build is fixed too: a lint error in a test had been failing the checks since 0.82.1, so 0.82.1 to 0.83.0 never produced downloads; this release builds them.

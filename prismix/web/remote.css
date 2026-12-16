@@ -361,9 +361,9 @@ html.split .stage { padding: 0 max(1.1rem, 6vw); }
 /* an instrumental stretch: a ♪ row that lights up and counts down to the next line */
 .ln.rest { display: flex; align-items: center; gap: .6rem; width: max-content; padding: .2rem .7rem; border-radius: .8rem; color: var(--ink-2); opacity: .5; font-weight: 800; font-size: 1.3rem; transition: color .25s, opacity .25s, background-color .25s; cursor: default; }
 .ln.rest.on { color: var(--accent); opacity: 1; background: color-mix(in oklch, var(--accent) 14%, transparent); }
-.ln.rest .cnt { display: none; min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; font-size: 1.5rem; }
-.ln.rest.on .cnt:not(:empty) { display: inline-block; }
+.ln.rest .cnt { display: inline-block; min-width: 1.6em; height: 1.5rem; line-height: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; font-size: 1.5rem; visibility: hidden; }
+.ln.rest.on .cnt:not(:empty) { visibility: visible; }
 .ln.rest .cnt.beat { color: var(--ink); }
 .ln.rest .cnt.tick { animation: rest-tick .32s ease-out; }
-@keyframes rest-tick { from { transform: scale(1.5); } to { transform: scale(1); } }
+@keyframes rest-tick { from { transform: scale(1.2); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .ln.rest .cnt.tick { animation: none; } }
