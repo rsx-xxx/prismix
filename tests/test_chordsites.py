@@ -46,3 +46,22 @@ def test_lookup_uses_another_site_when_songsterr_has_no_sheet(tmp_path, monkeypa
     monkeypatch.setattr(chordsites, "find_sheets", lambda g, n: [{"site": "amdm", "url": "https://amdm.ru/x/", "artist": "A", "title": "S", "chords": names}])
     got = tabs.lookup(vid)
     assert got["source"] == "amdm" and got["similarity"] > 0.9 and got["url"] == "https://amdm.ru/x/"
+
+
+def test_find_matches_a_latin_channel_name_to_a_cyrillic_artist(monkeypatch):
+    queries = []
+
+    def fake_get(url, timeout=15):
+        queries.append(url)
+        # the phrase search finds nothing; the title alone does
+        return "RESULTS" if url.endswith("%D0%BD%D0%B0%20%D1%81%D0%B8%D1%80%D0%B5%D0%BD%D0%B5%D0%B2%D0%BE%D0%B9%20%D0%BB%D1%83%D0%BD%D0%B5") else "EMPTY"
+
+    monkeypatch.setattr(chordsites, "_get", fake_get)
+    def rows(page):
+        return [{"artist": "Леонид Агутин", "title": "На сиреневой луне", "url": "u1"}] if page == "RESULTS" else []
+
+    def sheet(page, url):
+        return {"site": "amdm", "url": url, "artist": "", "title": "", "chords": ["C", "G", "Am", "F"]}
+
+    got = chordsites._find("https://x/?q={q}", rows, sheet, "amdm", [("leonid agutin", "на сиреневой луне")], tabs._norm)
+    assert [g["url"] for g in got] == ["u1"] and len(queries) == 2

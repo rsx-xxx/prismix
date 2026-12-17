@@ -34,6 +34,19 @@ def _ratio(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b).ratio()
 
 
+_TRANSLIT = dict(zip("абвгдезийклмнопрстуфыэ", "abvgdezziklmnoprstufye", strict=True)) | {
+    "ё": "e", "ж": "zh", "х": "h", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sh", "ъ": "", "ь": "", "ю": "yu", "я": "ya"}
+
+
+def _latin(s: str) -> str:
+    return "".join(_TRANSLIT.get(ch, ch) for ch in s.casefold())
+
+
+def _same_name(a: str, b: str) -> float:
+    """How alike two artist names are, also when one is written in Cyrillic and the other in Latin letters."""
+    return max(_ratio(a, b), _ratio(_latin(a), _latin(b)))
+
+
 # ───────────────────────── amdm.ru ─────────────────────────
 
 _AMDM_ROW = re.compile(
@@ -90,16 +103,23 @@ def _find(search_url: str, results, sheet, site: str, guesses: list[tuple[str, s
     """Search each (artist, title) guess, keep the results whose title and artist fit, and read the best few."""
     seen: dict[str, tuple[float, dict]] = {}
     for artist, title in guesses:
-        try:
-            page = _get(search_url.format(q=urllib.parse.quote(f"{artist} {title}".strip())))
-        except httpx.HTTPError as e:
-            log.info("%s search failed: %s", site, e)
-            continue
-        for r in results(page):
-            t = _ratio(norm(r["title"]), title)
-            a = _ratio(norm(r["artist"]), artist) if artist else 0.5
-            if t >= MIN_TITLE and a >= 0.5 and r["url"] not in seen:
-                seen[r["url"]] = (t * 0.7 + a * 0.3, r)
+        # "artist title" first; the sites' phrase search finds nothing for some Russian songs, so the title alone and the artist alone follow
+        for q in dict.fromkeys([f"{artist} {title}".strip(), title, artist]):
+            if not q:
+                continue
+            try:
+                page = _get(search_url.format(q=urllib.parse.quote(q)))
+            except httpx.HTTPError as e:
+                log.info("%s search failed: %s", site, e)
+                continue
+            for r in results(page):
+                t = _ratio(norm(r["title"]), title)
+                a = _same_name(norm(r["artist"]), artist) if artist else 0.5
+                # a name that cannot be compared (another spelling, a channel name) still passes on a near-exact title; the chords are checked afterwards
+                if t >= MIN_TITLE and (a >= 0.5 or t >= 0.9) and r["url"] not in seen:
+                    seen[r["url"]] = (t * 0.7 + a * 0.3, r)
+            if seen:
+                break
         if seen:
             break
     out = []

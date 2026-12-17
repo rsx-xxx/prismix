@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.87.1
+
+Chord sheets for Russian songs are found again. A song whose channel is written in Latin letters (Leonid Agutin) was rejected because amdm.ru and Ultimate Guitar list it in Cyrillic (Леонид Агутин); artists are now compared across both spellings, a near-exact title is enough when the name cannot be compared, and when searching "artist title" finds nothing the title alone and then the artist alone are tried.
+
 ## 0.87.0
 
 The tab no longer follows the capo by default: set a capo and the chord names and shapes change, while the tab keeps its written frets. A new "Tab follows capo" switch (next to the capo choice on the computer, under Capo on the phone) brings back the old behaviour, where the tab shows the shapes to play with the capo on. The key and tuning still move the tab as before.
