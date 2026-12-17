@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.90.0
+
+Calmer studio. Stems start hidden, so the lyrics and chords are the first thing you see, and the page no longer scrolls past the bottom of the lowest block. While a song plays, the lyrics and the current chord come back into view a few seconds after you stop scrolling, so they never stay lost. Piano chord fingerings now show two octaves (C4 to B5) without the left-hand bass note.
+
 ## 0.89.1
 
 The release build no longer gets stuck. 0.88.0 and 0.89.0 were never published because GitHub had no free Apple Silicon runner for the iPhone build and the whole release waited on it. The iPhone app now builds on a different runner pool, and a missing iPhone build can no longer block the Windows, Mac and Android release. Everything from 0.88.0 and 0.89.0 (chord fingerings to choose, the split engine that fits the computer) is in this release.

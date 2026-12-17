@@ -1287,7 +1287,14 @@ const followBtn = (() => {
     if (r.bottom < 120 || r.top > bottom - 120) $('panes').scrollIntoView({ block: 'center', behavior: 'smooth' });
     btn.hidden = true;
   };
-  const check = () => { btn.hidden = !(!!state.current && away()); };
+  // Lyrics and the current chord stay in view while playing: a few seconds after the last scroll or touch, whatever drifted away comes back.
+  let touched = 0;
+  for (const ev of ['wheel', 'touchmove', 'pointerdown', 'keydown']) addEventListener(ev, () => { touched = performance.now(); }, { passive: true, capture: true });
+  const check = () => {
+    const off = !!state.current && away();
+    if (off && player.playing && performance.now() - touched > 5000 && !document.querySelector('dialog[open]')) { go(); return; }
+    btn.hidden = !off;
+  };
   let queued = 0;
   btn.addEventListener('click', go);
   const sing = $('sing');

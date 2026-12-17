@@ -29,7 +29,7 @@ export function createScore({ player, api, notice, onSetup }) {
   let renderToken = 0;
   let last = { bar: -2, beat: -2, chord: -2 };
   const flag = (k, dflt) => { try { const v = localStorage.getItem(`stems:sc-${k}`); return v === null ? dflt : v === '1'; } catch { return dflt; } };
-  const opts = { easy: flag('easy', false), simple: flag('simple', false), useTab: flag('useTab', true), hover: flag('hover', true), smooth: flag('smooth', true), lh: flag('lh', true), tabCapo: flag('tabCapo', false) };
+  const opts = { easy: flag('easy', false), simple: flag('simple', false), useTab: flag('useTab', true), hover: flag('hover', true), smooth: flag('smooth', true), tabCapo: flag('tabCapo', false) };
   // The capo belongs to the song: each one remembers its own, and a new song starts without (never the last song's).
   const capoKey = (id) => `stems:capo:${id}`;
   const loadCapoMode = (id) => { try { return localStorage.getItem(capoKey(id)) || 'off'; } catch { return 'off'; } };
@@ -622,9 +622,8 @@ export function createScore({ player, api, notice, onSetup }) {
     if (piano()) {
       const row = el('div', { className: 'fing-opts' }, instrumentSwitch(),
         toggle('smooth', 'Smooth inversions', 'Pick the inversion nearest the last chord, so the hand barely moves. Off: always root position'),
-        toggle('lh', 'Left-hand bass', 'Show the root note for the left hand, an octave below'),
         simple(), hover());
-      row.append(chordKeyPicker(), el('span', { className: 'muted fg-legend', textContent: 'Numbers are fingers, 1 is the thumb. Right hand purple, left hand blue.' }));
+      row.append(chordKeyPicker(), el('span', { className: 'muted fg-legend', textContent: 'Numbers are fingers, 1 is the thumb. ' }));
       return row;
     }
     const row = el('div', { className: 'fing-opts' }, instrumentSwitch(),
@@ -782,10 +781,9 @@ export function createScore({ player, api, notice, onSetup }) {
     if (n) showTip(n); else tip.hidden = true;
   }, true);
 
-  /** A keyboard (C4 to B5, from C3 with the left hand) with the chord's keys lit and the finger on each: right hand in the accent colour, left hand in blue. */
-  function pianoDiagram({ rh, fingers, lh, lhFinger, inv }) {
-    const useLh = opts.lh;
-    const first = useLh ? 48 : 60, last = 83; // C3 or C4 .. B5
+  /** A two-octave keyboard (C4 to B5) with the chord's keys lit and the finger on each. */
+  function pianoDiagram({ rh, fingers, inv }) {
+    const first = 60, last = 83; // C4 .. B5
     const W = 10, KH = 44, BH = 27, BW = 6.4, PAD = 9;
     const whites = [];
     for (let m = first; m <= last; m++) if ([0, 2, 4, 5, 7, 9, 11].includes(m % 12)) whites.push(m);
@@ -795,8 +793,7 @@ export function createScore({ player, api, notice, onSetup }) {
     svg.setAttribute('role', 'img');
     const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
     const lit = new Map(rh.map((m, i) => [m, { f: fingers[i], hand: 'rh' }]));
-    if (useLh) lit.set(lh, { f: lhFinger, hand: 'lh' });
-    const label = [...lit.entries()].sort((a, b) => a[0] - b[0]).map(([m, { f, hand }]) => `${NAMES[m % 12]} ${hand === 'lh' ? 'left' : 'right'} ${f}`).join(', ');
+    const label = [...lit.entries()].sort((a, b) => a[0] - b[0]).map(([m, { f }]) => `${NAMES[m % 12]} ${f}`).join(', ');
     svg.append(Object.assign(document.createElementNS(SVGNS, 'title'), { textContent: `${label}${inv ? ` · inversion ${inv}` : ''}` }));
     svg.setAttribute('aria-label', label);
     const add = (tag, attrs, text) => {

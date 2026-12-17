@@ -9,7 +9,11 @@ const own = ['stems', 'lyrics', 'chords', 'tabs']; // video visibility belongs t
 
 export function createBlocks() {
   let hidden = new Set();
-  try { hidden = new Set(JSON.parse(localStorage.getItem(KEY) || '[]').filter((k) => own.includes(k))); } catch { /* ignore */ }
+  // Stems start hidden; the choice made before this default existed is replaced once.
+  try {
+    if (localStorage.getItem(`${KEY}-v2`)) hidden = new Set(JSON.parse(localStorage.getItem(KEY) || '[]').filter((k) => own.includes(k)));
+    else { hidden = new Set(['stems']); localStorage.setItem(`${KEY}-v2`, '1'); }
+  } catch { hidden = new Set(['stems']); }
   const chips = {};
   // Chords and Tabs share the box beside the lyrics: one of them is shown, the other is swapped out.
   let side = localStorage.getItem(SIDE_KEY) === 'tabs' ? 'tabs' : 'chords';
