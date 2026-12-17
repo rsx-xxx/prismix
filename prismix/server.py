@@ -699,6 +699,7 @@ def create_app() -> FastAPI:
     def models():
         return {
             "default": quality.default_model(),
+            "profile": {"id": quality.active().id, "label": quality.active().label, "stems": quality.active().stems},
             "models": [
                 {"id": m.id, "label": m.label, "hint": m.hint, "stems": list(m.stems), "legacy": m.legacy}
                 for m in MODELS.values()
@@ -712,9 +713,23 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "Unknown model")
         return {"current": quality.for_model(model).id, **quality.estimates(model, max(10, min(seconds, 3600)))}
 
+    @app.get("/api/hardware")
+    def get_hardware():
+        """This computer's spec, the split profiles with their time here, and which one is in use and why."""
+        return quality.machine_report()
+
+    @app.put("/api/hardware/profile")
+    def put_hardware_profile(body: dict, request: Request):
+        own_window(request)
+        try:
+            quality.set_profile(str(body.get("profile", "")))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return quality.machine_report()
+
     @app.post("/api/library/reprocess")
     def reprocess(req: ReprocessRequest, request: Request):
-        """Bring the library up to Default mode (6 stems, Max): every song without that split gets one, and a Default
+        """Bring the library up to Default mode (the profile chosen for this computer): every song without a split as good gets one, and a Default
         split made at a lower quality is redone. A dry run only counts the work and names the songs."""
         own_window(request)
         best = quality.default_model()
@@ -723,17 +738,18 @@ def create_app() -> FastAPI:
         for item in library.list_library():
             if not [m for m in item["models"] if m != MIX_MODEL]:
                 continue  # chords only: nothing was ever split
-            meta = library.read_meta(item["id"], best) if best in item["models"] else None
-            if not meta:
-                todo.append((item, "stems", float(item.get("duration") or quality.TYPICAL_SEC)))
-            elif meta.get("quality") != top:
-                todo.append((item, "resplit", float(meta.get("duration") or quality.TYPICAL_SEC)))
+            kind = quality.upgrade_needed(item["models"], item.get("quality") or {})
+            if kind:
+                meta = library.read_meta(item["id"], best) if kind == "resplit" else None
+                todo.append((item, kind, float((meta or item).get("duration") or quality.TYPICAL_SEC)))
         level = next(lv for lv in quality.estimates(best)["levels"] if lv["id"] == top)
         seconds = sum(level["timeSec"] / quality.TYPICAL_SEC * d for _, _, d in todo)
         if not req.dry_run:
             for item, kind, _ in todo:
                 jobs.submit(item["id"], best, kind, quality=top if kind == "resplit" else None)
-        return {"songs": len(todo), "seconds": round(seconds), "titles": [i["title"] for i, _, _ in todo][:50]}
+        live = quality.active()
+        return {"songs": len(todo), "seconds": round(seconds), "titles": [i["title"] for i, _, _ in todo][:50],
+                "mode": f"{live.stems} stems, {live.label}"}
 
     @app.get("/api/library")
     def list_library():

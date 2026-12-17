@@ -11,8 +11,8 @@ import threading
 from dataclasses import dataclass
 from functools import lru_cache
 
-from . import library
-from .config import DATA_DIR, MODELS
+from . import hardware, library
+from .config import DATA_DIR, MIX_MODEL, MODELS
 
 SETTINGS_FILE = DATA_DIR / "settings.json"
 _lock = threading.Lock()
@@ -63,17 +63,136 @@ def _write(data: dict) -> None:
     tmp.replace(SETTINGS_FILE)
 
 
-# Two modes, each a model and the quality it always runs at.
-MODE_QUALITY = {"bs_roformer_sw": "max", "htdemucs_ft": "fast"}
+@dataclass(frozen=True)
+class Profile:
+    """A way of splitting that Default mode can use: one model run at one quality."""
+    id: str
+    label: str
+    model: str
+    quality: str
+    stems: int
+    hint: str
+    detail: str
+
+
+PROFILES: dict[str, Profile] = {p.id: p for p in (
+    Profile("deep", "Deep", "bs_roformer_sw", "max", 6,
+            "6 stems, the cleanest result, slowest",
+            "The 6-stem model (vocals, drums, bass, guitar, piano, other) with every window averaged four times. The least bleed between stems and the smoothest sound, but several times slower than Balanced: meant for a fast graphics card or a patient wait."),
+    Profile("balanced", "Balanced", "bs_roformer_sw", "standard", 6,
+            "6 stems, one pass: good quality at a sensible speed",
+            "The same 6-stem model with a single pass per window. Almost as clean as Deep on most songs, in a quarter of the time."),
+    Profile("light", "Light", "htdemucs_ft", "fast", 4,
+            "4 stems, quickest, lightest on memory",
+            "The 4-stem model (vocals, drums, bass, the rest) in one light pass. Quickest, and needs the least memory, so it suits older or smaller computers; guitar and piano stay together in \"the rest\"."),
+)}
+AUTO = "auto"
+AUTO_BUDGET_SEC = 8 * 60  # Auto takes the best profile that splits a typical song within this long
+_NEED_GB = {"cuda": 6.0, "mps": 8.0, "cpu": 8.0}  # memory the 6-stem model wants (graphics memory on CUDA, else system)
+_ROFORMER_MODEL = "bs_roformer_sw"
+_MODEL_RANK = {"htdemucs_ft": 1, "htdemucs_6s": 2, _ROFORMER_MODEL: 3}  # which split is the better one
+
+# What each model runs at when it is chosen by hand and is not the active profile's model.
+MODE_QUALITY = {_ROFORMER_MODEL: "max", "htdemucs_ft": "fast"}
+
+
+def fits(p: Profile, m: hardware.Machine) -> bool:
+    """False when the model would not fit in this computer's memory."""
+    return p.model != _ROFORMER_MODEL or m.model_gb >= _NEED_GB.get(m.device, 8.0)
+
+
+def stored_profile() -> str:
+    chosen = _read().get("profile")
+    return chosen if chosen in PROFILES else AUTO
+
+
+def set_profile(profile: str) -> None:
+    if profile != AUTO and profile not in PROFILES:
+        raise ValueError("Unknown profile")
+    with _lock:
+        data = _read()
+        if profile == AUTO:
+            data.pop("profile", None)
+        else:
+            data["profile"] = profile
+        _write(data)
+    _auto.cache_clear()
+
+
+def profile_time(p: Profile, dev: str, seconds: float = TYPICAL_SEC) -> int:
+    rtf, _ = _rtf(p.model, dev)
+    return round(rtf * cost(QUALITIES[p.quality], p.model) * seconds + 8)  # + download/decode/encode overhead
+
+
+@lru_cache(maxsize=1)
+def _auto() -> tuple[str, str]:
+    """The best profile this computer can run comfortably, and why. Stable for the whole session."""
+    m = hardware.detect()
+    too_big = [p for p in PROFILES.values() if not fits(p, m)]
+    for p in PROFILES.values():  # best first
+        if p in too_big:
+            continue
+        t = profile_time(p, m.device)
+        if t <= AUTO_BUDGET_SEC or p.id == "light":
+            took = f"{t} s" if t < 90 else f"about {round(t / 60)} min"
+            if too_big:
+                return p.id, f"{m.model_gb:.0f} GB of memory is too little for the 6-stem model"
+            if p.id == "light":
+                return p.id, f"the 6-stem model would take too long here, this splits a typical song in {took}"
+            return p.id, f"fits in memory and splits a typical song in {took}"
+    return "light", "no profile fits this computer"
+
+
+def active() -> Profile:
+    chosen = stored_profile()
+    return PROFILES[chosen if chosen != AUTO else _auto()[0]]
 
 
 def for_model(model: str) -> Quality:
-    """Default mode (6 stems) is always Max, Fast mode (4 stems) always the quickest pass; anything older runs at Standard."""
+    """The active profile's model runs at its quality; the other model at its own fixed one; anything older at Standard."""
+    p = active()
+    if model == p.model:
+        return QUALITIES[p.quality]
     return QUALITIES[MODE_QUALITY.get(model, DEFAULT_QUALITY)]
 
 
 def default_model() -> str:
-    return "bs_roformer_sw"
+    return active().model
+
+
+def upgrade_needed(models: list[str], have: dict[str, str]) -> str | None:
+    """What bringing a song up to Default takes: "resplit" (same model, lower quality), "stems" (no split as good) or None.
+    A song already split as well as Default, or better, is left alone."""
+    best = default_model()
+    top = for_model(best)
+    if best in models:
+        done = QUALITIES.get(have.get(best) or "")
+        return "resplit" if (done.clean if done else 0) < top.clean else None
+    held = [_MODEL_RANK[m] for m in models if m in _MODEL_RANK and m != MIX_MODEL]
+    return None if any(r >= _MODEL_RANK.get(best, 0) for r in held) else "stems"
+
+
+def machine_report() -> dict:
+    """The computer, every profile with its time here, and which one Auto picks: for the settings panel."""
+    m = hardware.detect()
+    chosen = stored_profile()
+    auto_id, why = _auto()
+    live = active()
+    _, measured = _rtf(live.model, m.device)
+    return {
+        "machine": m.to_json(),
+        "profile": chosen,
+        "auto": {"id": auto_id, "why": why},
+        "active": live.id,
+        "measured": measured,
+        "seconds": TYPICAL_SEC,
+        "profiles": [
+            {"id": p.id, "label": p.label, "hint": p.hint, "detail": p.detail, "stems": p.stems,
+             "fits": fits(p, m), "timeSec": profile_time(p, m.device),
+             "how": _how(QUALITIES[p.quality], p.model)}
+            for p in PROFILES.values()
+        ],
+    }
 
 
 def cost(q: Quality, model: str) -> float:
@@ -84,14 +203,8 @@ def cost(q: Quality, model: str) -> float:
     return passes(q) / passes(BASE)
 
 
-@lru_cache(maxsize=1)
 def device() -> str:
-    from .pipeline import pick_device
-
-    try:
-        return pick_device()
-    except Exception:
-        return "cpu"
+    return hardware.detect().device
 
 
 def _prior(model: str, dev: str) -> float:

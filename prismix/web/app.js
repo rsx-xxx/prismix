@@ -1813,10 +1813,28 @@ $('getapp-btn').addEventListener('click', async () => {
 });
 $('getapp-close').addEventListener('click', () => $('getapp').close());
 
-// Split modes: Default (6 stems, best quality) and Fast (4 stems, quickest). Each is one model, and the server runs
-// every model at its own quality. The hidden #quality select holds the choice for the rest of the page.
+// Split modes: Default is the profile that suits this computer (see "Split engine" in Settings); the other model stays
+// one click away. Each is one model, and the server runs every model at its own quality. The hidden #quality select
+// holds the choice for the rest of the page.
 const fmtDur = (s) => (s < 90 ? `${s} s` : `${Math.round(s / 60)} min`);
-const MODE_TEXT = { bs_roformer_sw: ['Default', '6 stems · best quality'], htdemucs_ft: ['Fast', '4 stems · quickest'] };
+const MODE_TEXT = { bs_roformer_sw: ['Deep', '6 stems · best quality'], htdemucs_ft: ['Fast', '4 stems · quickest'] };
+const modeText = (id, m) => (id === m.default ? ['Default', `${m.profile.stems} stems · ${m.profile.label}`] : MODE_TEXT[id]);
+/** Builds the mode buttons from /api/models; run again when the split engine changes. */
+async function loadModes() {
+  const m = await api('/api/models');
+  state.models = m.models;
+  state.defaultModel = m.default;
+  const modes = m.models.filter((x) => x.id !== 'mix' && !x.legacy && MODE_TEXT[x.id]).sort((x, y) => (x.id === m.default ? -1 : y.id === m.default ? 1 : 0));
+  $('quality').replaceChildren(...modes.map((x) => el('option', { value: x.id, selected: x.id === m.default })));
+  $('modes').replaceChildren(...modes.map((x) => {
+    const [name, sub] = modeText(x.id, m);
+    const b = el('button', { type: 'button', role: 'radio', title: x.hint }, el('b', { textContent: name }), el('span', { textContent: sub }));
+    b.dataset.model = x.id;
+    b.addEventListener('click', () => { $('quality').value = x.id; $('quality').dispatchEvent(new Event('change')); paintModes(); });
+    return b;
+  }));
+  paintModes();
+}
 function paintModes() {
   const cur = $('quality').value;
   [...$('modes').children].forEach((b) => b.setAttribute('aria-checked', String(b.dataset.model === cur)));
@@ -1847,34 +1865,51 @@ $('q-all').addEventListener('click', async () => {
   try {
     const plan = await reprocessCall(true);
     if (!plan.songs) { note.textContent = 'Every song has a Default split'; return; }
-    if (!confirm(`Split ${plan.songs} song${plan.songs > 1 ? 's' : ''} in Default mode (6 stems, best quality)? It takes about ${fmtDur(plan.seconds)} in total on this computer. Songs stay playable meanwhile and keep their current stems too; copies already in the band cloud keep the old stems until you upload them again.`)) return;
+    if (!confirm(`Split ${plan.songs} song${plan.songs > 1 ? 's' : ''} in Default mode (${plan.mode})? It takes about ${fmtDur(plan.seconds)} in total on this computer. Songs stay playable meanwhile and keep their current stems too; copies already in the band cloud keep the old stems until you upload them again.`)) return;
     await reprocessCall(false);
     note.textContent = `${plan.songs} queued, see the queue`;
     queue.refresh();
     countReprocess();
   } catch (err) { note.textContent = err.message; }
 });
-$('settings-btn').addEventListener('click', () => { if (!settingsPanel.hidden) countReprocess(); });
+$('settings-btn').addEventListener('click', () => { if (!settingsPanel.hidden) { countReprocess(); loadHardware(); } });
 $('quality').addEventListener('change', () => { if (splitDlg.open) loadQuality(); });
 window.addEventListener('beforeunload', savePrefs);
+
+// ── Split engine: what this computer is, and which split profile it runs by default ──
+const DEVICE_TEXT = { cuda: 'NVIDIA graphics card (CUDA)', mps: 'Apple graphics (Metal)', cpu: 'processor only, no graphics acceleration' };
+async function loadHardware() {
+  try {
+    const h = await api('/api/hardware');
+    const m = h.machine;
+    const sel = $('prof-sel');
+    const autoP = h.profiles.find((p) => p.id === h.auto.id);
+    sel.replaceChildren(
+      el('option', { value: 'auto', textContent: `Auto: ${autoP.label}` }),
+      ...h.profiles.map((p) => el('option', { value: p.id, textContent: `${p.label} · ${p.stems} stems${p.fits ? '' : ' · too big for this memory'}` })));
+    sel.value = h.profile;
+    const mem = m.device === 'cuda' && m.vramGB ? `${m.vramGB} GB graphics memory` : `${m.ramGB} GB memory`;
+    $('prof-machine').textContent = `${m.name} · ${m.cores} cores · ${mem} · ${DEVICE_TEXT[m.device]}`;
+    const live = h.profiles.find((p) => p.id === h.active);
+    const how = h.profile === 'auto' ? `Picked for this computer: ${h.auto.why}. ` : '';
+    $('prof-why').textContent = `${how}${live.detail} About ${fmtDur(live.timeSec)} for a ${Math.round(h.seconds / 60)}-min song (${h.measured ? 'measured on this computer' : 'estimated'}).`;
+    sel.title = h.profiles.map((p) => `${p.label}: ${p.hint}, about ${fmtDur(p.timeSec)} per song`).join('\n');
+  } catch (err) { $('prof-why').textContent = err.message; }
+}
+$('prof-sel').addEventListener('change', async () => {
+  try {
+    await api('/api/hardware/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile: $('prof-sel').value }) });
+    await Promise.all([loadHardware(), loadModes()]);
+    countReprocess();
+  } catch (err) { $('prof-why').textContent = err.message; }
+});
 
 // ── boot ──
 (async function init() {
   try {
-    const m = await api('/api/models');
-    state.models = m.models;
     try { $('task').value = localStorage.getItem('stems:task') || 'all'; } catch { /* ignore */ }
     syncTask();
-    state.defaultModel = m.default;
-    const modes = m.models.filter((x) => x.id !== 'mix' && !x.legacy && MODE_TEXT[x.id]).sort((x, y) => (x.id === m.default ? -1 : y.id === m.default ? 1 : 0));
-    $('quality').replaceChildren(...modes.map((x) => el('option', { value: x.id, selected: x.id === m.default })));
-    $('modes').replaceChildren(...modes.map((x) => {
-      const b = el('button', { type: 'button', role: 'radio', title: x.hint }, el('b', { textContent: MODE_TEXT[x.id][0] }), el('span', { textContent: MODE_TEXT[x.id][1] }));
-      b.dataset.model = x.id;
-      b.addEventListener('click', () => { $('quality').value = x.id; $('quality').dispatchEvent(new Event('change')); paintModes(); });
-      return b;
-    }));
-    paintModes();
+    await loadModes();
   } catch (err) {
     notice(err.message);
   }

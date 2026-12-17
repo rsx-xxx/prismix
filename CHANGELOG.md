@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.89.0
+
+Stem splitting now fits the computer. On first start Prismix checks the machine (graphics card or Apple chip, processor cores, memory) and picks how songs are split by default: Deep (6 stems, every window averaged four times) on a fast graphics card, Balanced (6 stems, one pass) on a typical Mac or PC, Light (4 stems, quickest, easy on memory) on a small or older computer, and never the 6-stem model when memory is too short for it. Auto takes the best choice that splits a typical song in about eight minutes at most, and it learns the real speed of the computer as songs are split.
+
+Settings has a new "Split engine" choice: Auto (recommended) or Deep, Balanced, Light by hand. It shows the detected chip, cores and memory, why Auto picked what it did, what each choice means, and about how long a song takes on this computer. The Default button in the split window, the queue labels and "Upgrade library to Default" follow the choice, and upgrading never replaces a better split with a lighter one.
+
 ## 0.88.0
 
 Chord fingerings are now the ones a guitarist would actually pick. The default shape for every chord is the most convenient full one, not a simplified one: the classic open chords (C, D, E, G, A, Am, Em, E7, G7, C7, Fmaj7...), the E and A barre shapes where no open chord exists (F, Bm, Gm, B♭...), the root in the bass, no stray open strings high on the neck. Before, some chords came out as odd high-fret shapes.

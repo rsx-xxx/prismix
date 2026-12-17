@@ -25,8 +25,8 @@ STAGES = {
 }
 
 
-# What a separation job is called in the queue.
-LEVEL_LABEL = {"bs_roformer_sw": "Default", "htdemucs_ft": "Fast", "htdemucs_6s": "Old 6-stem", "mix": "Chords only"}
+# What a separation job is called in the queue (the model Default mode currently uses is called "Default").
+LEVEL_LABEL = {"bs_roformer_sw": "Deep", "htdemucs_ft": "Fast", "htdemucs_6s": "Old 6-stem", "mix": "Chords only"}
 
 
 class Preempted(BaseException):
@@ -64,7 +64,8 @@ class Job:
             "videoId": self.video_id,
             "model": self.model,
             "kind": self.kind,
-            "level": LEVEL_LABEL.get(self.model, self.model) if self.kind in ("split", "stems", "resplit") else None,
+            "level": ("Default" if self.model == quality.default_model() else LEVEL_LABEL.get(self.model, self.model))
+            if self.kind in ("split", "stems", "resplit") else None,
             "levelDefault": self.model == quality.default_model(),
             "stage": "error" if self.error else self.stage,
             "progress": round(self.progress, 4),
