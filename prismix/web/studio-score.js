@@ -1,5 +1,5 @@
 // Bars and chords for the open track: ruler, chart, fingering diagrams, capo, chart PDF.
-import { GUITAR_TUNINGS, bestCapo, capoSavings, chordName, chordPaint, keyName, shapeTuning, tuningById, tuningFromPitches, tuningSavings, useFlats, simplify, voicing, voicingCount } from './theory.js';
+import { GUITAR_TUNINGS, bestCapo, capoSavings, chordName, chordPaint, getFingInstrument, keyName, pianoInversions, pianoSequence, pianoVoicing, setFingInstrument, shapeTuning, tuningById, tuningFromPitches, tuningSavings, useFlats, simplify, voicing, voicingCount } from './theory.js';
 import { chartPdf } from './score.js';
 import { cancelGlide, glide, offsetIn, lockstep, anchorAt } from './scroll.js';
 
@@ -28,7 +28,7 @@ export function createScore({ player, api, notice, onSetup }) {
   let renderToken = 0;
   let last = { bar: -2, beat: -2, chord: -2 };
   const flag = (k, dflt) => { try { const v = localStorage.getItem(`stems:sc-${k}`); return v === null ? dflt : v === '1'; } catch { return dflt; } };
-  const opts = { easy: flag('easy', false), simple: flag('simple', false), useTab: flag('useTab', true), hover: flag('hover', true) };
+  const opts = { easy: flag('easy', false), simple: flag('simple', false), useTab: flag('useTab', true), hover: flag('hover', true), smooth: flag('smooth', true), lh: flag('lh', true) };
   // The capo belongs to the song: each one remembers its own, and a new song starts without (never the last song's).
   const capoKey = (id) => `stems:capo:${id}`;
   const loadCapoMode = (id) => { try { return localStorage.getItem(capoKey(id)) || 'off'; } catch { return 'off'; } };
@@ -42,9 +42,12 @@ export function createScore({ player, api, notice, onSetup }) {
   const shape = () => shapeTuning(tuning);
   /** Semitones the written shapes sit from the sounding chords: capo and a down-tuned guitar both lower what you fret. */
   const shapeShift = () => shift() - capoFret() + shape().down;
-  const flats = () => cur?.data && useFlats(cur.data.structure.key, shapeShift());
+  // A piano plays the chords as they sound: no capo, no down-tuned strings. Names and shapes follow the chord key alone.
+  const piano = () => getFingInstrument() === 'piano';
+  const nameShift = () => (piano() ? shift() : shapeShift());
+  const flats = () => cur?.data && useFlats(cur.data.structure.key, nameShift());
   const shown = (c) => (opts.simple ? simplify(c) : c);
-  const name = (c) => chordName(shown(c), shapeShift(), flats());
+  const name = (c) => chordName(shown(c), nameShift(), flats());
   const capoFret = () => {
     if (!cur?.data || capoMode === 'off') return 0;
     return capoMode === 'auto' ? capoInfo().capo : Number(capoMode);
@@ -64,7 +67,7 @@ export function createScore({ player, api, notice, onSetup }) {
     node.classList.add('chord');
     return node;
   };
-  const shapeKey = (c) => { const x = shown(c); return `${tuning.id}|${(x.r + shapeShift() + 120) % 12}:${x.q}`; };
+  const shapeKey = (c) => { const x = shown(c); return `${piano() ? 'piano' : tuning.id}|${(x.r + nameShift() + 120) % 12}:${x.q}`; };
   const beatSec = (b) => {
     const beats = cur.beats;
     if (b <= 0) return beats[0] + b * (beats[1] - beats[0]);
@@ -120,6 +123,13 @@ export function createScore({ player, api, notice, onSetup }) {
   }
 
   window.addEventListener('accidentals', () => { if (cur?.data) renderAll(); });
+  // Picking an instrument (here or in Settings) shows the fingerings, drawn for that instrument.
+  window.addEventListener('fing-instr', () => {
+    fingOn = true;
+    try { localStorage.setItem('stems:sc-fingShow', '1'); } catch { /* ignore */ }
+    alts.clear();
+    if (cur?.data) renderAll(); else syncFing();
+  });
 
   /** The chords source changed: drop the sheet in use and look the new one up. */
   function retab(id) {
@@ -400,7 +410,7 @@ export function createScore({ player, api, notice, onSetup }) {
     const k = structure.key, s = shift();
     const parts = [
       k && `${keyName(k, 0)}${s ? ` → ${keyName(k, s)}` : ''}`,
-      capoFret() > 0 && `Capo ${capoFret()}`,
+      capoFret() > 0 && !piano() && `Capo ${capoFret()}`,
       `${Math.round(structure.bpm * player.tempo)} BPM`, `${structure.timeSig[0]}/${structure.timeSig[1]}`,
     ].filter(Boolean);
     metaText = parts.join(' · ');
@@ -523,8 +533,8 @@ export function createScore({ player, api, notice, onSetup }) {
     return [...t.values()].sort((p, q) => q.len - p.len);
   }
 
-  // The fingering panel is for a guitar: it is hidden while the tab on screen is a bass, drums, keys or anything else, and a
-  // chip in the block bar (or the × in the panel) shows or hides it for the guitar.
+  // The guitar's fingering panel is hidden while the tab on screen is a bass, drums, keys or anything else; a piano's never is
+  // (the chords are the same whatever the tab). A chip in the block bar (or the × in the panel) shows or hides it.
   const fingChip = Object.assign(el('button', { type: 'button', className: 'chip', textContent: 'Fingering', title: 'Show or hide the chord fingerings' }), { hidden: true });
   fingChip.addEventListener('click', () => { fingOn = !fingOn; try { localStorage.setItem('stems:sc-fingShow', fingOn ? '1' : '0'); } catch { /* ignore */ } syncFing(); });
   let fingOn = flag('fingShow', true);
@@ -534,7 +544,7 @@ export function createScore({ player, api, notice, onSetup }) {
     return !onScreen || (t.dataset.kind || 'guitar') === 'guitar';
   }
   function syncFing() {
-    const has = !!cur?.data && fingIsGuitar();
+    const has = !!cur?.data && (piano() || fingIsGuitar());
     const bar = $('blockbar'), eye = bar.querySelector('.btn');
     if (eye && fingChip.nextElementSibling !== eye) bar.insertBefore(fingChip, eye);
     fingChip.hidden = !has;
@@ -560,7 +570,7 @@ export function createScore({ player, api, notice, onSetup }) {
 
   /** The chord being played and the one after it, big enough to read at a glance; kept current by renderAhead. */
   function nowNext() {
-    const box = el('div', { className: 'fg-pair' });
+    const box = el('div', { className: `fg-pair${piano() ? ' piano' : ''}` });
     nowBox = box;
     paintNow(last.chord);
     return box;
@@ -572,9 +582,21 @@ export function createScore({ player, api, notice, onSetup }) {
     const picks = [];
     for (let i = first; i < chords.length && picks.length < 2; i++) if (!picks.length || name(chords[i]) !== name(chords[picks[0]])) picks.push(i);
     nowBox.replaceChildren(...picks.map((i, k) => {
-      const svg = fingerSvg(chords[i]);
+      const svg = fingerSvg(chords[i], i);
       return el('figure', { className: k ? 'next' : 'cur' }, svg || el('span', { className: 'muted', textContent: '–' }), paint(el('figcaption', { textContent: name(chords[i]) }), chords[i]));
     }));
+  }
+
+  /** Guitar or piano: the same choice as in Settings, one click away from the diagrams. */
+  function instrumentSwitch() {
+    const box = el('div', { className: 'seg fg-instr', role: 'group', ariaLabel: 'Fingering for' });
+    for (const [id, label] of [['guitar', 'Guitar'], ['piano', 'Piano']]) {
+      const b = el('button', { type: 'button', textContent: label, title: `Show chord fingerings for ${label.toLowerCase()}` });
+      b.setAttribute('aria-pressed', String(getFingInstrument() === id));
+      b.addEventListener('click', () => { if (getFingInstrument() !== id) setFingInstrument(id); });
+      box.append(b);
+    }
+    return box;
   }
 
   function fingerOpts() {
@@ -583,10 +605,19 @@ export function createScore({ player, api, notice, onSetup }) {
       input.addEventListener('change', () => { opts[key] = input.checked; remember(key); if (key === 'simple') cur.capo = null; renderAll(); });
       return el('label', { className: 'switch', title: hint }, input, el('span'), text);
     };
-    const row = el('div', { className: 'fing-opts' },
+    const simple = () => toggle('simple', 'Simpler chords', 'Play 7ths and 6ths as plain major/minor');
+    const hover = () => toggle('hover', 'Fingering on hover or tap', 'Point at a chord (or tap it on a phone) to see how to play it');
+    if (piano()) {
+      const row = el('div', { className: 'fing-opts' }, instrumentSwitch(),
+        toggle('smooth', 'Smooth inversions', 'Pick the inversion nearest the last chord, so the hand barely moves. Off: always root position'),
+        toggle('lh', 'Left-hand bass', 'Show the root note for the left hand, an octave below'),
+        simple(), hover());
+      row.append(chordKeyPicker(), el('span', { className: 'muted fg-legend', textContent: 'Numbers are fingers, 1 is the thumb. Right hand purple, left hand blue.' }));
+      return row;
+    }
+    const row = el('div', { className: 'fing-opts' }, instrumentSwitch(),
       toggle('easy', 'Easiest fingering', 'Pick the voicing with the fewest fingers and no stretch'),
-      toggle('simple', 'Simpler chords', 'Play 7ths and 6ths as plain major/minor'),
-      toggle('hover', 'Fingering on hover or tap', 'Point at a chord (or tap it on a phone) to see how to play it'));
+      simple(), hover());
     row.append(chordKeyPicker(), capoPicker(), tuningPicker());
     return row;
   }
@@ -672,21 +703,34 @@ export function createScore({ player, api, notice, onSetup }) {
 
   /** Fingering diagrams for the most-played chords; click one to try another fingering. */
   /** The fingering of one chord as an SVG, the same one the list shows; null when the chord has no shape. */
-  function fingerSvg(c) {
+  function fingerSvg(c, ci) {
+    if (piano()) { const p = pianoPick(c, ci); return p ? pianoDiagram(p) : null; }
     const v = voicing(c, shapeShift(), { easy: opts.easy, alt: alts.get(shapeKey(c)) || 0, open: shape().open });
     return v ? diagram(v) : null;
   }
 
+  /** The piano voicing to show: a picked inversion, else (in the song, with smooth inversions on) the one led from the chord before, else root position. */
+  function pianoPick(c, ci) {
+    const x = shown(c), alt = alts.get(shapeKey(c)) || 0;
+    if (alt > 0) return pianoVoicing(x, shift(), { inv: alt });
+    if (ci != null && opts.smooth) {
+      const key = `${shift()}|${opts.simple}|${cur.data.structure.chords.length}`;
+      if (cur.pseq?.key !== key) cur.pseq = { key, list: pianoSequence(cur.data.structure.chords.map(shown), shift()) };
+      return cur.pseq.list[ci] ?? pianoVoicing(x, shift());
+    }
+    return pianoVoicing(x, shift());
+  }
+
   /** Every chord of the song, most played first. */
   function diagrams() {
-    const wrap = el('div', { className: 'diagrams' });
+    const wrap = el('div', { className: `diagrams${piano() ? ' piano' : ''}` });
     const open = shape().open, sh = shapeShift();
     for (const { c } of tally()) {
       const key = shapeKey(c);
       const svg = fingerSvg(c);
       if (!svg) continue;
-      const n = voicingCount(c, sh, open);
-      const fig = el('figure', { title: n > 1 ? 'Click for another fingering' : '' }, svg, paint(el('figcaption', { textContent: name(c) }), c));
+      const n = piano() ? pianoInversions(shown(c), shift()).length : voicingCount(c, sh, open);
+      const fig = el('figure', { title: n > 1 ? (piano() ? 'Click for the next inversion' : 'Click for another fingering') : '' }, svg, paint(el('figcaption', { textContent: name(c) }), c));
       fig.dataset.shape = key;
       if (n > 1) {
         fig.classList.add('alt');
@@ -703,8 +747,9 @@ export function createScore({ player, api, notice, onSetup }) {
   const tipChord = (n) => { const ci = n?.dataset?.ci; return ci != null ? cur?.data?.structure.chords[+ci] : null; };
   function showTip(n) {
     const c = opts.hover && tipChord(n);
-    const svg = c && fingerSvg(c);
+    const svg = c && fingerSvg(c, +n.dataset.ci);
     if (!svg) { tip.hidden = true; return; }
+    tip.classList.toggle('piano', piano());
     tip.replaceChildren(svg, paint(el('b', { textContent: name(c) }), c));
     tip.hidden = false;
     const r = n.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
@@ -748,6 +793,53 @@ export function createScore({ player, api, notice, onSetup }) {
       }
     });
     if (base > 1) { const t = add('text', { x: 0, y: Y(1) - 2, 'font-size': 8, fill: 'currentColor', opacity: 0.7 }); t.textContent = String(base); }
+    return svg;
+  }
+
+  /** A keyboard (C4 to B5, from C3 with the left hand) with the chord's keys lit and the finger on each: right hand in the accent colour, left hand in blue. */
+  function pianoDiagram({ rh, fingers, lh, lhFinger, inv }) {
+    const useLh = opts.lh;
+    const first = useLh ? 48 : 60, last = 83; // C3 or C4 .. B5
+    const W = 10, KH = 44, BH = 27, BW = 6.4, PAD = 9;
+    const whites = [];
+    for (let m = first; m <= last; m++) if ([0, 2, 4, 5, 7, 9, 11].includes(m % 12)) whites.push(m);
+    const svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${whites.length * W} ${KH + PAD}`);
+    svg.setAttribute('class', 'piano');
+    svg.setAttribute('role', 'img');
+    const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+    const lit = new Map(rh.map((m, i) => [m, { f: fingers[i], hand: 'rh' }]));
+    if (useLh) lit.set(lh, { f: lhFinger, hand: 'lh' });
+    const label = [...lit.entries()].sort((a, b) => a[0] - b[0]).map(([m, { f, hand }]) => `${NAMES[m % 12]} ${hand === 'lh' ? 'left' : 'right'} ${f}`).join(', ');
+    svg.append(Object.assign(document.createElementNS(SVGNS, 'title'), { textContent: `${label}${inv ? ` · inversion ${inv}` : ''}` }));
+    svg.setAttribute('aria-label', label);
+    const add = (tag, attrs, text) => {
+      const n = document.createElementNS(SVGNS, tag);
+      Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+      if (text != null) n.textContent = text;
+      svg.append(n);
+      return n;
+    };
+    const dot = (x, y, m) => {
+      const hit = lit.get(m);
+      if (!hit) return;
+      add('circle', { cx: x, cy: y, r: 3.6, class: `pk-dot ${hit.hand}` });
+      add('text', { x, y: y + 2.5, 'text-anchor': 'middle', 'font-size': 6.6, 'font-weight': 700, class: 'pk-num' }, String(hit.f));
+    };
+    whites.forEach((m, i) => {
+      const hit = lit.get(m);
+      add('rect', { x: i * W + 0.5, y: 0.5, width: W - 1, height: KH - 1, rx: 1.4, class: `pk-w${hit ? ` on ${hit.hand}` : ''}` });
+      if (m % 12 === 0) add('text', { x: i * W + W / 2, y: KH + 7, 'text-anchor': 'middle', 'font-size': 5.6, class: 'pk-c' }, `C${m / 12 - 1}`);
+    });
+    whites.forEach((m, i) => {
+      if ([0, 2, 5, 7, 9].includes(m % 12) && m + 1 <= last) {
+        const hit = lit.get(m + 1);
+        add('rect', { x: (i + 1) * W - BW / 2, y: 0.5, width: BW, height: BH, rx: 1.2, class: `pk-b${hit ? ` on ${hit.hand}` : ''}` });
+      }
+    });
+    // finger numbers go last so a black key never covers one
+    whites.forEach((m, i) => { if (lit.has(m)) dot(i * W + W / 2, KH - 7, m); });
+    whites.forEach((m, i) => { if ([0, 2, 5, 7, 9].includes(m % 12) && lit.has(m + 1)) dot((i + 1) * W, BH - 7, m + 1); });
     return svg;
   }
 

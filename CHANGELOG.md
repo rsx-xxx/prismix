@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.86.0
+
+Chord fingerings for piano. Settings has a new "Chord fingering" choice, Guitar or Piano, and the same switch sits at the top of the Fingering panel; picking Piano shows the panel at once. Each chord is a keyboard with the keys to press and the finger on every one (1 is the thumb): the right hand plays the chord, the left hand its root an octave below, in blue. Fingers follow the classic rule, 1-3-5 for a triad and 1-2-5 when its top interval is a fourth, 1-2-3-5 for a seventh chord. With Smooth inversions on (the default) each chord takes the inversion nearest the one before it, so the hand barely moves from C to Am to F to G; off, every chord is in root position. Left-hand bass and Simpler chords can be switched off, and clicking a chord under All chords steps through its inversions. The now-and-next pair and the hover and tap tip draw the keyboard too. A piano plays the chords as they sound, so the capo and guitar tuning do not change its names or shapes; the guitar view is as before, and the panel for a piano shows whatever tab is on screen.
+
 ## 0.85.0
 
 The phone page has its own capo: a Capo control (frets 1 to 7) next to the key controls changes the chord names and the tab shapes on that phone only, never on the computer, and each song keeps its own capo on the phone. The computer's capo is also kept per song now; it used to be one setting for every song.

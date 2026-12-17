@@ -336,3 +336,78 @@ export function tuningSavings(weighted, semitones, simple = false) {
   const base = Math.max(cost(GUITAR_TUNINGS[0]), 1);
   return GUITAR_TUNINGS.map((t) => ({ t, saved: (base - cost(t)) / base }));
 }
+
+// ── piano ──
+let fingInstr = (() => { try { return localStorage.getItem('stems:fing-instr') === 'piano' ? 'piano' : 'guitar'; } catch { return 'guitar'; } })();
+/** Which instrument the chord fingerings are drawn for: 'guitar' or 'piano'. */
+export const getFingInstrument = () => fingInstr;
+export function setFingInstrument(v) {
+  fingInstr = v === 'piano' ? 'piano' : 'guitar';
+  try { localStorage.setItem('stems:fing-instr', fingInstr); } catch { /* ignore */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('fing-instr'));
+}
+
+// The right hand sits on middle C (C4-B4 for the lowest note, never above B5 for the top); the left hand plays the root an octave below.
+export const PIANO_RANGE = { rh: 60, lh: 48, top: 83 };
+
+/**
+ * Right-hand fingers (1 thumb, 5 little finger) for a chord's notes, low to high. The classic rule of thumb for a triad: 1-3-5, except
+ * 1-2-5 when the top interval is a fourth or more (first inversion), where the hand opens between 2 and 5. Seventh chords take
+ * 1-2-3-5, moving to 4 for a tight top (1-2-4-5) or 3-4 for a wide bottom (1-3-4-5).
+ */
+export function pianoFingers(notes) {
+  const n = notes.length;
+  if (n === 1) return [1];
+  if (n === 2) return [1, 5];
+  const gap = (i) => notes[i + 1] - notes[i];
+  if (n === 3) return gap(1) >= 5 ? [1, 2, 5] : [1, 3, 5];
+  if (n === 4) return gap(0) >= 5 ? [1, 3, 4, 5] : gap(2) <= 2 ? [1, 2, 4, 5] : [1, 2, 3, 5];
+  return [1, 2, 3, 4, 5].slice(0, n);
+}
+
+/** Every inversion of a chord for the right hand (root position first), each with its fingers and the left-hand bass note. */
+export function pianoInversions(c, semitones = 0) {
+  const root = mod12(c.r + semitones);
+  const pcs = (CHORD_TONES[c.q] ?? CHORD_TONES.maj).map((i) => mod12(root + i));
+  const bass = PIANO_RANGE.lh + mod12(root - PIANO_RANGE.lh);
+  return pcs.map((_, inv) => {
+    const order = [...pcs.slice(inv), ...pcs.slice(0, inv)];
+    let m = PIANO_RANGE.rh + mod12(order[0] - PIANO_RANGE.rh);
+    const rh = [m];
+    for (const pc of order.slice(1)) { m += mod12(pc - m) || 12; rh.push(m); }
+    return { inv, rh, fingers: pianoFingers(rh), lh: bass, lhFinger: 5, root: root };
+  });
+}
+
+const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+
+/**
+ * One piano voicing: a given inversion with `inv`; otherwise the inversion whose notes lie nearest the previous chord's (smooth voice
+ * leading, no leaps across the keyboard) with a light pull toward the middle; root position when there is no previous chord.
+ */
+export function pianoVoicing(c, semitones = 0, { prev = null, inv = null } = {}) {
+  const list = pianoInversions(c, semitones);
+  if (inv != null) return list[((inv % list.length) + list.length) % list.length];
+  if (!prev) return list[0];
+  const from = mean(prev.rh);
+  let best = list[0], bestCost = Infinity;
+  for (const v of list) {
+    const cost = Math.abs(mean(v.rh) - from) + 0.15 * Math.abs(mean(v.rh) - 66);
+    if (cost < bestCost - 1e-9) { best = v; bestCost = cost; }
+  }
+  return best;
+}
+
+/** The voicing of every chord of a song in order, each led smoothly from the one before; a repeated chord keeps its voicing. */
+export function pianoSequence(chords, semitones = 0) {
+  const out = [];
+  let prev = null, last = null;
+  for (const c of chords) {
+    const same = last && last.r === c.r && last.q === c.q;
+    const v = same ? out.at(-1) : pianoVoicing(c, semitones, { prev });
+    out.push(v);
+    prev = v;
+    last = c;
+  }
+  return out;
+}

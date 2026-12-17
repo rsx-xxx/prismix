@@ -17,7 +17,7 @@ import { linkScroll, linkFollow } from './scroll.js';
 import { createMarkers } from './markers.js';
 import { createSplit } from './split.js';
 import { initCheatsheet } from './cheatsheet.js';
-import { keyName, getAccidentals, setAccidentals } from './theory.js';
+import { keyName, getAccidentals, setAccidentals, getFingInstrument, setFingInstrument } from './theory.js';
 import { createBand } from './band.js';
 import { createOutput } from './output.js';
 import { setAccent, clearAccent } from './accent.js';
@@ -1794,6 +1794,9 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !setting
 $('settings-close').addEventListener('click', closeSettings);
 $('acc-sel').value = getAccidentals();
 $('acc-sel').addEventListener('change', () => { setAccidentals($('acc-sel').value); window.dispatchEvent(new Event('accidentals')); });
+$('fing-sel').value = getFingInstrument();
+$('fing-sel').addEventListener('change', () => setFingInstrument($('fing-sel').value));
+window.addEventListener('fing-instr', () => { $('fing-sel').value = getFingInstrument(); });
 $('help-btn').addEventListener('click', () => { closeSettings(); cheats.toggle(); });
 
 // Mobile app: one QR to a landing page that sends each scanner to its own install route

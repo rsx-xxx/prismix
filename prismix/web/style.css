@@ -1099,6 +1099,25 @@ body.song-drag .plcard { box-shadow: 0 0 0 1px var(--line-strong); animation: la
   background: var(--glass); border: 1px solid var(--line-strong); backdrop-filter: blur(20px) saturate(1.5); box-shadow: 0 12px 32px -10px rgb(0 0 0 / .5); }
 #fg-tip svg { width: 72px; height: auto; color: var(--text); }
 
+/* Piano fingering: the keys to press, finger on each (right hand accent, left hand blue) */
+svg.piano { display: block; color: var(--text); }
+.pk-w { fill: #f4f1ea; stroke: #7a7268; stroke-width: .6; }
+.pk-b { fill: #1c1a18; stroke: #000; stroke-width: .4; }
+.pk-w.on.rh, .pk-b.on.rh { fill: var(--accent); }
+.pk-w.on.lh, .pk-b.on.lh { fill: oklch(0.68 0.14 245); }
+.pk-dot { fill: #fff; stroke: rgb(0 0 0 / .45); stroke-width: .5; }
+.pk-num { fill: #14110f; }
+.pk-c { fill: currentColor; opacity: .55; }
+.diagrams.piano, .fing-side .diagrams.piano { grid-template-columns: 1fr; }
+.diagrams.piano figure { width: 100%; box-sizing: border-box; }
+.diagrams svg.piano, .fing-side .diagrams svg.piano { width: 100%; height: auto; }
+.fg-pair.piano { grid-template-columns: 1fr; gap: 12px; }
+.fg-pair.piano svg { max-width: none; width: 100%; }
+.fg-pair.piano .next svg { max-width: 72%; }
+#fg-tip.piano svg { width: 230px; }
+.fg-instr { align-self: flex-start; }
+.fg-legend { font-size: 12px; line-height: 1.35; }
+
 /* Play on picker */
 .out-pop { position: fixed; z-index: 60; width: min(320px, calc(100vw - 16px)); padding: 8px; border-radius: 14px; background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,.35); }
 .out-pop h3 { margin: 4px 8px 8px; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
