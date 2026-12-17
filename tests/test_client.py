@@ -80,3 +80,41 @@ def test_join_refuses_cross_site(monkeypatch):
     with TestClient(server.create_app()) as c:
         r = c.post("/api/client/connect", json={"host": "x"}, headers={"origin": "https://evil.example"})
         assert r.status_code == 403
+
+
+def test_prefs_are_kept_for_the_window(tmp_path):
+    c = TestClient(server.create_app())
+    assert c.get("/api/client/prefs").json() == {}
+    c.put("/api/client/prefs", json={"me": {"name": "Ann", "role": "guitar"}, "fingerings": {"a|7:maj": "3,2,0,0,0,3"}, "junk": 1})
+    got = c.get("/api/client/prefs").json()
+    assert got == {"me": {"name": "Ann", "role": "guitar"}, "fingerings": {"a|7:maj": "3,2,0,0,0,3"}}
+    c.put("/api/client/prefs", json={"fingerings": None})  # a key set to null is forgotten
+    assert "fingerings" not in c.get("/api/client/prefs").json()
+    # a new start of the app still has them
+    assert "me" in TestClient(server.create_app()).get("/api/client/prefs").json()
+
+
+def test_resume_reopens_the_last_band_once(host, monkeypatch):
+    monkeypatch.setattr(client, "lan", types.SimpleNamespace(host_id=lambda: "me", HTTPS_PORT=lan.HTTPS_PORT, SERVICE=lan.SERVICE))
+    c = TestClient(server.create_app())
+    assert c.post("/api/client/resume").json() == {"resumed": False}  # never joined: the main menu
+    c = TestClient(server.create_app())
+    c.post("/api/client/connect", json={"host": f"127.0.0.1:{host}"}).raise_for_status()
+    assert c.get("/api/client/prefs").json()["resume"] == {"mode": "join", "host": f"127.0.0.1:{host}"}
+    fresh = TestClient(server.create_app())  # the app was restarted
+    r = fresh.post("/api/client/resume").json()
+    assert r["resumed"] is True and r["connected"] is True
+    assert fresh.get("/api/client").json()["connected"] is True
+    fresh.post("/api/client/disconnect")
+    assert TestClient(server.create_app()).post("/api/client/resume").json() == {"resumed": False}  # left on purpose: stays local
+
+
+def test_resume_falls_back_to_the_menu_when_the_host_is_gone(monkeypatch):
+    from prismix import prefs
+
+    prefs.merge({"resume": {"mode": "join", "host": "127.0.0.1:1"}})
+    c = TestClient(server.create_app())
+    r = c.post("/api/client/resume").json()
+    assert r["resumed"] is False and r["host"] == "127.0.0.1:1"
+    assert c.post("/api/client/resume").json() == {"resumed": False}  # one try per start
+    assert c.get("/api/client").json() == {"connected": False}

@@ -213,8 +213,12 @@ struct PlayerView: UIViewRepresentable {
         cfg.allowsAirPlayForMediaPlayback = true
         let name = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+        // The page keeps its name, part and settings per computer; this copy follows the phone to every computer it joins.
+        let kept = UserDefaults.standard.string(forKey: "stash") ?? "{}"
+        let keptJS = (try? JSONSerialization.data(withJSONObject: [kept])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"{}\"]"
         let js = """
         window.PrismixShell = { deviceName: () => '\(name)', appVersion: () => '\(version)', tap: () => webkit.messageHandlers.prismix.postMessage('tap'),
+          stashed: () => \(keptJS)[0], stash: (j) => webkit.messageHandlers.prismix.postMessage({ stash: String(j) }),
           switchHost: () => webkit.messageHandlers.prismix.postMessage('switch'), setBars: () => {} };
         document.documentElement.dataset.platform = '\(name == "iPad" ? "ipad" : "ios")';
         """
@@ -235,6 +239,7 @@ struct PlayerView: UIViewRepresentable {
         let leave: () -> Void
         init(_ l: @escaping () -> Void) { leave = l }
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+            if let d = m.body as? [String: Any], let j = d["stash"] as? String, j.count < 16384 { UserDefaults.standard.set(j, forKey: "stash"); return }
             switch m.body as? String {
             case "tap": UIImpactFeedbackGenerator(style: .light).impactOccurred()
             case "switch": leave()

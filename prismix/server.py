@@ -60,6 +60,7 @@ from . import (
     uploads,
 )
 from . import band as band_mod
+from . import prefs as prefs_mod
 from .band import Band
 from .config import DEFAULT_CHANNEL, LIBRARY_DIR, MIX_MODEL, MODELS, WEB_DIR
 from .jobs import JobManager
@@ -294,6 +295,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Prismix", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.band = band = Band()
     app.state.upstream = None  # the host this desktop has joined, if any
+    app.state.resume_tried = False  # the last session is reopened once per start, never again after the player left it
 
     @app.middleware("http")
     async def own_hosts_only(request: Request, call_next):
@@ -460,6 +462,7 @@ def create_app() -> FastAPI:
         old, app.state.upstream = app.state.upstream, up
         if old:
             await old.http.aclose()
+        prefs_mod.merge({"resume": {"mode": "join", "host": body.host.strip()}})  # the next start opens this band again
         return up.status()
 
     @app.post("/api/client/disconnect")
@@ -468,7 +471,41 @@ def create_app() -> FastAPI:
         old, app.state.upstream = app.state.upstream, None
         if old:
             await old.http.aclose()
+        prefs_mod.merge({"resume": {"mode": "local"}})
         return {"connected": False}
+
+    @app.post("/api/client/resume")
+    async def client_resume(request: Request):
+        """Once per start: reopen the band this window joined last time. Anything unreachable leaves the main menu as it is."""
+        own_window(request)
+        if app.state.upstream:
+            return {"resumed": True, **app.state.upstream.status()}
+        if app.state.resume_tried:
+            return {"resumed": False}
+        app.state.resume_tried = True
+        last = prefs_mod.load().get("resume") or {}
+        host = str(last.get("host") or "")
+        if last.get("mode") != "join" or not host:
+            return {"resumed": False}
+        try:
+            up = await asyncio.wait_for(client.connect(host), timeout=7)
+        except (client.ConnectError, TimeoutError):
+            return {"resumed": False, "host": host}
+        app.state.upstream = up
+        return {"resumed": True, **up.status()}
+
+    @app.get("/api/client/prefs")
+    def client_prefs(request: Request):
+        own_window(request)
+        return prefs_mod.load()
+
+    @app.put("/api/client/prefs")
+    def client_prefs_put(body: dict, request: Request):
+        own_window(request)
+        try:
+            return prefs_mod.merge(body)
+        except ValueError as e:
+            raise HTTPException(413, str(e)) from None
 
     # ── Band cloud: the cloud credential lives on this computer, so only its own window may use these ──
     app.state.publisher = cloud.Publisher()

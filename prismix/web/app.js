@@ -1878,9 +1878,27 @@ window.addEventListener('beforeunload', savePrefs);
   } catch (err) {
     notice(err.message);
   }
+  if (await resumeBand()) return;
   await loadLibrary().catch(() => {});
   route();
 })();
+
+// The way of playing last used comes back by itself: a joined band is reopened. Only when it cannot be reached does the main menu show.
+async function resumeBand() {
+  if (location.hash && location.hash !== '#/') return false; // opened on a song or playlist link: stay there
+  let last;
+  try { last = (await api('/api/client/prefs')).resume; } catch { return false; }
+  if (last?.mode !== 'join' || !last.host) return false;
+  const veil = el('div', { className: 'resume-veil', role: 'status' }, el('b', { textContent: 'Reconnecting…' }), el('span', { textContent: last.host }));
+  const later = setTimeout(() => document.body.append(veil), 250); // no flash when the answer is instant
+  let r = null;
+  try { r = await api('/api/client/resume', { method: 'POST' }); } catch { /* the menu shows below */ }
+  clearTimeout(later);
+  if (r?.resumed) { location.replace('/remote'); return true; }
+  veil.remove();
+  if (r?.host) notice(`Could not reach ${r.host}. Showing the main menu.`, 'info'); // only the attempt made now, not on a reload
+  return false;
+}
 
 // The more-options popover closes on a click outside it or on Escape.
 const more = document.querySelector('details.more');

@@ -1,7 +1,8 @@
 // Band mode, phone side. Follows the host's player over a WebSocket (server clock as the shared
 // timeline), shows lyrics (optionally with chords above the syllables they land on) or the bar chart,
 // and can drive the host, hear it locally, or go solo.
-import { chordName, chordPaint, keyName, useFlats, getAccidentals, setAccidentals, simplify } from './theory.js';
+import { TUNINGS, chordName, chordPaint, keyName, useFlats, getAccidentals, setAccidentals, shapeChoiceKey, simplify, voicing } from './theory.js';
+import { createChoices, guitarDiagram, hasServerPrefs, pickFingering, saveServerPrefs, serverPrefs } from './fingerings.js';
 import { createMedia } from './media.js';
 import { offsetIn } from './scroll.js';
 import { paintCover } from './cover.js';
@@ -28,8 +29,13 @@ const store = (() => {
     return mine;
   } catch { return {}; }
 })();
+let lastMe = '';
 const save = () => {
   localStorage.setItem(LS, JSON.stringify(store));
+  if (hasServerPrefs && store.name && store.role) { // the desktop window forgets its storage on every start: the computer keeps who you are
+    const me = JSON.stringify({ name: store.name, role: store.role, chords: store.chords, view: store.view });
+    if (me !== lastMe) { lastMe = me; saveServerPrefs({ me: JSON.parse(me) }); }
+  }
   try { (window.PrismixShell || window.Android)?.stash?.(JSON.stringify({ ...store, pin: undefined })); } catch { /* the copy is a convenience */ }
 };
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -43,6 +49,17 @@ const droid = window.PrismixShell || window.Android; // bridge from the native s
 {
   const v = String(droid?.appVersion?.() || '');
   if (v) { $('app-ver').textContent = v; $('app-ver-row').hidden = false; }
+}
+
+// Who you are follows you to every computer: each one is its own origin with its own empty storage, so the name and part are also kept
+// by the app (Android, iOS) or, in the desktop window, by the computer itself.
+{
+  let me = {};
+  try { me = JSON.parse(droid?.stashed?.() || '{}'); } catch { /* nothing kept */ }
+  if (hasServerPrefs) me = { ...me, ...((await serverPrefs()).me || {}) };
+  if (!store.name || !store.role) {
+    for (const k of ['name', 'role', 'chords', 'view']) if (me[k] != null && store[k] == null) store[k] = me[k];
+  }
 }
 
 function floorIndex(arr, x) {
@@ -936,6 +953,45 @@ function update() {
   }
 }
 ['touchstart', 'wheel', 'pointerdown'].forEach((ev) => $('stage').addEventListener(ev, () => { scrollLock.until = Date.now() + 4000; }, { passive: true }));
+
+// ── chord fingering: tap a chord to see how to play it; tap the diagram to pick another way, which is remembered for every song ──
+const choices = createChoices({
+  read: () => store.fing || {},
+  write: (m) => { store.fing = m; save(); },
+  remote: hasServerPrefs,
+  onChange: () => { if (fgChord) showFingering(fgChord); },
+});
+const fgCard = el('div', { className: 'fg-card', hidden: true, role: 'dialog', ariaLabel: 'Chord fingering' });
+document.body.append(fgCard);
+let fgChord = null;
+function hideFingering() { fgChord = null; fgCard.hidden = true; }
+function showFingering(c) {
+  if (store.role === 'keys' || store.role === 'drums' || store.role === 'singer') { hideFingering(); return; }
+  const v = voicing(c, shapeShift(), { open: TUNINGS.guitar, pick: choices.get(shapeChoiceKey(c, shapeShift())) });
+  if (!v) { hideFingering(); return; }
+  fgChord = c;
+  const other = el('button', { className: 'primary', type: 'button', textContent: 'Other fingering' });
+  other.onclick = () => pickFingering({ chord: c, label: cname(c), semitones: shapeShift(), open: TUNINGS.guitar, choices, onChange: () => showFingering(c) });
+  const close = el('button', { type: 'button', textContent: 'Close' });
+  close.onclick = hideFingering;
+  const pic = el('button', { type: 'button', className: 'fg-big', ariaLabel: 'Choose another fingering' }, guitarDiagram(v, 112));
+  pic.onclick = other.onclick;
+  pic.style.cssText = 'background:none;min-height:0;padding:0;border-radius:8px';
+  const b = el('b', { textContent: cname(c) });
+  b.className = 'chord';
+  b.style.setProperty('--h', hueOf(c));
+  fgCard.replaceChildren(b, pic, el('div', { className: 'row' }, other, close));
+  fgCard.hidden = false;
+}
+// capture phase: a chord tap shows its fingering instead of jumping to that line
+$('stage').addEventListener('click', (e) => {
+  const n = e.target.closest?.('.chord');
+  const hit = n && nodes.chords?.find((r) => r.el === n);
+  if (!hit) return;
+  e.stopPropagation();
+  showFingering(hit.c);
+}, true);
+document.addEventListener('pointerdown', (e) => { if (fgChord && !fgCard.contains(e.target) && !e.target.closest?.('.fg-pick, .chord')) hideFingering(); }, true);
 
 // Tap a lyric line or a bar to jump there, as on the desktop (follow modes ask the host).
 $('stage').addEventListener('click', (e) => {

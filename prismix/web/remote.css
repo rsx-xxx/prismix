@@ -367,3 +367,5 @@ html.split .stage { padding: 0 max(1.1rem, 6vw); }
 .ln.rest .cnt.tick { animation: rest-tick .32s ease-out; }
 @keyframes rest-tick { from { transform: scale(1.2); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .ln.rest .cnt.tick { animation: none; } }
+
+.chord { cursor: pointer; } /* a tap on a chord shows how to play it */

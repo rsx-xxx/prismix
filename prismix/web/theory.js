@@ -245,6 +245,29 @@ export function fingering(frets) {
 const SIMPLER = { 7: 'maj', maj7: 'maj', maj6: 'maj', min7: 'min', min6: 'min', mmaj7: 'min', m7b5: 'dim', dim7: 'dim' };
 export const simplify = (c) => (SIMPLER[c.q] ? { ...c, q: SIMPLER[c.q] } : c);
 
+// The movable shapes every guitarist reaches for, as frets relative to the root fret (null = muted): the E form has its
+// root on the low string, the A form on the 5th. A shape that is one of them is the "rational" way to play that chord.
+const FORMS = [
+  { rs: 0, q: { maj: [0, 2, 2, 1, 0, 0], min: [0, 2, 2, 0, 0, 0], 7: [0, 2, 0, 1, 0, 0], min7: [0, 2, 0, 0, 0, 0], maj7: [0, 2, 1, 1, 0, 0], sus4: [0, 2, 2, 2, 0, 0] } },
+  { rs: 2, q: { maj: [null, null, 0, 2, 3, 2], min: [null, null, 0, 2, 3, 1], 7: [null, null, 0, 2, 1, 2], min7: [null, null, 0, 2, 1, 1], maj7: [null, null, 0, 2, 2, 2], sus4: [null, null, 0, 2, 3, 3] } },
+  { rs: 1, q: { maj: [null, 0, 2, 2, 2, 0], min: [null, 0, 2, 2, 1, 0], 7: [null, 0, 2, 0, 2, 0], min7: [null, 0, 2, 0, 1, 0], maj7: [null, 0, 2, 1, 2, 0], sus4: [null, 0, 2, 2, 3, 0] } },
+];
+// The open-position chords every guitarist learns first (standard tuning): root pitch class : quality -> frets, low string first.
+const OPEN_CHORDS = new Map(Object.entries({
+  '0:maj': 'x32010', '0:7': 'x32310', '0:maj7': 'x32000',
+  '2:maj': 'xx0232', '2:min': 'xx0231', '2:7': 'xx0212', '2:maj7': 'xx0222', '2:min7': 'xx0211', '2:sus4': 'xx0233', '2:sus2': 'xx0230',
+  '4:maj': '022100', '4:min': '022000', '4:7': '020100', '4:maj7': '021100', '4:min7': '020000', '4:sus4': '022200',
+  '5:maj7': 'xx3210', '7:maj': '320003', '7:7': '320001', '7:maj7': '320002',
+  '9:maj': 'x02220', '9:min': 'x02210', '9:7': 'x02020', '9:maj7': 'x02120', '9:min7': 'x02010', '9:sus4': 'x02230', '9:sus2': 'x02200',
+  '11:7': 'x21202',
+}));
+const isForm = (frets, q) => FORMS.some(({ rs, q: shapes }) => {
+  const f = shapes[q];
+  if (!f || frets[rs] < 0) return false;
+  const d = frets[rs] - f[rs];
+  return d >= 0 && f.every((x, s) => (x === null ? frets[s] < 0 : frets[s] === x + d));
+});
+
 const shapeCache = new Map();
 /** All playable voicings of a chord (root pitch class + quality) on a guitar tuned to `open`, best first. Each has frets, base, fingers, barre, ease. */
 export function voicings(c, semitones = 0, open = TUNINGS.guitar) {
@@ -252,6 +275,7 @@ export function voicings(c, semitones = 0, open = TUNINGS.guitar) {
   const key = `${open.join(',')}|${root}:${c.q}`;
   if (shapeCache.has(key)) return shapeCache.get(key);
   const tones = new Set((CHORD_TONES[c.q] ?? CHORD_TONES.maj).map((i) => mod12(root + i)));
+  const standard = open.join() === TUNINGS.guitar.join();
   const seen = new Map();
   for (let base = 0; base <= 10; base++) {
     const hi = base + 3;
@@ -283,8 +307,18 @@ export function voicings(c, semitones = 0, open = TUNINGS.guitar) {
       const span = pressed.length ? Math.max(...pressed) - Math.min(...pressed) : 0;
       // musical quality (full, rooted) and playing effort (fingers, barre, stretch, height up the neck)
       const sound = missing * 6 + bassOk + muted * 0.5 + inner * 3.5;
+      const toneList = CHORD_TONES[c.q] ?? CHORD_TONES.maj;
+      const third = mod12(root + toneList[1]), fifth = mod12(root + (toneList[2] ?? 7));
+      const high = pressed.length ? Math.max(...pressed) : 0, opens = frets.filter((f) => f === 0).length;
+      // "convenient": a full chord (third always sounding), the root in the bass, whole strings played in a row, the hand low
+      // and compact, open strings only where the hand is near the nut, and the classic movable shapes preferred
+      const lacking = [...tones].filter((t) => !cover.has(t) && !(tones.size >= 4 && t === fifth)).length; // a seventh chord may leave out its fifth
+      const convenient = lacking * 8 + (cover.has(third) ? 0 : 10) + (sounding[lowest] === root ? 0 : sounding[lowest] === fifth ? 2.5 : 6)
+        + muted * 0.7 + (played.length < 5 ? 3 : 0) + inner * 8 + fg.count * 1.2 + (fg.barre ? 2 : 0) + span * 0.9
+        + (pressed.length ? Math.min(...pressed) * 0.5 : 0) + high * 0.12 + (high >= 5 && opens ? 6 : 0) - opens * 0.35
+        - (isForm(frets, c.q) ? 5 : 0) - (standard && OPEN_CHORDS.get(`${root}:${c.q}`) === id.replaceAll('-1', 'x').replaceAll(',', '') ? 9 : 0);
       const effort = fg.count * 1.2 + (fg.barre ? 3.5 : 0) + span * 0.8 + (pressed.length ? Math.min(...pressed) * 0.35 : 0);
-      seen.set(id, { frets: [...frets], base: base <= 1 ? 1 : base, ...fg, sound, effort, ease: sound + effort * 1.6, rank: sound + effort * 0.25 });
+      seen.set(id, { frets: [...frets], base: base <= 1 ? 1 : base, ...fg, sound, effort, ease: sound + effort * 1.6, rank: convenient });
     };
     rec(0);
   }
@@ -293,11 +327,22 @@ export function voicings(c, semitones = 0, open = TUNINGS.guitar) {
   return list;
 }
 
-/** One voicing: the best-sounding by default, the least effort with `easy`; `alt` steps through the alternatives. */
-export function voicing(c, semitones = 0, { easy = false, alt = 0, open } = {}) {
-  const list = [...voicings(c, semitones, open)].sort((a, b) => (easy ? a.ease - b.ease : a.rank - b.rank));
-  return list[alt % Math.max(list.length, 1)] ?? null;
+/** A shape's identity: its frets, low string first, e.g. "-1,3,2,0,1,0". */
+export const voicingId = (v) => v.frets.join(',');
+
+/** Every voicing, the most convenient first (or the least effort first with `easy`). */
+export function rankedVoicings(c, semitones = 0, { easy = false, open } = {}) {
+  return [...voicings(c, semitones, open)].sort((a, b) => (easy ? a.ease - b.ease : a.rank - b.rank));
 }
+
+/** One voicing: the most convenient by default, the least effort with `easy`; `pick` is a shape the player chose (see voicingId), `alt` steps through the alternatives. */
+export function voicing(c, semitones = 0, { easy = false, alt = 0, open, pick = null } = {}) {
+  const list = rankedVoicings(c, semitones, { easy, open });
+  return (pick && list.find((v) => voicingId(v) === pick)) || list[alt % Math.max(list.length, 1)] || null;
+}
+
+/** The key a player's choice of fingering is remembered under: the chord as played (root and quality) on that tuning, so it holds in every song and key. */
+export const shapeChoiceKey = (c, semitones = 0, open = TUNINGS.guitar) => `${open.join(',')}|${mod12(c.r + semitones)}:${c.q}`;
 
 export const voicingCount = (c, semitones = 0, open) => voicings(c, semitones, open).length;
 

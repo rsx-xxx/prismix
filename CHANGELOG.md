@@ -2,6 +2,16 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.88.0
+
+Chord fingerings are now the ones a guitarist would actually pick. The default shape for every chord is the most convenient full one, not a simplified one: the classic open chords (C, D, E, G, A, Am, Em, E7, G7, C7, Fmaj7...), the E and A barre shapes where no open chord exists (F, Bm, Gm, B♭...), the root in the bass, no stray open strings high on the neck. Before, some chords came out as odd high-fret shapes.
+
+Click a chord to choose how to play it. A window offers the other ways, the most convenient first; tap one and it is used for that chord in every song and key, and remembered after a restart ("Use the suggested one" undoes it). On the computer it works from the chord diagrams and from the chord now playing; on the phone, tap any chord in the lyrics, the chart or the tab to see its fingering, and tap the diagram to choose another way (the phone's capo is taken into account).
+
+Your name and part are remembered when you join a rehearsal. The computer's window and the phone apps no longer ask for them again on the next start or on another computer; the name is prefilled and a returning player goes straight in.
+
+The app opens the way you last played, not the main menu. On the computer, a band you had joined is reopened at start; on Android the last host, the band cloud or the saved songs is reopened. Only if that cannot be reached (host off, no network, cloud down) does the main menu show.
+
 ## 0.87.2
 
 "Keep voices natural when transposing" is now off by default. With it on, changing the key could make the stems sound smeared and messy; it is still one switch away for songs where a voice needs it. Songs that already saved the switch as on keep it on.

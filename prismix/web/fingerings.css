@@ -1,0 +1,25 @@
+/* The "choose how to play this chord" picker, shared by the computer page and the phone page. */
+.fg-pick { --fg-bg: var(--surface, #1c1a18); --fg-ink: var(--text, var(--ink, #f3f0e9)); --fg-line: var(--line, #2f2c28); --fg-hi: var(--accent, #ff9a3d);
+  width: min(94vw, 420px); max-height: 88vh; overflow: auto; padding: 14px; border: 1px solid var(--fg-line); border-radius: 18px; background: var(--fg-bg); color: var(--fg-ink); }
+.fg-pick::backdrop { background: rgb(0 0 0 / .55); }
+.fg-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.fg-pick-x { width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 24px; cursor: pointer; }
+.fg-pick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fg-opt { display: grid; justify-items: center; gap: 2px; padding: 8px 4px 6px; min-height: 48px; border: 1px solid var(--fg-line); border-radius: 12px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.fg-opt svg { width: 72px; height: auto; color: var(--fg-ink); }
+.fg-opt .finger { fill: var(--fg-bg); }
+.fg-opt small { min-height: 1.2em; font-size: 11px; opacity: .7; }
+.fg-opt.on { border-color: var(--fg-hi); box-shadow: 0 0 0 2px var(--fg-hi); }
+.fg-pick-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 13px; opacity: .85; }
+.fg-pick-reset { min-height: 40px; padding: 0 12px; border: 1px solid var(--fg-line); border-radius: 999px; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+
+/* the phone's chord tap: one big diagram, tap it to choose another */
+.fg-card { position: fixed; inset: auto 0 0 0; z-index: 60; margin: 0 auto; width: min(94vw, 360px); margin-bottom: max(14px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 6px;
+  padding: 14px 16px 12px; border-radius: 20px; background: var(--surface, #1c1a18); color: var(--ink, #f3f0e9); border: 1px solid var(--line, #2f2c28); box-shadow: 0 18px 40px -12px rgb(0 0 0 / .6); }
+.fg-card[hidden] { display: none; }
+.fg-card b { font-size: 1.3rem; }
+.fg-card svg { width: 112px; height: auto; color: var(--ink, #f3f0e9); }
+.fg-card .finger { fill: var(--surface, #1c1a18); }
+.fg-card .row { display: flex; gap: 8px; }
+.fg-card button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface-2, #272421); color: inherit; font: inherit; font-weight: 650; cursor: pointer; }
+.fg-card button.primary { background: var(--accent, #ff9a3d); color: var(--on-accent, #1d1006); }

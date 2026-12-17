@@ -168,7 +168,38 @@ public class Main extends Activity {
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         bindWifi();
-        open(getIntent());
+        Intent first = getIntent();
+        boolean plain = first == null || (first.getData() == null && first.getStringExtra(JOIN) == null);
+        if (!(plain && resume())) open(first);
+    }
+
+    /** True while the last way of playing is being reopened by itself: if it cannot be, the main menu shows instead of that mode's own error. */
+    private boolean resuming;
+
+    /**
+     * A plain start opens what was used last (a host, the band cloud or the saved songs) instead of the main menu. Anything that
+     * cannot be reached (host gone, cloud down, nothing saved) falls through to the menu, which searches for hosts as before.
+     */
+    private boolean resume() {
+        String mode = prefs.getString("mode", "");
+        if ("host".equals(mode)) {
+            String a = prefs.getString("host", "");
+            if (a.isEmpty() || !isLocal(a)) return false;
+            go(a); // a host that does not answer lands on the menu by itself
+            return true;
+        }
+        if ("cloud".equals(mode)) {
+            Cloud.Credential c = Cloud.load(prefs);
+            if (c == null) return false;
+            resuming = true;
+            openCloud(c);
+            return true;
+        }
+        if ("offline".equals(mode) && Offline.list(getApplicationContext()).length() > 0) {
+            goOffline();
+            return true;
+        }
+        return false;
     }
 
     /** Pins this process to the Wi-Fi network: a VPN owns the default route, but the host is on the local network. */
@@ -591,7 +622,7 @@ public class Main extends Activity {
         @Override
         public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (!r.isForMainFrame()) return;
-            if (m.cloudMode) m.showCloud("The cloud is not answering"); // the cloud is not a host to search for
+            if (m.cloudMode) m.cloudDown(); // the cloud is not a host to search for
             else m.discover(); // host moved or went away: look again
         }
     }
@@ -838,6 +869,7 @@ public class Main extends Activity {
     }
 
     private void goOffline() {
+        prefs.edit().putString("mode", "offline").apply();
         cloudMode = false;
         nearby.stop();
         clearSuggestion();
@@ -1048,8 +1080,15 @@ public class Main extends Activity {
         }, "cloud-login").start());
     }
 
+    /** The cloud did not answer: its own screen, unless it was opened by itself at start, then the main menu. */
+    private void cloudDown() {
+        if (resuming) { resuming = false; discover(); return; }
+        showCloud("The cloud is not answering");
+    }
+
     /** The player page is the app's own; its data comes from the cloud through CloudApi. */
     private void openCloud(final Cloud.Credential c) {
+        prefs.edit().putString("mode", "cloud").apply();
         stopSearch();
         final int g = ++gen;
         screen("Opening " + c.title() + "…", c.host());
@@ -1064,7 +1103,7 @@ public class Main extends Activity {
             if (g != gen) return;
             web.stopLoading();
             web.loadUrl("https://" + CloudApi.HOST + "/remote");
-            ui.postDelayed(() -> { if (g == gen && connecting) { connecting = false; showCloud("The cloud is not answering"); } }, 20000);
+            ui.postDelayed(() -> { if (g == gen && connecting) { connecting = false; cloudDown(); } }, 20000);
         });
     }
 
@@ -1229,7 +1268,7 @@ public class Main extends Activity {
             ui.post(() -> {
                 if (g != gen) return;
                 if (seen == null) { connecting = false; discover(); return; } // not there (any more): look again
-                SharedPreferences.Editor ed = prefs.edit().putString("host", a).putString("name", seen.name);
+                SharedPreferences.Editor ed = prefs.edit().putString("host", a).putString("name", seen.name).putString("mode", "host");
                 try {
                     JSONObject hist = history();
                     hist.put(seen.id, new JSONObject().put("name", seen.name).put("addr", a).put("last", System.currentTimeMillis()));
@@ -1245,6 +1284,7 @@ public class Main extends Activity {
     private void reveal() {
         if (!connecting) return;
         connecting = false;
+        resuming = false;
         scroll.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
         if (cloudMode) nearby.watch();
