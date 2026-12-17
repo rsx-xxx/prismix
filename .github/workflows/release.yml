@@ -154,7 +154,8 @@ jobs:
   build-ios:
     # Unsigned IPA: AltStore / SideStore / Sideloadly sign it on the phone with the installer's free Apple ID.
     needs: test
-    runs-on: macos-latest
+    # Not macos-latest: the Apple Silicon pool is often out of capacity and the job then never starts. swiftc cross-builds the arm64 iOS app from an Intel runner just the same.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7
       - name: Build IPA and AltStore source
@@ -171,6 +172,8 @@ jobs:
   # Tag pushes get a versioned release; everything else updates a rolling 'latest' release.
   release:
     needs: [build-windows, build-mac, build-android, build-ios]
+    # The desktop and Android builds are what an update needs: a missing iPhone build (runner shortage) must not block the release.
+    if: ${{ !cancelled() && needs.build-windows.result == 'success' && needs.build-mac.result == 'success' && needs.build-android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

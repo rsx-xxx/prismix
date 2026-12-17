@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.89.1
+
+The release build no longer gets stuck. 0.88.0 and 0.89.0 were never published because GitHub had no free Apple Silicon runner for the iPhone build and the whole release waited on it. The iPhone app now builds on a different runner pool, and a missing iPhone build can no longer block the Windows, Mac and Android release. Everything from 0.88.0 and 0.89.0 (chord fingerings to choose, the split engine that fits the computer) is in this release.
+
 ## 0.89.0
 
 Stem splitting now fits the computer. On first start Prismix checks the machine (graphics card or Apple chip, processor cores, memory) and picks how songs are split by default: Deep (6 stems, every window averaged four times) on a fast graphics card, Balanced (6 stems, one pass) on a typical Mac or PC, Light (4 stems, quickest, easy on memory) on a small or older computer, and never the 6-stem model when memory is too short for it. Auto takes the best choice that splits a typical song in about eight minutes at most, and it learns the real speed of the computer as songs are split.
