@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.87.2
+
+"Keep voices natural when transposing" is now off by default. With it on, changing the key could make the stems sound smeared and messy; it is still one switch away for songs where a voice needs it. Songs that already saved the switch as on keep it on.
+
 ## 0.87.1
 
 Chord sheets for Russian songs are found again. A song whose channel is written in Latin letters (Leonid Agutin) was rejected because amdm.ru and Ultimate Guitar list it in Cyrillic (Леонид Агутин); artists are now compared across both spellings, a near-exact title is enough when the name cannot be compared, and when searching "artist title" finds nothing the title alone and then the artist alone are tried.

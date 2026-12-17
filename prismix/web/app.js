@@ -1173,7 +1173,7 @@ function applyPrefs(p) {
   player.setTempo(p.tempo || 1);
   player.setSemitones(p.semitones ?? 0);
   player.setCents(p.cents ?? 0);
-  player.setFormants(p.formants ?? true);
+  player.setFormants(p.formants ?? false);
   for (const s of player.stems) {
     if (p.vol?.[s.name] != null) s.volume = p.vol[s.name];
     if (p.mute) s.muted = p.mute.includes(s.name); // no saved mix: keep the default (vocals muted)

@@ -17,7 +17,7 @@ export class StemPlayer extends EventTarget {
     this.chordLock = true; // locked: chords and tab follow the audio's key; unlocked: only chordKey moves them
     this.chordKey = 0; // unlocked: the key the chords and tab are read in (semitones from the original); the sound does not move
     this.cents = 0;
-    this.formants = true;
+    this.formants = false;
     this.loop = null; // {a, b} seconds
     this.following = false; // rehearsal follow: the stretch engine stays on so the rate can track a live drummer
     this.playing = false;
