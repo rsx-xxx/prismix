@@ -88,6 +88,7 @@ const S = {
   localTrack: null,
   lat: store.lat || 0, // ms
   solo: { tempo: 1, semitones: 0, chord: 0, lock: true },
+  capo: 0, // this phone's own capo for the open song: never taken from the host, and each song keeps its own
 };
 const serverNow = () => Date.now() + S.offset;
 
@@ -248,6 +249,8 @@ const semis = () => (S.mode === 'solo' ? S.solo.semitones : S.host?.semitones ??
 const chordLock = () => (S.mode === 'solo' ? S.solo.lock : S.host?.chordLock ?? true);
 /** Semitones the chords are read from the original key: with the audio while locked, else only the chord key. */
 const chordShift = () => (chordLock() ? semis() : chordKey());
+/** What the written shapes sit below the sounding chords: the capo lowers what is fretted. */
+const shapeShift = () => chordShift() - S.capo;
 const masterLevel = () => (S.mode === 'follow' ? S.host?.master ?? 1 : store.master ?? 1);
 
 // ── track data ──
@@ -281,6 +284,7 @@ async function loadTrack(id, model) {
   const mine = ++loadToken;
   S.track = null;
   S.fail = null;
+  S.capo = clamp(Number(store.capos?.[id]) || 0, 0, 7);
   S.view = store.view || 'lyrics'; // chrome() falls back to lyrics for a song without a tab: the next song gets the chosen view back
   stickers.load();
   $('title').textContent = 'Loading…';
@@ -350,8 +354,8 @@ async function loadTrack(id, model) {
 }
 
 // ── rendering ──
-const flats = () => S.track?.structure && useFlats(S.track.structure.key, chordShift());
-const cname = (c) => chordName(c, chordShift(), flats());
+const flats = () => S.track?.structure && useFlats(S.track.structure.key, shapeShift());
+const cname = (c) => chordName(c, shapeShift(), flats());
 const hueOf = (c) => chordPaint(c, chordShift()).hue;
 function pill(c, i) {
   const e = el('span', { className: 'chord', textContent: cname(c) });
@@ -446,7 +450,7 @@ function chrome() {
 }
 
 function render() {
-  last = { semis: chordShift() };
+  last = { semis: shapeShift() };
   nodes.at?.api.destroy();
   nodes = { chords: [] };
   const stage = $('stage');
@@ -662,7 +666,7 @@ function renderNotation(stage, t, part) {
   const diffs = bars.slice(1).map((b, i) => b - bars[i]).sort((a, b) => a - b);
   const bpb = diffs.length ? diffs[diffs.length >> 1] : 4;
   const barEnd = (j) => bars[j + 1] ?? bars[j] + bpb;
-  const tex = toAlphaTex(transposeFrets(part, chordShift()), {
+  const tex = toAlphaTex(transposeFrets(part, shapeShift()), {
     title: tab.title, artist: tab.artist, bpm: st.bpm,
     chords: (i) => {
       if (!S.tabChords) return [];
@@ -837,6 +841,12 @@ function update() {
   const tp = Math.round(tempo() * 100), sm = semis(), ck = chordKey();
   const st0 = t?.structure, bpm = st0?.bpm ? Math.round(st0.bpm * tp / 100) : 0, kn = st0?.key ? keyName(st0.key, sm) : '';
   const cl = chordLock(), tuneKey = `${tp}|${sm}|${bpm}|${kn}|${ck}|${cl}`;
+  if (last.capo !== S.capo) {
+    last.capo = S.capo;
+    $('cp-out').textContent = S.capo ? `fret ${S.capo}` : 'off';
+    $('cp-down').disabled = $('cp-reset').disabled = !S.capo;
+    $('cp-up').disabled = S.capo >= 7;
+  }
   if (last.tune !== tuneKey) {
     last.tune = tuneKey;
     $('tune-v').textContent = `${tp}% · ${sm > 0 ? '+' : ''}${sm}`;
@@ -859,8 +869,8 @@ function update() {
   const wb = barNo > 0 ? String(barNo) : '–', wc = ci >= 0 && bi >= 0 ? cname(t.chords[ci]) : '';
   if (last.wb !== wb) { $('w-bar').textContent = wb; last.wb = wb; }
   if (last.wc !== wc) { $('w-chord').textContent = wc; last.wc = wc; }
-  if (last.semis !== chordShift() && nodes.at) { render(); return; } // the notation is drawn in the key it is read in
-  if (last.semis !== chordShift()) { relabel(); last.semis = chordShift(); last.wc = null; }
+  if (last.semis !== shapeShift() && nodes.at) { render(); return; } // the notation is drawn in the key it is read in
+  if (last.semis !== shapeShift()) { relabel(); last.semis = shapeShift(); last.wc = null; }
 
   if (S.view === 'lyrics' && nodes.lines) {
     const synced = !!t.lyrics?.synced;
@@ -971,6 +981,12 @@ const act = {
   chordLock: (on) => {
     if (S.mode === 'solo') { if (!on) S.solo.chord = S.solo.semitones; S.solo.lock = on; relabel(); last.semis = null; last.tune = null; } else send('chordlock', on);
   },
+  capo: (v) => {
+    S.capo = clamp(Math.round(v), 0, 7);
+    const id = S.track?.id;
+    if (id) { store.capos = { ...store.capos, [id]: S.capo || undefined }; save(); }
+    relabel(); last.semis = null;
+  },
   master: (v) => {
     v = clamp(v, 0, 1);
     if (S.mode === 'follow') send('master', v); else { store.master = v; save(); S.local?.setMaster(v); }
@@ -990,6 +1006,9 @@ $('c-reset').onclick = () => act.chord(0);
 $('m-range').oninput = throttle((e) => { e.target.style.setProperty('--p', `${e.target.value}%`); $('m-out').textContent = `${e.target.value}%`; act.master(e.target.value / 100); }, 60);
 $('m-range').onchange = (e) => act.master(e.target.value / 100);
 $('c-lock').onclick = () => act.chordLock(!chordLock());
+$('cp-down').onclick = () => act.capo(S.capo - 1);
+$('cp-up').onclick = () => act.capo(S.capo + 1);
+$('cp-reset').onclick = () => act.capo(0);
 $('c-down').onclick = () => act.chord(chordKey() - 1);
 $('c-up').onclick = () => act.chord(chordKey() + 1);
 $('k-reset').onclick = () => act.key(0);
@@ -1629,7 +1648,7 @@ async function setMode(mode) {
     }
     if (mode === 'listen') { claimSpeaker(); syncLocal(true); }
   }
-  last = { semis: chordShift() };
+  last = { semis: shapeShift() };
 }
 
 async function ensureLocal() {

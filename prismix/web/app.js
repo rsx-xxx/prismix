@@ -1169,10 +1169,11 @@ window.addEventListener('resize', () => {
 });
 
 function applyPrefs(p) {
-  if (p.tempo) player.setTempo(p.tempo);
-  if (p.semitones != null) player.setSemitones(p.semitones);
-  if (p.cents != null) player.setCents(p.cents);
-  if (p.formants != null) player.setFormants(p.formants);
+  // Every song starts from its own saved state, or from the plain song: the last song's speed, key and tuning never carry over.
+  player.setTempo(p.tempo || 1);
+  player.setSemitones(p.semitones ?? 0);
+  player.setCents(p.cents ?? 0);
+  player.setFormants(p.formants ?? true);
   for (const s of player.stems) {
     if (p.vol?.[s.name] != null) s.volume = p.vol[s.name];
     if (p.mute) s.muted = p.mute.includes(s.name); // no saved mix: keep the default (vocals muted)

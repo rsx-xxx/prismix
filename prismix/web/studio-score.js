@@ -29,8 +29,11 @@ export function createScore({ player, api, notice, onSetup }) {
   let last = { bar: -2, beat: -2, chord: -2 };
   const flag = (k, dflt) => { try { const v = localStorage.getItem(`stems:sc-${k}`); return v === null ? dflt : v === '1'; } catch { return dflt; } };
   const opts = { easy: flag('easy', false), simple: flag('simple', false), useTab: flag('useTab', true), hover: flag('hover', true) };
-  const loadCapoMode = () => { try { return localStorage.getItem('stems:sc-capoMode') || 'off'; } catch { return 'off'; } };
-  let capoMode = loadCapoMode(); // 'off' | 'auto' | '1'..'7'
+  // The capo belongs to the song: each one remembers its own, and a new song starts without (never the last song's).
+  const capoKey = (id) => `stems:capo:${id}`;
+  const loadCapoMode = (id) => { try { return localStorage.getItem(capoKey(id)) || 'off'; } catch { return 'off'; } };
+  const saveCapoMode = () => { try { if (cur) localStorage.setItem(capoKey(cur.id), capoMode); } catch { /* ignore */ } };
+  let capoMode = 'off'; // 'off' | 'auto' | '1'..'7'
   const alts = new Map(); // chord shape -> which alternative fingering is showing
   const remember = (k) => { try { localStorage.setItem(`stems:sc-${k}`, opts[k] ? '1' : '0'); } catch { /* ignore */ } };
 
@@ -78,6 +81,7 @@ export function createScore({ player, api, notice, onSetup }) {
   async function open(id, model, meta, token, stillCurrent) {
     close();
     cur = { id, model, meta, data: null, bars: [], beats: [] };
+    capoMode = loadCapoMode(id);
     $('score').hidden = false;
     const [structure, tabs] = await Promise.all([get(`/media/${id}/structure.json`), get(`/media/${id}/tabs.json`)]);
     if (!stillCurrent(token) || !cur || cur.id !== id) return;
@@ -613,7 +617,7 @@ export function createScore({ player, api, notice, onSetup }) {
     for (let k = 1; k <= 7; k++) add(String(k), `Capo ${k}${saved[k] > 0.02 ? ` · ${Math.round(saved[k] * 100)}% easier` : saved[k] < -0.02 ? ' · harder' : ''}`);
     sel.addEventListener('change', () => {
       capoMode = sel.value;
-      try { localStorage.setItem('stems:sc-capoMode', capoMode); } catch { /* ignore */ }
+      saveCapoMode();
       renderAll();
     });
     const box = el('span', { className: 'capo-pick' }, sel);
@@ -622,7 +626,7 @@ export function createScore({ player, api, notice, onSetup }) {
       box.append(el('span', { className: 'muted', textContent: `Play these shapes with the capo on fret ${active}; it sounds in the original key` }));
     } else if (info.capo && capoMode === 'off') {
       const use = el('button', { type: 'button', className: 'btn small ghost', textContent: `Capo ${info.capo} would be ${Math.round(info.saved * 100)}% easier. Use it` });
-      use.addEventListener('click', () => { capoMode = String(info.capo); try { localStorage.setItem('stems:sc-capoMode', capoMode); } catch { /* ignore */ } renderAll(); });
+      use.addEventListener('click', () => { capoMode = String(info.capo); saveCapoMode(); renderAll(); });
       box.append(use);
     }
     return box;

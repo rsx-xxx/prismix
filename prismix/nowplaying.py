@@ -14,13 +14,13 @@ class NowPlaying:
     """Exposed to the page as window.pywebview.api (js_api); `window` is the pywebview window used to call the page back."""
 
     def __init__(self) -> None:
-        self.window = None
+        self._window = None  # underscore: pywebview walks a js_api object's public attributes, and a window in there sends it round in circles
 
     def pick_folder(self) -> str:
         """The desktop folder chooser; '' when cancelled."""
         import webview
 
-        got = self.window.create_file_dialog(webview.FOLDER_DIALOG) if self.window else None
+        got = self._window.create_file_dialog(webview.FOLDER_DIALOG) if self._window else None
         return str(got[0]) if got else ""
 
     def now_playing(self, title: str, artist: str, playing: bool, pos: float, dur: float, rate: float, art: str = "") -> bool:
@@ -93,8 +93,8 @@ class NowPlaying:
             pass
 
     def _call(self, op: str, arg: float = 0) -> int:
-        if self.window:
-            self.window.evaluate_js(f"window.__media && window.__media({op!r}, {arg})")
+        if self._window:
+            self._window.evaluate_js(f"window.__media && window.__media({op!r}, {arg})")
         return 0  # MPRemoteCommandHandlerStatusSuccess
 
     def _remote(self) -> None:

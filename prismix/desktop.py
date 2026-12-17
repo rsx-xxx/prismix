@@ -27,6 +27,39 @@ _handler = None  # the Apple event handler must outlive main()
 RUNNING = DATA_DIR / "running.json"  # where the open app can be reached: a second launch hands its link over instead of opening again
 
 
+def ensure_streams() -> None:
+    """A windowed Windows build has no console: sys.stdout, stderr and stdin are None, and the first library that prints
+    (a progress bar, yt-dlp, a warning) dies with AttributeError. Give them somewhere to go; output lands in a log file."""
+    if sys.stdout is None or sys.stderr is None:
+        try:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            sink = open(DATA_DIR / "prismix-console.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115 - lives as long as the app
+        except OSError:
+            sink = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+        sys.stdout = sys.stdout or sink
+        sys.stderr = sys.stderr or sink
+    if sys.stdin is None:
+        sys.stdin = open(os.devnull, encoding="utf-8")  # noqa: SIM115
+
+
+def quiet_children() -> None:
+    """Windows only. A child process started without stdin from a windowed app fails with 'The handle is invalid', and every
+    ffmpeg run would flash a console window. Make 'no stdin, no window' the default for everything this app starts."""
+    if sys.platform != "win32":
+        return
+    import subprocess
+
+    plain = subprocess.Popen.__init__
+
+    def init(self, *args, **kwargs):
+        if len(args) < 4 and kwargs.get("stdin") is None:
+            kwargs["stdin"] = subprocess.DEVNULL
+        kwargs["creationflags"] = kwargs.get("creationflags", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        plain(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = init
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -178,6 +211,12 @@ def _watch_links() -> None:
 
 
 def _window_ready(url: str = "") -> None:
+    try:
+        import webview
+
+        logging.getLogger(__name__).info("web view backend: %s", getattr(webview.guilib, "__name__", webview.guilib))  # MSHTML here means no WebView2 runtime
+    except Exception:  # noqa: BLE001 - only a log line
+        pass
     if url:
         from . import menubar
 
@@ -191,6 +230,8 @@ def main() -> None:
         selftest()
         return
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    ensure_streams()
+    quiet_children()
     links = [a for a in sys.argv[1:] if a.startswith(SCHEME)]
     if links and forward_to_running(links):
         return
@@ -218,7 +259,7 @@ def main() -> None:
 
         api = NowPlaying()
         _window = webview.create_window(TITLE, url, width=1280, height=840, min_size=(900, 600), js_api=api)
-        api.window = _window
+        api._window = _window
         webview.start(_window_ready, url)
     except Exception:
         logging.getLogger(__name__).exception("native window unavailable, opening the browser")
@@ -234,6 +275,9 @@ def main() -> None:
     server.should_exit = True
     if lan_server:
         lan_server.should_exit = True
+    if sys.platform == "win32":
+        logging.shutdown()
+        os._exit(0)  # threads of the model runtime would otherwise keep an invisible Prismix.exe alive after the window closed
 
 
 if __name__ == "__main__":

@@ -610,3 +610,29 @@ def test_second_launch_forwards_its_link_and_stale_files_are_ignored(tmp_path, m
     monkeypatch.setattr(httpx, "post", fake_post)
     assert desktop.forward_to_running(["prismix://join?t=x", "prismix://song/dQw4w9WgXcQ"]) is True
     assert [p[0] for p in posted] == ["http://127.0.0.1:9/api/app-link"] * 2
+
+
+# ── the windowed desktop build ──
+
+def test_a_windowed_build_gets_streams_to_print_to(tmp_path, monkeypatch):
+    import sys
+
+    from prismix import desktop
+
+    monkeypatch.setattr(desktop, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    monkeypatch.setattr(sys, "stdin", None)
+    desktop.ensure_streams()
+    print("Привет")
+    print("warn", file=sys.stderr)
+    sys.stdout.flush()
+    assert "Привет" in (tmp_path / "prismix-console.log").read_text("utf-8")
+    assert sys.stdin.read() == ""
+    sys.stdout.close()  # the sink is ours; the real streams come back with monkeypatch
+
+
+def test_the_js_api_exposes_no_public_window():
+    from prismix.nowplaying import NowPlaying
+
+    assert not [n for n in vars(NowPlaying()) if not n.startswith("_")]

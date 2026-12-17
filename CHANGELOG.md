@@ -2,6 +2,14 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.85.0
+
+The phone page has its own capo: a Capo control (frets 1 to 7) next to the key controls changes the chord names and the tab shapes on that phone only, never on the computer, and each song keeps its own capo on the phone. The computer's capo is also kept per song now; it used to be one setting for every song.
+
+Songs no longer inherit each other's settings: opening a song starts it from its own saved speed, key, fine tuning and capo, or from the plain song when it has none, instead of keeping whatever the previous song was set to.
+
+Windows: the app has no console, so anything that printed (download progress, library warnings) or started a helper program (ffmpeg) could fail with "handle is invalid" or flash a window. Output now goes to a log file in the app's data folder, helpers start without stdin or a window, and the process exits when the window closes instead of lingering. The native bridge no longer holds the window object, which could send the Windows web view round in circles at start. The log now names the web view in use.
+
 ## 0.84.0
 
 Signing in to the band cloud no longer needs a long link: a member can type a short join code (like K7M2-QX9P) instead. Any signed-in member makes one with "Make a code" on the computer or in the Android app, or the admin with `bandctl add-code`; a code works once, for a week, and the cloud stores it only hashed. The computer, the Android app and the web player all accept a code or a link in the same field. This needs the cloud server updated (`bandauth.py` and the Caddyfile route for `/api/v1/redeem`); links keep working on both old and new servers.
