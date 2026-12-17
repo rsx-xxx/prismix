@@ -251,6 +251,8 @@ const chordLock = () => (S.mode === 'solo' ? S.solo.lock : S.host?.chordLock ?? 
 const chordShift = () => (chordLock() ? semis() : chordKey());
 /** What the written shapes sit below the sounding chords: the capo lowers what is fretted. */
 const shapeShift = () => chordShift() - S.capo;
+/** What the tab is written in: the capo moves it only when this phone's "Tab follows capo" is on. */
+const tabShift = () => shapeShift() + (store.tabCapo ? 0 : S.capo);
 const masterLevel = () => (S.mode === 'follow' ? S.host?.master ?? 1 : store.master ?? 1);
 
 // ── track data ──
@@ -450,7 +452,7 @@ function chrome() {
 }
 
 function render() {
-  last = { semis: shapeShift() };
+  last = { semis: tabShift() };
   nodes.at?.api.destroy();
   nodes = { chords: [] };
   const stage = $('stage');
@@ -666,7 +668,7 @@ function renderNotation(stage, t, part) {
   const diffs = bars.slice(1).map((b, i) => b - bars[i]).sort((a, b) => a - b);
   const bpb = diffs.length ? diffs[diffs.length >> 1] : 4;
   const barEnd = (j) => bars[j + 1] ?? bars[j] + bpb;
-  const tex = toAlphaTex(transposeFrets(part, shapeShift()), {
+  const tex = toAlphaTex(transposeFrets(part, tabShift()), {
     title: tab.title, artist: tab.artist, bpm: st.bpm,
     chords: (i) => {
       if (!S.tabChords) return [];
@@ -869,8 +871,8 @@ function update() {
   const wb = barNo > 0 ? String(barNo) : '–', wc = ci >= 0 && bi >= 0 ? cname(t.chords[ci]) : '';
   if (last.wb !== wb) { $('w-bar').textContent = wb; last.wb = wb; }
   if (last.wc !== wc) { $('w-chord').textContent = wc; last.wc = wc; }
-  if (last.semis !== shapeShift() && nodes.at) { render(); return; } // the notation is drawn in the key it is read in
-  if (last.semis !== shapeShift()) { relabel(); last.semis = shapeShift(); last.wc = null; }
+  if (last.semis !== tabShift() && nodes.at) { render(); return; } // the notation is drawn in the key it is read in
+  if (last.semis !== tabShift()) { relabel(); last.semis = tabShift(); last.wc = null; }
 
   if (S.view === 'lyrics' && nodes.lines) {
     const synced = !!t.lyrics?.synced;
@@ -1039,6 +1041,8 @@ $('with-chords').onchange = (e) => {
   save();
   render();
 };
+$('tab-capo').checked = !!store.tabCapo;
+$('tab-capo').onchange = (e) => { store.tabCapo = e.target.checked; save(); last.semis = null; };
 $('tab-part').onclick = (e) => {
   const k = e.target.dataset?.kind, tab = S.track?.tab;
   if (!k || !tab || tab.tracks[S.part]?.kind === k) return;
@@ -1648,7 +1652,7 @@ async function setMode(mode) {
     }
     if (mode === 'listen') { claimSpeaker(); syncLocal(true); }
   }
-  last = { semis: shapeShift() };
+  last = { semis: tabShift() };
 }
 
 async function ensureLocal() {

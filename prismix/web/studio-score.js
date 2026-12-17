@@ -28,7 +28,7 @@ export function createScore({ player, api, notice, onSetup }) {
   let renderToken = 0;
   let last = { bar: -2, beat: -2, chord: -2 };
   const flag = (k, dflt) => { try { const v = localStorage.getItem(`stems:sc-${k}`); return v === null ? dflt : v === '1'; } catch { return dflt; } };
-  const opts = { easy: flag('easy', false), simple: flag('simple', false), useTab: flag('useTab', true), hover: flag('hover', true), smooth: flag('smooth', true), lh: flag('lh', true) };
+  const opts = { easy: flag('easy', false), simple: flag('simple', false), useTab: flag('useTab', true), hover: flag('hover', true), smooth: flag('smooth', true), lh: flag('lh', true), tabCapo: flag('tabCapo', false) };
   // The capo belongs to the song: each one remembers its own, and a new song starts without (never the last song's).
   const capoKey = (id) => `stems:capo:${id}`;
   const loadCapoMode = (id) => { try { return localStorage.getItem(capoKey(id)) || 'off'; } catch { return 'off'; } };
@@ -42,6 +42,8 @@ export function createScore({ player, api, notice, onSetup }) {
   const shape = () => shapeTuning(tuning);
   /** Semitones the written shapes sit from the sounding chords: capo and a down-tuned guitar both lower what you fret. */
   const shapeShift = () => shift() - capoFret() + shape().down;
+  /** The tab is read in the sounding key by default: the capo moves it only when "Tab follows capo" is on. */
+  const tabShift = () => shapeShift() + (opts.tabCapo ? 0 : capoFret());
   // A piano plays the chords as they sound: no capo, no down-tuned strings. Names and shapes follow the chord key alone.
   const piano = () => getFingInstrument() === 'piano';
   const nameShift = () => (piano() ? shift() : shapeShift());
@@ -618,7 +620,7 @@ export function createScore({ player, api, notice, onSetup }) {
     const row = el('div', { className: 'fing-opts' }, instrumentSwitch(),
       toggle('easy', 'Easiest fingering', 'Pick the voicing with the fewest fingers and no stretch'),
       simple(), hover());
-    row.append(chordKeyPicker(), capoPicker(), tuningPicker());
+    row.append(chordKeyPicker(), capoPicker(), toggle('tabCapo', 'Tab follows capo', 'Off: the tab keeps its written frets when you set a capo. On: the tab shows the shapes to play with the capo'), tuningPicker());
     return row;
   }
 
@@ -898,7 +900,7 @@ export function createScore({ player, api, notice, onSetup }) {
   new ResizeObserver(() => { if (cur?.data) requestAnimationFrame(renderRuler); }).observe($('lane-col'));
 
   return {
-    tuning: tuningState, shapeShift, open, close, retab, frame, tuned, timeline, barChords, chordsIn, refreshRuler: renderRuler,
+    tuning: tuningState, shapeShift, tabShift, open, close, retab, frame, tuned, timeline, barChords, chordsIn, refreshRuler: renderRuler,
     // scroll-link adapter: chart rows keyed by song time
     pane: () => ({
       root: $('score'), anchor: 0.4,

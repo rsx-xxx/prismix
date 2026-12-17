@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.87.0
+
+The tab no longer follows the capo by default: set a capo and the chord names and shapes change, while the tab keeps its written frets. A new "Tab follows capo" switch (next to the capo choice on the computer, under Capo on the phone) brings back the old behaviour, where the tab shows the shapes to play with the capo on. The key and tuning still move the tab as before.
+
 ## 0.86.0
 
 Chord fingerings for piano. Settings has a new "Chord fingering" choice, Guitar or Piano, and the same switch sits at the top of the Fingering panel; picking Piano shows the panel at once. Each chord is a keyboard with the keys to press and the finger on every one (1 is the thumb): the right hand plays the chord, the left hand its root an octave below, in blue. Fingers follow the classic rule, 1-3-5 for a triad and 1-2-5 when its top interval is a fourth, 1-2-3-5 for a seventh chord. With Smooth inversions on (the default) each chord takes the inversion nearest the one before it, so the hand barely moves from C to Am to F to G; off, every chord is in root position. Left-hand bass and Simpler chords can be switched off, and clicking a chord under All chords steps through its inversions. The now-and-next pair and the hover and tap tip draw the keyboard too. A piano plays the chords as they sound, so the capo and guitar tuning do not change its names or shapes; the guitar view is as before, and the panel for a piano shows whatever tab is on screen.
