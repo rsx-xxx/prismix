@@ -14,11 +14,12 @@ export function describe(m) {
     chordlock: m.v ? 'chords follow the key' : 'chords unlocked from the key',
     chordkey: `chord key ${signed(m.v)}`,
     load: 'song',
+    metro: m.v?.on === undefined ? 'metronome' : `metronome ${m.v.on ? 'on' : 'off'}`,
   }[m.op];
   return what ? `${m.who}: ${what}` : '';
 }
 
-export function createBand({ player, current, open, onNotes, $ }) {
+export function createBand({ player, metronome, current, open, onNotes, $ }) {
   let timer = 0;
   const watchers = [];
   let status = { clients: [], locked: false, token: false, url: '', qr: '' };
@@ -39,6 +40,7 @@ export function createBand({ player, current, open, onNotes, $ }) {
       chordLock: player.chordLock,
       cents: player.cents,
       master: Number($('master').value) / 100,
+      metro: metronome?.state() ?? null,
       loop: q ? { a: q.a, b: q.b } : null,
       muted: player.stems.filter((s) => s.muted).map((s) => s.name),
       solo: player.stems.filter((s) => s.solo).map((s) => s.name),
@@ -62,6 +64,7 @@ export function createBand({ player, current, open, onNotes, $ }) {
     solo: (v) => player._stem(v?.name) && player.setSolo(v.name, !!v.on),
     master: (v) => { const m = Math.min(1, Math.max(0, +v)); $('master').value = String(Math.round(m * 100)); $('master').dispatchEvent(new Event('input')); },
     volume: (v) => player._stem(v?.name) && player.setVolume(v.name, +v.v),
+    metro: (v) => metronome?.set(v),
     load: (v) => { if (/^[\w-]{1,64}$/.test(v?.id) && /^[\w.-]{1,64}$/.test(v?.model)) location.hash = `#/v/${v.id}/${v.model}`; },
   };
 

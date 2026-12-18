@@ -22,6 +22,7 @@
     <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 5.8v12.4a.8.8 0 0 0 1.25.66l8.6-6.2a.8.8 0 0 0 0-1.3l-8.6-6.2A.8.8 0 0 0 5 5.8Z" fill="currentColor"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="18.5" r="1.8" fill="currentColor"/></symbol>
     <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-metro" viewBox="0 0 24 24"><path d="M9 3h6l3.5 17.5a1 1 0 0 1-1 1.2h-11a1 1 0 0 1-1-1.2zM12 16l4-9M10 12h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V7a4 4 0 0 1 7.5-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -105,6 +106,7 @@
           <button id="pl-next" class="icon round" type="button" aria-label="Next song in playlist" hidden><svg><use href="#i-next"/></svg></button>
         </div>
         <div class="rside">
+          <button id="metro-btn" class="icon round" type="button" aria-pressed="false" aria-label="Metronome" disabled><svg><use href="#i-metro"/></svg></button>
           <div class="mvol" id="mvol">
             <button id="m-btn" class="icon round" type="button" aria-label="Master volume"><svg><use href="#i-vol"/></svg></button>
             <div class="mpop"><output id="m-out">100%</output><input id="m-range" type="range" min="0" max="100" step="1" value="100" aria-label="Master volume" aria-orientation="vertical"></div>
@@ -153,6 +155,19 @@
           <p class="hint">Only on this phone, for this song. The chords show the shapes to play with the capo on that fret.</p>
           <label class="switch"><input type="checkbox" id="tab-capo"><span class="track"></span><span class="lbl">Tab follows capo</span></label>
         </div>
+      </section>
+
+      <section class="group" id="metro-grp">
+        <h3>Metronome</h3>
+        <label class="switch"><input type="checkbox" id="metro-on"><span class="track"></span><span class="lbl">Click on the song's own beats</span></label>
+        <div class="stepper">
+          <div class="s-head"><span>Volume</span><output id="metro-out">60%</output></div>
+          <div class="s-ctl"><input id="metro-vol" type="range" min="0" max="100" step="1" value="60" aria-label="Metronome volume"></div>
+        </div>
+        <label class="row-between">Sound <select id="metro-sound" class="search" aria-label="Click sound" style="width:auto"><option value="click">Click</option><option value="wood">Wood</option><option value="beep">Beep</option></select></label>
+        <label class="switch"><input type="checkbox" id="metro-accent"><span class="track"></span><span class="lbl">Accent the first beat of each bar</span></label>
+        <label class="switch"><input type="checkbox" id="metro-sub"><span class="track"></span><span class="lbl">Click the half beats too</span></label>
+        <p id="metro-note" class="hint"></p>
       </section>
 
       <section class="group">

@@ -71,3 +71,23 @@ console.log(JSON.stringify({{ before: err(heard), after: err(sm), n: sm.length, 
 """)
     assert got["after"] < got["before"] * 0.7  # closer to the true grid than the raw beats
     assert got["n"] == 60 and got["tiny"] == 2
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_the_phone_drives_the_metronome_through_state_and_set_and_only_valid_values_apply():
+    got = run(f"""
+const mem = {{}};
+globalThis.localStorage = {{ getItem: (k) => mem[k] ?? null, setItem: (k, v) => {{ mem[k] = v; }} }};
+const {{ createMetronome }} = await import({str(WEB / 'metronome.js')!r});
+let changes = 0;
+const m = createMetronome({{ ui: false, onChange: () => {{ changes++; }} }});
+const before = m.state();
+m.set({{ on: true, vol: 5, sound: 'nope', accent: 'yes', sub: true }});
+const after = m.state();
+m.attach(null);
+console.log(JSON.stringify({{ before, after, saved: JSON.parse(mem['prismix.metronome']), changes }}));
+""")
+    assert got["before"]["on"] is False and got["before"]["ready"] is False
+    assert got["after"]["on"] is True and got["after"]["vol"] == 1 and got["after"]["sub"] is True
+    assert got["after"]["sound"] == "click" and got["after"]["accent"] is True  # the invalid ones were ignored
+    assert got["saved"]["on"] is True

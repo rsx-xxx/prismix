@@ -84,7 +84,7 @@ const recorder = createRecorder({
   onTab: (id, part) => { if (state.current?.id === id) tabView.open(id, part); },
 });
 $('ly-sources').addEventListener('click', () => recorder.listen());
-const metronome = createMetronome({ player, $ });
+const metronome = createMetronome({ player, $, onChange: () => band?.publish() }); // phones in band mode see and drive it too
 const blocks = createBlocks();
 watchPanes();
 watchSnap();
@@ -1717,7 +1717,7 @@ const stickers = createNotes({
   roots: () => [$('ly-body'), $('sc-body'), $('tabview')],
   button: $('nt-toggle'),
 });
-const band = createBand({ player, current: () => state.current, onNotes: (m) => stickers.onMessage(m), $ });
+const band = createBand({ player, metronome, current: () => state.current, onNotes: (m) => stickers.onMessage(m), $ });
 createOutput({ player, band, $ });
 for (const nav of [$('botnav'), $('sidebar')]) {
   nav.addEventListener('click', (e) => {

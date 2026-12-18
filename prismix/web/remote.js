@@ -14,6 +14,7 @@ import { toAlphaTex, timeline, transposeFrets } from './alphatex.js';
 import { createNotation } from './notation.js';
 import { scoreLayout, paintScore, segmentsOf } from './studio-staff.js';
 import { createTuner } from './tuner.js';
+import { createMetronome } from './metronome.js';
 
 const $ = (id) => document.getElementById(id);
 const LS = 'prismix.remote';
@@ -219,6 +220,7 @@ function setHost(m) {
     else if ((prev.chordLock ?? true) !== (m.chordLock ?? true)) tell('chordlock', m.chordLock ?? true);
   }
   S.hostOnline = true;
+  paintMetro();
   // Compare with the last song asked for, not the last state: a failed song must not be retried on every update.
   const key = m.id ? `${m.id}/${m.model}` : null;
   if (key && key !== S.want && S.mode !== 'solo') { S.want = key; loadTrack(m.id, m.model); }
@@ -302,6 +304,7 @@ let loadToken = 0;
 async function loadTrack(id, model) {
   const mine = ++loadToken;
   S.track = null;
+  metro.setStructure(null);
   S.fail = null;
   S.capo = clamp(Number(store.capos?.[id]) || 0, 0, 7);
   S.view = store.view || 'lyrics'; // chrome() falls back to lyrics for a song without a tab: the next song gets the chosen view back
@@ -349,6 +352,7 @@ async function loadTrack(id, model) {
       buildChords(t);
     }
     S.track = t;
+    metro.setStructure(t.structure);
     stickers.load();
     $('title').textContent = meta.title;
     $('sub').textContent = meta.channel || '';
@@ -1185,6 +1189,47 @@ const act = {
   },
 };
 const throttle = (fn, ms) => { let t = 0; return (...a) => { const n = performance.now(); if (n - t >= ms) { t = n; fn(...a); } }; };
+// ── metronome ──
+// In "Room only" it is the host's: its state arrives with the host's and a change is a command. In "Hear here" and "Solo" it is a click on this
+// phone's own player, locked to the stems it plays.
+const metro = createMetronome({ $, ui: false, onChange: () => paintMetro(), onBeat: (strong) => { const b = $('metro-btn'); b.classList.remove('tick', 'tick-strong'); void b.offsetWidth; b.classList.add(strong ? 'tick-strong' : 'tick'); } });
+const metroHere = () => S.mode !== 'follow';
+const metroState = () => (metroHere() ? (S.local ? metro.state() : null) : S.host?.metro ?? null);
+let metroHold = 0; // while a finger is on the volume, the host's older value must not pull the thumb back
+function paintMetro() {
+  const m = metroState(), ready = !!m?.ready;
+  const btn = $('metro-btn');
+  btn.disabled = !ready;
+  btn.setAttribute('aria-pressed', String(ready && !!m.on));
+  btn.title = ready ? 'Metronome' : 'Metronome: needs an analysed song';
+  for (const id of ['metro-on', 'metro-vol', 'metro-sound', 'metro-accent', 'metro-sub']) $(id).disabled = !m;
+  $('metro-on').checked = !!m?.on;
+  if (m && performance.now() > metroHold) {
+    const v = Math.round(m.vol * 100);
+    $('metro-vol').value = String(v); $('metro-vol').style.setProperty('--fill', `${v}%`); $('metro-out').textContent = `${v}%`;
+  }
+  if (m) { $('metro-sound').value = m.sound; $('metro-accent').checked = m.accent; $('metro-sub').checked = m.sub; }
+  $('metro-note').textContent = metroHere()
+    ? (S.local ? (ready ? 'Clicks on this phone, on the beats of the song it plays, at any tempo or key.' : 'This song has not been analysed, so there are no beats to click on.') : 'Still loading the sound for this phone.')
+    : (m ? 'Clicks from the host\'s speakers, on the beats of the song. Hear here or Solo puts it on this phone instead.' : (S.hostOnline ? 'The host needs a newer Prismix to share its metronome.' : 'Waiting for the host.'));
+}
+const metroAct = (patch) => {
+  if (metroHere()) { metro.set(patch); return; }
+  if (!S.host?.metro) return;
+  S.host = { ...S.host, metro: { ...S.host.metro, ...patch } };
+  send('metro', patch);
+  paintMetro();
+};
+$('metro-btn').onclick = () => metroAct({ on: !metroState()?.on });
+$('metro-on').onchange = (e) => metroAct({ on: e.target.checked });
+const sendMetroVol = throttle((v) => metroAct({ vol: v }), 80);
+$('metro-vol').oninput = (e) => { metroHold = performance.now() + 900; e.target.style.setProperty('--fill', `${e.target.value}%`); $('metro-out').textContent = `${e.target.value}%`; sendMetroVol(e.target.value / 100); };
+$('metro-vol').onchange = (e) => { metroHold = performance.now() + 900; metroAct({ vol: e.target.value / 100 }); };
+$('metro-sound').onchange = (e) => metroAct({ sound: e.target.value });
+$('metro-accent').onchange = (e) => metroAct({ accent: e.target.checked });
+$('metro-sub').onchange = (e) => metroAct({ sub: e.target.checked });
+paintMetro();
+
 $('play').onclick = () => act.toggle();
 $('t-down').onclick = () => act.tempo(tempo() - 0.05);
 $('t-up').onclick = () => act.tempo(tempo() + 0.05);
@@ -1802,6 +1847,7 @@ function paintSpeaker() {
 }
 $('spk').onchange = (e) => sendSpeaker(e.target.checked);
 function modeUi(extra) {
+  paintMetro();
   document.body.classList.toggle('solo', S.mode === 'solo');
   document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === S.mode)));
   $('lat-row').hidden = S.mode !== 'listen';
@@ -1873,6 +1919,7 @@ async function ensureLocal() {
     if (S.track !== t) { p.dispose(); return; } // another song was picked while this one downloaded
     S.local?.dispose();
     S.local = p;
+    metro.attach(p);
     S.localTrack = key;
     p.setMaster(store.master ?? 1);
     applyMix();

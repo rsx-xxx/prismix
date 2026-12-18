@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.93.0
+
+The metronome is on the phone too. A metronome button sits beside the volume, and Playback & stems has the full set: on or off, volume, click sound, accent on the first beat of each bar and the half beats. In Room only it drives the metronome of the computer playing the song, and the computer's own button follows what a phone changes; in Hear here and Solo it clicks on the phone itself, on the song's beats at any tempo or key.
+
 ## 0.92.0
 
 The Android app now updates itself. It looks for a newer release a few times a day, downloads the APK in the background and, when it is ready, shows a card at the bottom: Install or Later. Install hands the file to Android, which replaces the app in place and keeps your songs and settings (on Android 12 and newer a repeat update needs no extra confirmation). Only the project's own release file is fetched, its checksum is checked, and it is offered only when it is signed with the same key as the installed app, so a build from another source is never pushed over yours. The first time, Android may ask you to allow Prismix to install apps. The iPhone app keeps updating through AltStore or SideStore, which refresh it from the release feed.

@@ -140,7 +140,13 @@ class MetronomeProcessor extends AudioWorkletProcessor {
 registerProcessor('prismix-metronome', MetronomeProcessor);
 `;
 
-export function createMetronome({ player, $ }) {
+/**
+ * `ui: false` leaves the page's own controls to the caller (the phone page has its own, and in "Room only" they drive the host's metronome):
+ * the caller reads `state()`, changes it with `set()`, hears about it in `onChange`, and blinks with `onBeat(strong)`.
+ * `attach(player)` points it at another player (the phone makes a new one for every song).
+ */
+export function createMetronome({ player: first = null, $, ui = true, onChange, onBeat }) {
+  let player = first;
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
   const st = { on: !!saved.on, vol: Number.isFinite(saved.vol) ? saved.vol : 0.6, sound: SOUNDS[saved.sound] ? saved.sound : 'click', accent: saved.accent !== false, sub: !!saved.sub };
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage blocked */ } };
@@ -152,13 +158,13 @@ export function createMetronome({ player, $ }) {
   let raf = 0;
   let url = null;
 
-  const btn = $('metro-btn');
+  const btn = ui ? $('metro-btn') : null;
   const level = () => st.vol * st.vol * 0.9; // perceptual taper
   const cfg = () => ({ vol: level(), accent: st.accent, ...SOUNDS[st.sound] });
 
   /** The worklet node for the player's current audio context (made once per context). */
   async function ensure() {
-    const ctx = player.ctx;
+    const ctx = player?.ctx;
     if (!ctx) return null;
     if (node && nodeCtx === ctx) return node;
     if (loading?.ctx === ctx) return loading.promise;
@@ -188,7 +194,7 @@ export function createMetronome({ player, $ }) {
 
   /** Tells the worklet where the song is heard right now, or that nothing is playing. */
   function push() {
-    if (!node) return;
+    if (!node || !player) return;
     const c = player.clock;
     const on = st.on && !!structure && c.playing && c.rate > 0;
     node.port.postMessage({ map: on ? { t0: c.t, p0: c.pos, rate: c.rate, loopA: c.loop?.a ?? 0, loopB: c.loop?.b ?? 0 } : null });
@@ -198,12 +204,15 @@ export function createMetronome({ player, $ }) {
   function flash() {
     cancelAnimationFrame(raf);
     const loop = () => {
-      const ctx = player.ctx;
+      const ctx = player?.ctx;
       if (!ctx || !st.on) { flashes = []; return; }
       const heard = ctx.currentTime - player.outLatency;
       while (flashes.length && flashes[0].t <= heard) {
         const f = flashes.shift();
-        if (heard - f.t < 0.12) { btn.classList.remove('tick', 'tick-strong'); void btn.offsetWidth; btn.classList.add(f.strong ? 'tick-strong' : 'tick'); }
+        if (heard - f.t < 0.12) {
+          if (btn) { btn.classList.remove('tick', 'tick-strong'); void btn.offsetWidth; btn.classList.add(f.strong ? 'tick-strong' : 'tick'); }
+          onBeat?.(!!f.strong);
+        }
       }
       raf = requestAnimationFrame(loop);
     };
@@ -213,14 +222,23 @@ export function createMetronome({ player, $ }) {
   async function sync() {
     paint();
     if (st.on && structure) {
-      try { await ensure(); } catch (e) { console.warn('metronome', e); btn.disabled = true; btn.title = 'Metronome: this browser cannot run it'; return; }
+      try { await ensure(); } catch (e) { console.warn('metronome', e); if (btn) { btn.disabled = true; btn.title = 'Metronome: this browser cannot run it'; } return; }
       flash();
     }
     push();
   }
 
+  // whoever mirrors this state (the band hub, the phone's controls) hears only about real changes, not every player event
+  let sig = '';
+  function announce() {
+    const next = `${st.on}|${st.vol}|${st.sound}|${st.accent}|${st.sub}|${!!structure?.beats?.length}`;
+    if (next !== sig) { sig = next; onChange?.(); }
+  }
+
   function paint() {
     const ready = !!structure?.beats?.length;
+    announce();
+    if (!ui) return;
     btn.disabled = !ready;
     btn.setAttribute('aria-pressed', String(st.on && ready));
     btn.title = ready ? 'Metronome: clicks on the song\'s own beats' : 'Metronome: analyse the song first';
@@ -235,18 +253,44 @@ export function createMetronome({ player, $ }) {
   }
 
   const change = (patch) => { Object.assign(st, patch); store(); if ('sub' in patch) sendList(); node?.port.postMessage({ cfg: cfg() }); sync(); };
-  btn.addEventListener('click', () => change({ on: !st.on }));
-  $('metro-on').addEventListener('click', () => change({ on: !st.on }));
-  $('metro-vol').addEventListener('input', (e) => { st.vol = Number(e.target.value) / 100; store(); node?.port.postMessage({ cfg: cfg() }); });
-  $('metro-sound').addEventListener('change', (e) => change({ sound: e.target.value }));
-  $('metro-accent').addEventListener('change', (e) => change({ accent: e.target.checked }));
-  $('metro-sub').addEventListener('change', (e) => change({ sub: e.target.checked }));
+  if (ui) {
+    btn.addEventListener('click', () => change({ on: !st.on }));
+    $('metro-on').addEventListener('click', () => change({ on: !st.on }));
+    $('metro-vol').addEventListener('input', (e) => { st.vol = Number(e.target.value) / 100; store(); node?.port.postMessage({ cfg: cfg() }); announce(); });
+    $('metro-sound').addEventListener('change', (e) => change({ sound: e.target.value }));
+    $('metro-accent').addEventListener('change', (e) => change({ accent: e.target.checked }));
+    $('metro-sub').addEventListener('change', (e) => change({ sub: e.target.checked }));
+  }
 
   // every change of where the song is heard (play, pause, seek, speed, key, loop) is sent on, after the player has settled its anchor
-  for (const ev of ['state', 'seek', 'tune', 'loop', 'rate']) player.addEventListener(ev, () => { paint(); if (st.on) ensure().then(push).catch(() => {}); else push(); });
+  const onPlayer = () => { paint(); if (st.on) ensure().then(push).catch(() => {}); else push(); };
+  const EVENTS = ['state', 'seek', 'tune', 'loop', 'rate'];
+  const listen = (p, on) => { if (p) for (const ev of EVENTS) p[on ? 'addEventListener' : 'removeEventListener'](ev, onPlayer); };
+  listen(player, true);
 
   return {
     setStructure(s) { structure = s?.beats?.length ? { ...s, beats: smoothBeats(s.beats) } : null; sendList(); sync(); },
-    dispose() { cancelAnimationFrame(raf); node?.disconnect(); node = null; nodeCtx = null; },
+    /** Another player (or none): the click node belongs to the old one's audio context and is dropped. */
+    attach(p) {
+      if (p === player) return;
+      listen(player, false);
+      cancelAnimationFrame(raf);
+      node?.disconnect(); node = null; nodeCtx = null; flashes = [];
+      player = p;
+      listen(player, true);
+      sync();
+    },
+    state: () => ({ ...st, ready: !!structure?.beats?.length }),
+    /** Change any of on, vol (0..1), sound, accent, sub; anything else or out of range is ignored. */
+    set(v) {
+      const patch = {};
+      if (typeof v?.on === 'boolean') patch.on = v.on;
+      if (Number.isFinite(v?.vol)) patch.vol = Math.min(1, Math.max(0, v.vol));
+      if (SOUNDS[v?.sound]) patch.sound = v.sound;
+      if (typeof v?.accent === 'boolean') patch.accent = v.accent;
+      if (typeof v?.sub === 'boolean') patch.sub = v.sub;
+      if (Object.keys(patch).length) change(patch);
+    },
+    dispose() { cancelAnimationFrame(raf); listen(player, false); node?.disconnect(); node = null; nodeCtx = null; },
   };
 }
