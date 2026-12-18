@@ -5,6 +5,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
@@ -116,6 +117,8 @@ public class Main extends Activity {
     private Host pending; // a host the cloud player has not yet been offered to switch to
     private final Set<String> declined = new HashSet<>(); // hosts the user said "not now" to, until the app is closed
     private View suggestion;
+    private View updateCard;
+    private final Set<String> updateDeclined = new HashSet<>(); // versions the user said "later" to, until the app is closed
     private boolean resumed;
     private ExecutorService pool;
     private static Main current;
@@ -171,6 +174,7 @@ public class Main extends Activity {
         Intent first = getIntent();
         boolean plain = first == null || (first.getData() == null && first.getStringExtra(JOIN) == null);
         if (!(plain && resume())) open(first);
+        Updater.check(this);
     }
 
     /** True while the last way of playing is being reopened by itself: if it cannot be, the main menu shows instead of that mode's own error. */
@@ -408,6 +412,7 @@ public class Main extends Activity {
         super.onResume();
         resumed = true;
         refreshPerms(); // back from a settings page: show what was just allowed
+        Updater.check(this); // throttled; also brings back a ready update card that was hidden behind another one
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(HOST_NOTE);
         if (cloudMode && web.getVisibility() == View.VISIBLE) {
             nearby.watch(); // the network may have changed while we were away
@@ -998,6 +1003,57 @@ public class Main extends Activity {
         card.setTranslationY(dp(220));
         card.animate().translationY(0).setDuration(240).start();
         suggestion = card;
+    }
+
+    /** A newer APK is downloaded: offer to install it (once per version per run; Not now keeps playing undisturbed). */
+    void updateReady(final String version) {
+        ui.post(() -> {
+            if (updateCard != null || suggestion != null || updateDeclined.contains(version) || isFinishing()) return;
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(20), dp(18), dp(20), dp(14));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.parseColor("#1d1b19"));
+            bg.setStroke(dp(1), Color.parseColor("#3a3632"));
+            bg.setCornerRadius(dp(22));
+            card.setBackground(bg);
+            card.setElevation(dp(12));
+            card.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            TextView t = text("Prismix " + version + " is ready", 17, Color.WHITE, 4);
+            t.setGravity(Gravity.START);
+            TextView sub = text("Install it now. The app closes for a moment and the update keeps your songs and settings.", 14, Color.parseColor("#9b948b"), 12);
+            sub.setGravity(Gravity.START);
+            card.addView(t);
+            card.addView(sub);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            Button no = button("Later", false);
+            Button yes = button("Install", true);
+            for (Button b : new Button[] { no, yes }) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
+                lp.topMargin = 0;
+                lp.leftMargin = b == yes ? dp(10) : 0;
+                b.setLayoutParams(lp);
+                row.addView(b);
+            }
+            card.addView(row);
+            no.setOnClickListener(v -> { updateDeclined.add(version); clearUpdate(); });
+            yes.setOnClickListener(v -> { clearUpdate(); Updater.install(this); });
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+            lp.setMargins(dp(12), 0, dp(12), dp(16));
+            root.addView(card, lp);
+            card.setTranslationY(dp(220));
+            card.animate().translationY(0).setDuration(240).start();
+            updateCard = card;
+        });
+    }
+
+    private void clearUpdate() {
+        if (updateCard != null) { root.removeView(updateCard); updateCard = null; }
+    }
+
+    static void toast(final Context ctx, final String msg) {
+        new Handler(Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(ctx.getApplicationContext(), msg, android.widget.Toast.LENGTH_LONG).show());
     }
 
     private void clearSuggestion() {

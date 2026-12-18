@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.92.0
+
+The Android app now updates itself. It looks for a newer release a few times a day, downloads the APK in the background and, when it is ready, shows a card at the bottom: Install or Later. Install hands the file to Android, which replaces the app in place and keeps your songs and settings (on Android 12 and newer a repeat update needs no extra confirmation). Only the project's own release file is fetched, its checksum is checked, and it is offered only when it is signed with the same key as the installed app, so a build from another source is never pushed over yours. The first time, Android may ask you to allow Prismix to install apps. The iPhone app keeps updating through AltStore or SideStore, which refresh it from the release feed.
+
 ## 0.91.0
 
 The phone app gets landscape, fingerings and drum patterns. Rotate the phone and the song takes the left side while a rail on the right holds the chord fingerings, position, play and tempo, clear of the notch. Chord fingerings are always in view: the chord now (large) and the next three, as guitar diagrams, or as a two-octave piano keyboard for the Keys part or by choice in Settings, and the Chords tab opens with every chord of the song as a diagram (tap one for a big diagram and another way to play it). Drums use the same pattern view as the computer: a repeated pattern is shown once under a bar countdown, the next one appears dimmed a few bars before it starts, with a Scroll switch for the whole chart. Russian text on the phone is drawn with standard font weights and no tight letter spacing, so Cyrillic no longer falls back to a mismatched font.

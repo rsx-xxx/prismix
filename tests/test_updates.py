@@ -146,3 +146,15 @@ def test_brew_upgrade_refuses_when_tap_is_behind_latest(monkeypatch):
     monkeypatch.setattr(updates.subprocess, "run", fake_run)
     assert not updates._brew_upgrade("0.56.0")
     assert ["upgrade", "--cask", "prismix", "--greedy"] not in calls
+
+
+def test_android_updater_matches_the_release_it_reads():
+    """The phone app updates itself from the same GitHub release asset the workflow publishes."""
+    from pathlib import Path
+
+    root = Path(updates.__file__).resolve().parents[1]
+    java = (root / "android/src/app/Updater.java").read_text("utf-8")
+    assert f'"{updates.REPO.removeprefix("https://github.com/")}"' in java
+    assert '"Prismix.apk"' in java and "artifacts/android/Prismix.apk" in (root / ".github/workflows/release.yml").read_text("utf-8")
+    manifest = (root / "android/AndroidManifest.xml").read_text("utf-8")
+    assert "REQUEST_INSTALL_PACKAGES" in manifest and ".UpdateResult" in manifest
