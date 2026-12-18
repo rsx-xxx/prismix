@@ -81,6 +81,51 @@ export function guitarDiagram({ frets, base, fingers, barre }, width = 64) {
   return svg;
 }
 
+/** A two-octave keyboard (C4 to B5) with the chord's keys lit and the finger on each. */
+export function pianoDiagram({ rh, fingers, inv }) {
+  const first = 60, last = 83; // C4 .. B5
+  const W = 10, KH = 44, BH = 27, BW = 6.4, PAD = 9;
+  const whites = [];
+  for (let m = first; m <= last; m++) if ([0, 2, 4, 5, 7, 9, 11].includes(m % 12)) whites.push(m);
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${whites.length * W} ${KH + PAD}`);
+  svg.setAttribute('class', 'piano');
+  svg.setAttribute('role', 'img');
+  const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  const lit = new Map(rh.map((m, i) => [m, { f: fingers[i], hand: 'rh' }]));
+  const label = [...lit.entries()].sort((a, b) => a[0] - b[0]).map(([m, { f }]) => `${NAMES[m % 12]} ${f}`).join(', ');
+  svg.append(Object.assign(document.createElementNS(SVGNS, 'title'), { textContent: `${label}${inv ? ` · inversion ${inv}` : ''}` }));
+  svg.setAttribute('aria-label', label);
+  const add = (tag, attrs, text) => {
+    const n = document.createElementNS(SVGNS, tag);
+    Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+    if (text != null) n.textContent = text;
+    svg.append(n);
+    return n;
+  };
+  const dot = (x, y, m) => {
+    const hit = lit.get(m);
+    if (!hit) return;
+    add('circle', { cx: x, cy: y, r: 3.6, class: `pk-dot ${hit.hand}` });
+    add('text', { x, y: y + 2.5, 'text-anchor': 'middle', 'font-size': 6.6, 'font-weight': 700, class: 'pk-num' }, String(hit.f));
+  };
+  whites.forEach((m, i) => {
+    const hit = lit.get(m);
+    add('rect', { x: i * W + 0.5, y: 0.5, width: W - 1, height: KH - 1, rx: 1.4, class: `pk-w${hit ? ` on ${hit.hand}` : ''}` });
+    if (m % 12 === 0) add('text', { x: i * W + W / 2, y: KH + 7, 'text-anchor': 'middle', 'font-size': 5.6, class: 'pk-c' }, `C${m / 12 - 1}`);
+  });
+  whites.forEach((m, i) => {
+    if ([0, 2, 5, 7, 9].includes(m % 12) && m + 1 <= last) {
+      const hit = lit.get(m + 1);
+      add('rect', { x: (i + 1) * W - BW / 2, y: 0.5, width: BW, height: BH, rx: 1.2, class: `pk-b${hit ? ` on ${hit.hand}` : ''}` });
+    }
+  });
+  // finger numbers go last so a black key never covers one
+  whites.forEach((m, i) => { if (lit.has(m)) dot(i * W + W / 2, KH - 7, m); });
+  whites.forEach((m, i) => { if ([0, 2, 5, 7, 9].includes(m % 12) && lit.has(m + 1)) dot((i + 1) * W, BH - 7, m + 1); });
+  return svg;
+}
+
 // ── the picker ──
 let dlg = null;
 /**

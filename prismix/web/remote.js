@@ -1,8 +1,8 @@
 // Band mode, phone side. Follows the host's player over a WebSocket (server clock as the shared
 // timeline), shows lyrics (optionally with chords above the syllables they land on) or the bar chart,
 // and can drive the host, hear it locally, or go solo.
-import { TUNINGS, chordName, chordPaint, keyName, useFlats, getAccidentals, setAccidentals, shapeChoiceKey, simplify, voicing } from './theory.js';
-import { createChoices, guitarDiagram, hasServerPrefs, pickFingering, saveServerPrefs, serverPrefs } from './fingerings.js';
+import { TUNINGS, chordName, chordPaint, keyName, useFlats, getAccidentals, setAccidentals, shapeChoiceKey, simplify, voicing, pianoInversions, pianoSequence, pianoVoicing } from './theory.js';
+import { createChoices, guitarDiagram, hasServerPrefs, pianoDiagram, pickFingering, saveServerPrefs, serverPrefs } from './fingerings.js';
 import { createMedia } from './media.js';
 import { offsetIn } from './scroll.js';
 import { paintCover } from './cover.js';
@@ -12,7 +12,7 @@ import { createSocket } from './socket.js';
 import { createNotes } from './notes.js';
 import { toAlphaTex, timeline, transposeFrets } from './alphatex.js';
 import { createNotation } from './notation.js';
-import { scoreLayout, paintScore } from './studio-staff.js';
+import { scoreLayout, paintScore, segmentsOf } from './studio-staff.js';
 import { createTuner } from './tuner.js';
 
 const $ = (id) => document.getElementById(id);
@@ -463,7 +463,7 @@ function chrome() {
   const tab = !!S.track?.tab;
   $('tab-btn').hidden = !tab;
   paintParts();
-  $('chord-sw').hidden = S.view === 'chords';
+  $('chord-sw').hidden = S.view === 'chords' || (S.view === 'tab' && S.track?.tab?.tracks[S.part]?.kind === 'drums');
   $('chord-lbl').textContent = S.view === 'tab' ? 'Chords above tab' : 'Chords on lyrics';
   $('with-chords').checked = S.view === 'tab' ? S.tabChords : S.withChords;
 }
@@ -518,6 +518,7 @@ function renderLyrics(stage, t) {
   lines.forEach((ln, i) => {
     const text = ln.text || '♪';
     const row = el('div', { className: 'ln' });
+    if (/[\u0400-\u04FF]/.test(text)) row.lang = 'ru'; // tells the phone to pick a font with proper Cyrillic and drops the tight tracking
     const node = { el: row, syl: [], t: ln.t ?? Infinity };
     if (ln.sec && ln.sec !== sec) box.append(el('div', { className: 'sec', textContent: ln.sec }));
     sec = ln.sec || sec;
@@ -591,6 +592,39 @@ function tabWords(t) {
 // bars per row; a drum bar holds up to sixteen notes, so it wants about twice the room of a fret bar
 const tabRows = (stage, drums) => Math.max(1, Math.floor(stage.clientWidth / (TAB_BAR_MIN * (drums ? 2 : 1) * parseFloat(getComputedStyle(document.documentElement).fontSize))));
 
+const drumPatterns = () => localStorage.getItem('stems:tab-pattern') !== '0';
+
+// Drums in pattern mode: the pattern that is playing stays put while a line sweeps its bars and a countdown runs; a few bars before it
+// ends the next pattern shows dimmed below and takes over when its time comes.
+const PAT_NEXT = 4;
+function patternTo(j) {
+  const P = nodes.pat, at = clamp(j, P.from, P.to), sg = P.segOf[at], seg = P.segs[sg];
+  const left = P.from + seg.first + seg.len - 1 - at;
+  const nextOn = left < PAT_NEXT && !!P.segs[sg + 1];
+  const key = `${sg}:${nextOn}`;
+  if (key !== P.shown) {
+    P.shown = key;
+    for (const { row, seg: rs } of P.rows) { row.hidden = !(rs === sg || (nextOn && rs === sg + 1)); row.classList.toggle('next', rs === sg + 1); }
+  }
+  const c = $('stage').querySelector('.tab-count');
+  if (c) {
+    c.textContent = String(left + 1);
+    c.style.setProperty('--cd', String(seg.len > 1 ? Math.round(145 - 120 * ((seg.len - 1 - left) / (seg.len - 1))) : 25)); // green on the first bar, red on the last
+    c.classList.add('counted');
+  }
+  const cell = j >= P.from && j <= P.to ? nodes.bars[j] : null;
+  for (const n of P.cells) n.classList.toggle('now', n === cell);
+}
+// The bar a tap means: in a pattern, the round that is playing now.
+function patternBar(bar) {
+  const P = nodes.pat, j0 = nodes.bars.indexOf(bar);
+  if (j0 < 0) return j0;
+  const seg = P.segs[P.segOf[j0]], q = j0 - P.from - seg.first;
+  const now = clamp(last.bi ?? 0, P.from, P.to);
+  const round = P.segOf[now] === P.segOf[j0] ? Math.floor((now - P.from - seg.first) / seg.p) : 0;
+  return P.from + seg.first + round * seg.p + q;
+}
+
 function renderTab(stage, t) {
   const tab = t.tab, st = t.structure, part = tab.tracks[S.part];
   if (!part || !st) return;
@@ -604,30 +638,49 @@ function renderTab(stage, t) {
   const first = [...of.keys()].reduce((a, b) => Math.min(a, b), Infinity);
   const last = [...of.keys()].reduce((a, b) => Math.max(a, b), -1);
   if (part.kind !== 'drums' && !notationFailed.has(`${t.id}:${S.part}`) && localStorage.getItem('prismix.tabEngine') !== 'classic' && renderNotation(stage, t, part)) return;
-  const words = tabWords(t);
   const drums = part.kind === 'drums';
+  const pat = drums && drumPatterns(); // like the desktop: a repeated drum pattern is drawn once, with a bar countdown, and nothing scrolls
+  const words = pat ? [] : tabWords(t);
   const lay = drums ? scoreLayout(part, st.key) : null; // drums are written on the same five-line staff as on the desktop
   const strings = part.tuning.length;
-  const box = el('div', { className: `tab${S.tabChords && !drums ? ' with-chords' : ''}${drums ? ' drums' : ''}`, style: `--strings:${strings}` });
+  const box = el('div', { className: `tab${S.tabChords && !drums ? ' with-chords' : ''}${drums ? ' drums' : ''}${pat ? ' pat' : ''}`, style: `--strings:${strings}` });
   const srcName = sourceName(tab, part), link = sourceOf(tab, part) === 'songsterr' || sourceOf(tab, part) === 'soundslice' ? part.url || tab.url : '';
   box.append(el('p', { className: 'tab-src' },
     `${part.name.split('|').at(-1).trim() || S.part} · tab from `,
     link ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: srcName }) : srcName,
     ' · original key',
-    ...(syncedPart(part) ? [el('span', { className: 'sync-chip', textContent: '☁ synced', title: 'Shared through the band cloud' })] : [])));
+    ...(syncedPart(part) ? [el('span', { className: 'sync-chip', textContent: '☁ synced', title: 'Shared through the band cloud' })] : []),
+    ...(drums ? [el('button', { type: 'button', className: 'link pat-sw', textContent: pat ? 'Scroll' : 'Patterns', title: 'Drums: show each repeated pattern once with a bar countdown, or scroll the whole chart',
+      onclick: () => { localStorage.setItem('stems:tab-pattern', pat ? '0' : '1'); render(); } })] : [])));
   nodes.bars = [];
   nodes.tabWords = [];
   nodes.tabCells = [];
   let row = null, rowLane = null, rowStart = 0;
   const wa = words.length ? floorIndex(t.barT, words[0].t) : Infinity, wz = words.length ? floorIndex(t.barT, words.at(-1).t) : -1;
   const from = Math.max(0, Math.min(first - 1, wa)), to = Math.min(bars.length - 1, Math.max(last + 1, wz));
+  let segs = null; const segOf = [], segCells = [];
+  if (pat) {
+    const shown = [];
+    for (let j = from; j <= to; j++) { const tb = of.has(j) ? part.bars[of.get(j)] : null; shown.push({ n: tb ? tb.n : null, mark: tb?.mark }); }
+    segs = segmentsOf(shown);
+    segs.forEach((g, k) => { for (let i = g.first; i < g.first + g.len; i++) segOf[from + i] = k; });
+    nodes.pat = { from, to, segs, segOf, rows: [], cells: [], shown: null };
+    box.prepend(el('div', { className: 'tab-count', 'aria-live': 'off' }));
+  }
   for (let j = from; j <= to; j++) {
-    if (!row || (j - from) % rows === 0) {
+    const sg = pat ? segOf[j] : -1, seg = pat ? segs[sg] : null;
+    if (pat && j - from >= seg.first + seg.p) { // another round of a pattern already drawn: it lights the same bars
+      nodes.bars[j] = segCells[sg][(j - from - seg.first) % seg.p];
+      nodes.tabCells[j] = [t.barT[j], endT(j)];
+      continue;
+    }
+    if (pat ? j - from === seg.first : !row || (j - from) % rows === 0) {
       rowLane = el('div', { className: 'tly' });
-      row = el('div', { className: 'trow', style: `--cols:${rows}` });
+      row = el('div', { className: 'trow', style: `--cols:${pat ? Math.min(seg.p, rows) : rows}` });
       rowStart = j;
       box.append(row, rowLane);
       rowLane.hidden = !words.length;
+      if (pat) nodes.pat.rows.push({ row, seg: sg });
     }
     const b0 = t.barT[j], b1 = endT(j);
     const tb = of.has(j) ? part.bars[of.get(j)] : null;
@@ -663,6 +716,7 @@ function renderTab(stage, t) {
     cell.dataset.t1 = String(b1);
     nodes.bars[j] = cell;
     nodes.tabCells[j] = [b0, b1];
+    if (pat) { (segCells[sg] ??= [])[j - from - seg.first] = cell; nodes.pat.cells.push(cell); }
     const col = j - rowStart;
     for (const w of words) {
       if (w.t < b0 - 1e-6 || w.t >= b1) continue;
@@ -783,6 +837,8 @@ function renderChart(stage, t) {
     nodes.bars[j] = cell;
     chart.append(cell);
   });
+  const grid = fgOn() && cs.length ? fingerGrid(t) : null;
+  if (grid) stage.append(el('div', { className: 'fg-sec', textContent: 'Chords in this song' }), grid);
   stage.append(chart);
 }
 
@@ -885,6 +941,8 @@ function update() {
   const bi = st ? floorIndex(t.barT, p) : -1;
   const ci = st ? floorIndex(t.chordT, p) : -1;
   const barNo = st && bi >= 0 ? bi + (st.bars[0] > 0 ? 0 : 1) : 0;
+  const fk = `${ci}|${chordShift()}|${S.capo}|${fgKind()}|${S.simple}|${S.view}|${S.part}|${store.fgStrip}|${store.role}`;
+  if (last.fk !== fk) { last.fk = fk; paintStrip(t, ci); }
   const wb = barNo > 0 ? String(barNo) : '–', wc = ci >= 0 && bi >= 0 ? cname(t.chords[ci]) : '';
   if (last.wb !== wb) { $('w-bar').textContent = wb; last.wb = wb; }
   if (last.wc !== wc) { $('w-chord').textContent = wc; last.wc = wc; }
@@ -935,9 +993,10 @@ function update() {
     placeNotation(p);
   } else if ((S.view === 'chords' || S.view === 'tab') && nodes.bars) {
     if (bi !== last.bi) {
-      nodes.bars.forEach((n, j) => { n.classList.toggle('now', j === bi); n.classList.toggle('past', j < bi); });
+      if (nodes.pat) patternTo(bi);
+      else nodes.bars.forEach((n, j) => { n.classList.toggle('now', j === bi); n.classList.toggle('past', j < bi); });
       last.bi = bi;
-      if (bi >= 0 && nodes.bars[bi]) centreBar(bi);
+      if (!nodes.pat && bi >= 0 && nodes.bars[bi]) centreBar(bi);
     }
     if (last.ci !== ci) { nodes.chords.forEach((r) => r.el.classList.toggle('on', r.i === ci)); last.ci = ci; }
     if (S.view === 'tab' && bi >= 0 && nodes.tabCells[bi]) {
@@ -954,34 +1013,101 @@ function update() {
 }
 ['touchstart', 'wheel', 'pointerdown'].forEach((ev) => $('stage').addEventListener(ev, () => { scrollLock.until = Date.now() + 4000; }, { passive: true }));
 
-// ── chord fingering: tap a chord to see how to play it; tap the diagram to pick another way, which is remembered for every song ──
+// ── chord fingering: the chord now and the next ones stay in view; tap any chord or diagram for a big one, and pick another way (remembered for every song) ──
 const choices = createChoices({
   read: () => store.fing || {},
   write: (m) => { store.fing = m; save(); },
   remote: hasServerPrefs,
-  onChange: () => { if (fgChord) showFingering(fgChord); },
+  onChange: () => { if (fgChord) showFingering(fgChord); last.fk = null; },
 });
+const fgRole = () => store.role !== 'singer' && store.role !== 'drums'; // vocals and drums have no chord to finger
+const fgOn = () => fgRole() && store.fgStrip !== false;
+/** What the diagrams are drawn for: the part's own instrument (keys: piano, the rest: guitar), unless chosen in Settings. */
+const fgKind = () => (store.fgKind === 'guitar' || store.fgKind === 'piano' ? store.fgKind : store.role === 'keys' ? 'piano' : 'guitar');
+const pianoAlt = new Map(); // inversion picked per chord this session
+const pianoKey = (c) => `${c.r}:${c.q}`;
+/** The piano voicing of chord `ci` (or of a loose chord): a picked inversion, else the one led smoothly from the chord before. */
+function pianoPick(c, ci) {
+  const alt = pianoAlt.get(pianoKey(c)) || 0;
+  if (alt > 0) return pianoVoicing(c, chordShift(), { inv: alt });
+  const t = S.track;
+  if (ci != null && t?.chords?.[ci]) {
+    const key = `${chordShift()}|${S.simple}|${t.chords.length}`;
+    if (t.pseq?.key !== key) t.pseq = { key, list: pianoSequence(t.chords, chordShift()) };
+    return t.pseq.list[ci] ?? pianoVoicing(c, chordShift());
+  }
+  return pianoVoicing(c, chordShift());
+}
+/** One chord's fingering as an SVG at `width`, or null when it has no shape. */
+function fingerSvg(c, ci, width) {
+  if (fgKind() === 'piano') { const v = pianoPick(c, ci); const svg = v && pianoDiagram(v); if (svg) svg.setAttribute('width', String(width * 1.9)); return svg; }
+  const v = voicing(c, shapeShift(), { open: TUNINGS.guitar, pick: choices.get(shapeChoiceKey(c, shapeShift())) });
+  return v ? guitarDiagram(v, width) : null;
+}
 const fgCard = el('div', { className: 'fg-card', hidden: true, role: 'dialog', ariaLabel: 'Chord fingering' });
 document.body.append(fgCard);
-let fgChord = null;
+let fgChord = null, fgIndex = null;
 function hideFingering() { fgChord = null; fgCard.hidden = true; }
-function showFingering(c) {
-  if (store.role === 'keys' || store.role === 'drums' || store.role === 'singer') { hideFingering(); return; }
-  const v = voicing(c, shapeShift(), { open: TUNINGS.guitar, pick: choices.get(shapeChoiceKey(c, shapeShift())) });
-  if (!v) { hideFingering(); return; }
+function showFingering(c, ci = null) {
+  if (!fgRole()) { hideFingering(); return; }
+  if (ci != null) fgIndex = ci;
+  const piano = fgKind() === 'piano';
+  const svg = fingerSvg(c, fgIndex, piano ? 150 : 112);
+  if (!svg) { hideFingering(); return; }
   fgChord = c;
-  const other = el('button', { className: 'primary', type: 'button', textContent: 'Other fingering' });
-  other.onclick = () => pickFingering({ chord: c, label: cname(c), semitones: shapeShift(), open: TUNINGS.guitar, choices, onChange: () => showFingering(c) });
+  const more = piano ? pianoInversions(c, chordShift()).length > 1 : true;
+  const other = el('button', { className: 'primary', type: 'button', textContent: piano ? 'Other inversion' : 'Other fingering' });
+  other.onclick = piano
+    ? () => { pianoAlt.set(pianoKey(c), ((pianoAlt.get(pianoKey(c)) || 0) + 1) % pianoInversions(c, chordShift()).length); last.fk = null; showFingering(c); }
+    : () => pickFingering({ chord: c, label: cname(c), semitones: shapeShift(), open: TUNINGS.guitar, choices, onChange: () => showFingering(c) });
   const close = el('button', { type: 'button', textContent: 'Close' });
   close.onclick = hideFingering;
-  const pic = el('button', { type: 'button', className: 'fg-big', ariaLabel: 'Choose another fingering' }, guitarDiagram(v, 112));
-  pic.onclick = other.onclick;
+  const pic = el('button', { type: 'button', className: 'fg-big', ariaLabel: piano ? 'Show another inversion' : 'Choose another fingering' }, svg);
+  if (more) pic.onclick = other.onclick;
   pic.style.cssText = 'background:none;min-height:0;padding:0;border-radius:8px';
   const b = el('b', { textContent: cname(c) });
   b.className = 'chord';
   b.style.setProperty('--h', hueOf(c));
-  fgCard.replaceChildren(b, pic, el('div', { className: 'row' }, other, close));
+  fgCard.replaceChildren(b, pic, el('div', { className: 'row' }, ...(more ? [other] : []), close));
   fgCard.hidden = false;
+}
+
+// The strip in the dock: the chord playing now, large, and the next three, smaller, each with the beats to go.
+const FG_NEXT = 3;
+function paintStrip(t, ci) {
+  const box = $('fg-strip');
+  const on = fgOn() && !!t?.chords?.length && !(S.view === 'tab' && t.tab?.tracks[S.part]?.kind === 'drums');
+  box.hidden = !on;
+  if (!on) return;
+  const cs = t.chords, piano = fgKind() === 'piano';
+  const items = [];
+  for (let i = Math.max(0, ci); i < cs.length && items.length < 1 + FG_NEXT; i++) {
+    if (items.length && cname(cs[i]) === cname(cs[i - 1])) continue;
+    const svg = fingerSvg(cs[i], i, items.length ? (piano ? 48 : 42) : (piano ? 80 : 66));
+    if (!svg) continue;
+    const b = el('button', { type: 'button', className: `fg-i${items.length ? ' next' : ' now'}`, ariaLabel: `${cname(cs[i])} fingering` }, svg);
+    const name = el('span', { className: 'chord', textContent: cname(cs[i]) });
+    name.style.setProperty('--h', hueOf(cs[i]));
+    b.append(name);
+    b.onclick = () => showFingering(cs[i], i);
+    items.push(b);
+  }
+  box.classList.toggle('piano', piano);
+  box.replaceChildren(...items);
+}
+/** Every chord of the song as a diagram, most played first, at the top of the Chords tab. */
+function fingerGrid(t) {
+  const tally = new Map();
+  t.chords.forEach((c, i) => { const k = pianoKey(c); (tally.get(k) || tally.set(k, { c, i, n: 0 }).get(k)).n++; });
+  const grid = el('div', { className: `fg-grid${fgKind() === 'piano' ? ' piano' : ''}` });
+  for (const { c, i } of [...tally.values()].sort((a, b) => b.n - a.n)) {
+    const svg = fingerSvg(c, fgKind() === 'piano' ? null : i, fgKind() === 'piano' ? 120 : 56);
+    if (!svg) continue;
+    const name = el('span', { className: 'chord', textContent: cname(c) });
+    name.style.setProperty('--h', hueOf(c));
+    grid.append(el('button', { type: 'button', className: 'fg-i', onclick: () => showFingering(c, null), ariaLabel: `${cname(c)} fingering` }, svg, name));
+  }
+  return grid.childElementCount ? grid : null;
 }
 // capture phase: a chord tap shows its fingering instead of jumping to that line
 $('stage').addEventListener('click', (e) => {
@@ -989,9 +1115,14 @@ $('stage').addEventListener('click', (e) => {
   const hit = n && nodes.chords?.find((r) => r.el === n);
   if (!hit) return;
   e.stopPropagation();
-  showFingering(hit.c);
+  showFingering(hit.c, hit.i);
 }, true);
 document.addEventListener('pointerdown', (e) => { if (fgChord && !fgCard.contains(e.target) && !e.target.closest?.('.fg-pick, .chord')) hideFingering(); }, true);
+$('fg-on').checked = store.fgStrip !== false;
+$('fg-on').onchange = (e) => { store.fgStrip = e.target.checked; save(); last.fk = null; update(); };
+const paintFgKind = () => document.querySelectorAll('#fg-kind button').forEach((b) => b.setAttribute('aria-checked', String((store.fgKind || 'auto') === b.dataset.k)));
+$('fg-kind').onclick = (e) => { const v = e.target.dataset?.k; if (v) { store.fgKind = v === 'auto' ? undefined : v; save(); paintFgKind(); last.fk = null; if (S.view === 'chords') render(); else update(); } };
+paintFgKind();
 
 // Tap a lyric line or a bar to jump there, as on the desktop (follow modes ask the host).
 $('stage').addEventListener('click', (e) => {
@@ -1003,7 +1134,7 @@ $('stage').addEventListener('click', (e) => {
     const r = nodes.at.host.getBoundingClientRect(), i = nodes.at.api.barAt(e.clientX - r.left, e.clientY - r.top);
     if (i >= 0) at = nodes.at.starts[i];
   }
-  else if (bar && nodes.bars) { const j = nodes.bars.indexOf(bar); if (j >= 0) at = S.track.barT[j]; }
+  else if (bar && nodes.bars) { const j = nodes.pat ? patternBar(bar) : nodes.bars.indexOf(bar); if (j >= 0) at = S.track.barT[j]; }
   if (at == null || !Number.isFinite(at)) return;
   act.seek(Math.max(0, at - 0.05));
   if (S.mode === 'solo' && !S.local?.playing) S.local?.play();

@@ -8,7 +8,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 import { glide, cancelGlide, offsetIn, lockstep, anchorAt, stepY, settle, unaim, LEAD } from './scroll.js';
-import { SCORE_KINDS, scoreLayout, paintScore, clefColumn } from './studio-staff.js';
+import { SCORE_KINDS, scoreLayout, paintScore, clefColumn, segmentsOf } from './studio-staff.js';
 import { openRoll } from './roll.js';
 import { toAlphaTex, timeline, transposeFrets } from './alphatex.js';
 import { createNotation } from './notation.js';
@@ -18,23 +18,6 @@ const PART_KEY = 'stems:tab-part';
 const KINDS = ['guitar', 'bass', 'keys', 'other', 'drums'];
 const NEXT = 4; // bars before a drum pattern ends when the one after it appears below
 
-// Runs of repeated bars: one pattern of 1, 2 or 4 bars played over and over, shown once instead of scrolled past.
-function segmentsOf(bars) {
-  const sig = bars.map((b) => JSON.stringify([b.n, b.mark || '']));
-  const out = [];
-  for (let i = 0; i < sig.length;) {
-    let best = { p: 1, len: 1 };
-    for (const p of [1, 2, 3, 4, 6, 8]) {
-      if (i + 2 * p > sig.length) continue;
-      let len = p;
-      while (i + len < sig.length && sig[i + len] === sig[i + len - p]) len++;
-      if (len >= 2 * p && len > best.len) best = { p, len };
-    }
-    out.push({ first: i, ...best });
-    i += best.len;
-  }
-  return out;
-}
 const GRID = 16; // editing slots per whole note
 const UNIT = 1.15; // rem a sixteenth note gets on a tab, wide enough for a two-digit fret
 

@@ -337,3 +337,21 @@ export function clefColumn(lay) {
   col.style.height = `calc(${lay.height} * var(--hs))`;
   return col;
 }
+
+// Runs of repeated bars: one pattern of 1, 2 or 4 bars played over and over, shown once instead of scrolled past.
+export function segmentsOf(bars) {
+  const sig = bars.map((b) => JSON.stringify([b.n, b.mark || '']));
+  const out = [];
+  for (let i = 0; i < sig.length;) {
+    let best = { p: 1, len: 1 };
+    for (const p of [1, 2, 3, 4, 6, 8]) {
+      if (i + 2 * p > sig.length) continue;
+      let len = p;
+      while (i + len < sig.length && sig[i + len] === sig[i + len - p]) len++;
+      if (len >= 2 * p && len > best.len) best = { p, len };
+    }
+    out.push({ first: i, ...best });
+    i += best.len;
+  }
+  return out;
+}

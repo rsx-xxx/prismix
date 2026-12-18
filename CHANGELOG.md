@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.91.0
+
+The phone app gets landscape, fingerings and drum patterns. Rotate the phone and the song takes the left side while a rail on the right holds the chord fingerings, position, play and tempo, clear of the notch. Chord fingerings are always in view: the chord now (large) and the next three, as guitar diagrams, or as a two-octave piano keyboard for the Keys part or by choice in Settings, and the Chords tab opens with every chord of the song as a diagram (tap one for a big diagram and another way to play it). Drums use the same pattern view as the computer: a repeated pattern is shown once under a bar countdown, the next one appears dimmed a few bars before it starts, with a Scroll switch for the whole chart. Russian text on the phone is drawn with standard font weights and no tight letter spacing, so Cyrillic no longer falls back to a mismatched font.
+
 ## 0.90.0
 
 Calmer studio. Stems start hidden, so the lyrics and chords are the first thing you see, and the page no longer scrolls past the bottom of the lowest block. While a song plays, the lyrics and the current chord come back into view a few seconds after you stop scrolling, so they never stay lost. Piano chord fingerings now show two octaves (C4 to B5) without the left-hand bass note.

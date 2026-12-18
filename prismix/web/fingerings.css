@@ -23,3 +23,13 @@
 .fg-card .row { display: flex; gap: 8px; }
 .fg-card button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface-2, #272421); color: inherit; font: inherit; font-weight: 650; cursor: pointer; }
 .fg-card button.primary { background: var(--accent, #ff9a3d); color: var(--on-accent, #1d1006); }
+
+/* Piano fingering: the keys to press, finger on each (right hand accent, left hand blue). The computer page has its own copy in style.css. */
+svg.piano { display: block; }
+.pk-w { fill: #f4f1ea; stroke: #7a7268; stroke-width: .6; }
+.pk-b { fill: #1c1a18; stroke: #000; stroke-width: .4; }
+.pk-w.on.rh, .pk-b.on.rh { fill: var(--accent, #ff9a3d); }
+.pk-w.on.lh, .pk-b.on.lh { fill: oklch(0.68 0.14 245); }
+.pk-dot { fill: #fff; stroke: rgb(0 0 0 / .45); stroke-width: .5; }
+.pk-num { fill: #14110f; }
+.pk-c { fill: currentColor; opacity: .55; }

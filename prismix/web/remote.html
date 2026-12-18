@@ -89,6 +89,7 @@
 
     <footer class="dock">
       <div id="loading" class="loading" role="status" hidden><span class="spin"></span><span id="load-txt">Loading audio…</span><i id="load-bar"></i></div>
+      <div id="fg-strip" class="fg-strip" hidden></div>
       <div class="seekrow">
         <time id="t-cur">0:00</time>
         <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position">
@@ -212,6 +213,13 @@
           <span class="track"></span>
           <span class="lbl">Simpler chords <small>7ths and 6ths as plain major or minor, on this phone only</small></span>
         </label>
+        <label class="switch" id="fg-sw">
+          <input type="checkbox" id="fg-on">
+          <span class="track"></span>
+          <span class="lbl">Chord fingerings <small>the chord now and the next ones, always in view</small></span>
+        </label>
+        <div class="row-between" id="fg-kind-row"><span>Fingerings for</span>
+          <div class="seg" id="fg-kind" role="radiogroup"><button role="radio" data-k="auto">My part</button><button role="radio" data-k="guitar">Guitar</button><button role="radio" data-k="piano">Piano</button></div></div>
         <div class="row-between"><span>Notes</span>
           <div class="seg" id="acc-seg" role="radiogroup"><button role="radio" data-acc="auto">Auto</button><button role="radio" data-acc="flat">♭ Flats</button><button role="radio" data-acc="sharp">♯ Sharps</button></div></div>
         <div class="row-between"><span>Theme</span>
