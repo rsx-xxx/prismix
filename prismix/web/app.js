@@ -549,7 +549,9 @@ function trackJob(job) {
     } else if (j.stage === 'done') {
       end(); queue.refresh();
       await loadLibrary();
-      if (state.streams.size === 0) location.hash = `#/v/${j.videoId}/${j.model}`;
+      // Never cut across what is playing: say it is ready, quietly, and leave it in the library.
+      if (player.playing) notice(`${state.library.find((i) => i.id === j.videoId)?.title || 'A song'} is ready in your library`, 'info');
+      else if (state.streams.size === 0) location.hash = `#/v/${j.videoId}/${j.model}`;
     }
   };
   es.onerror = () => { if (es.readyState === EventSource.CLOSED) { end(); queue.refresh(); } };
@@ -1739,7 +1741,7 @@ const cloud = createCloud({
 cloud.refresh().then(() => cloud.signedIn && api('/api/cloud/playlists/sync', { method: 'POST' }).then(() => plview.load())).catch(() => {});
 // A library song starting stops a cloud song that is still playing.
 player.addEventListener('state', () => { if (player.playing) cloud.stop(); });
-const queue = createQueue({ $, api });
+const queue = createQueue({ $, api, notice: (m, k) => notice(m, k) });
 // Media keys, Now Playing and the Windows media overlay drive the studio player.
 const media = createMedia({
   play: () => player.play(),

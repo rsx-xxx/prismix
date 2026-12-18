@@ -66,7 +66,7 @@ class MetronomeProcessor extends AudioWorkletProcessor {
     this.at = new Float64Array(0);
     this.kind = new Uint8Array(0);
     this.map = null; // { t0, p0, rate, loopA, loopB }: song position p0 is heard at audio time t0, moving at rate
-    this.cfg = { vol: 0.36, type: 'square', hi: 2400, lo: 1600, decay: 0.028, accent: true };
+    this.cfg = { vol: 0.12, type: 'square', hi: 2400, lo: 1600, decay: 0.028, accent: true };
     this.voices = [];
     this.port.onmessage = (e) => {
       const m = e.data;
@@ -149,7 +149,7 @@ registerProcessor('prismix-metronome', MetronomeProcessor);
 export function createMetronome({ player: first = null, $, ui = true, onChange, onBeat }) {
   let player = first;
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-  const st = { on: !!saved.on, vol: Number.isFinite(saved.vol) ? saved.vol : 0.6, sound: SOUNDS[saved.sound] ? saved.sound : 'click', accent: saved.accent !== false, sub: !!saved.sub };
+  const st = { on: !!saved.on, vol: Number.isFinite(saved.vol) ? saved.vol : 0.35, sound: SOUNDS[saved.sound] ? saved.sound : 'click', accent: saved.accent !== false, sub: !!saved.sub };
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage blocked */ } };
   let structure = null;
   let node = null; // the worklet node of the current audio context

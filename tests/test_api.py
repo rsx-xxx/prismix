@@ -212,3 +212,16 @@ def test_cover_merge_survives_cloud_round_trip():
     got = playlists.merge([{"id": "0123456789", "name": "A", "items": [], "updated": 5, "cover": pic}], [])
     assert got[0]["cover"] == pic
     assert playlists.fetch_cover("https://evil.example/x.jpg") == ""  # only the known image hosts are fetched
+
+
+def test_a_phone_can_ask_the_host_for_a_song_and_the_host_is_told(tmp_path, monkeypatch):
+    from prismix import band, notify
+    monkeypatch.setattr(band, "is_loopback", lambda h: False)
+    shown = []
+    monkeypatch.setattr(notify, "banner", lambda title, body, **kw: shown.append((title, body)))
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.post("/api/request", json={"url": f"https://youtu.be/{VID}", "title": "Song", "by": "Pixel"})
+        assert r.status_code == 200 and r.json()["job"]["by"] == "Pixel"
+        assert shown[0] == ("Song requested", "Pixel added Song to the queue")
+        assert c.post("/api/process", json={"url": VID}).status_code == 403  # custom processing stays the host's
+        assert c.post("/api/request", json={"url": "https://example.com"}).status_code == 400

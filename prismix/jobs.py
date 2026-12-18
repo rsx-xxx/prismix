@@ -53,6 +53,8 @@ class Job:
     rush: bool = False
     preempt: bool = False
     cancelled: bool = False
+    by: str = ""  # who asked for it from another device (a phone or a joined computer); empty for the host's own
+    label: str = ""  # its title as the requester saw it, for the host's notification
 
     @property
     def finished(self) -> bool:
@@ -71,6 +73,7 @@ class Job:
             "progress": round(self.progress, 4),
             "message": self.error or self.message,
             "error": self.error,
+            "by": self.by,
         }
 
     def update(self, stage: str, frac: float, message: str) -> None:
@@ -93,6 +96,7 @@ class JobManager:
         self._wake = asyncio.Event()
         self._running: Job | None = None
         self._worker: asyncio.Task | None = None
+        self.on_finish = None  # called (in the worker's thread of control, never raising) when a job ends, done or failed
 
     def start(self) -> None:
         self._worker = asyncio.create_task(self._run(), name="prismix-worker")
@@ -194,6 +198,11 @@ class JobManager:
                 job.error = f"Unexpected error: {type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else 'no details'}"
             self._running = None
             job.version += 1
+            if self.on_finish:
+                try:
+                    self.on_finish(job)
+                except Exception:  # noqa: BLE001 - a notification must never stop the queue
+                    log.exception("job finish hook failed")
             if not self._pending:
                 await loop.run_in_executor(None, self._release)
 

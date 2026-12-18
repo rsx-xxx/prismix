@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.94.0
+
+Four changes for playing with phones around. The metronome volume is on the phone's main screen: press and hold the metronome button for a volume slider, tap it to switch the click on or off; the click now starts at a gentler 35% (the loudest setting is as loud as before). Buttons are larger and further apart in the player bar and the sheets. A song that finishes splitting no longer opens on top of what is playing: you get a quiet note that it is in the library and it opens by itself only when nothing is playing. And a phone, or a computer joined to a host, can find new songs (Songs, then Find) and send them to the host, which prepares them in the background at its default quality; the host shows who asked in its queue and gets a notification when each one is ready.
+
 ## 0.93.1
 
 The metronome is louder. The volume slider now goes about 8 dB higher at every position, and the loudest settings are rounded off instead of crackling, so the click cuts through a full mix on the computer and the phone.

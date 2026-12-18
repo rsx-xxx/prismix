@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import mimetypes
@@ -46,6 +47,7 @@ from . import (
     mashup,
     midi,
     notes,
+    notify,
     original,
     perms,
     pipeline,
@@ -80,8 +82,18 @@ class ProcessRequest(BaseModel):
     urgent: bool = False
 
 
-# The one change a phone may make: edit playlists (not import or process, which start downloads and jobs).
-PLAYLIST_EDIT = re.compile(r"^/api/playlists(?:/[0-9a-f]{10}(?:/items(?:/[A-Za-z0-9_-]{11})?)?)?$")
+# The changes a phone may make: edit playlists, and ask for a song (one job at the default quality, queued behind the host's own; never import, urgent or custom processing).
+PLAYLIST_EDIT = re.compile(r"^/api/playlists(?:/[0-9a-f]{10}(?:/items(?:/[A-Za-z0-9_-]{11})?)?)?$|^/api/request$")
+
+
+class SongRequest(BaseModel):
+    """A song another device found and wants the host to prepare, in the background."""
+    url: str = Field(max_length=300)
+    title: str = Field(default="", max_length=160)
+    by: str = Field(default="", max_length=40)
+
+
+MAX_WAITING = 25  # what other devices may leave in the queue at once
 
 
 class FolderRequest(BaseModel):
@@ -270,6 +282,22 @@ class WebFiles(StaticFiles):
 def create_app() -> FastAPI:
     jobs = JobManager()
     prefetcher = Prefetcher(jobs)
+
+    def _finished(job) -> None:
+        """A song another device asked for is ready (or failed): tell whoever is at the host, quietly."""
+        if not job.by:
+            return
+        meta = None
+        with contextlib.suppress(Exception):
+            meta = library.read_meta(job.video_id, job.model)
+        title = (meta or {}).get("title") or job.label or "A song"
+        if job.error:
+            if job.error != "Cancelled":
+                notify.banner("Could not prepare a song", f"{title}, asked for by {job.by}: {job.error}", ident="prismix-request")
+        else:
+            notify.banner("Song ready", f"{title}, asked for by {job.by}", ident="prismix-request")
+
+    jobs.on_finish = _finished
 
     def busy() -> str | None:
         """Why the app must not restart right now, or None."""
@@ -865,6 +893,22 @@ def create_app() -> FastAPI:
         else:
             job = jobs.submit(video_id, model, "stems" if req.tasks == "stems" else "split", req.urgent)
         return {"cached": False, "videoId": video_id, "model": model, "job": job.snapshot()}
+
+    @app.post("/api/request")
+    def request_song(req: SongRequest):
+        """Another device found a song: prepare it on this computer in the background, at the default quality."""
+        if sum(1 for j in jobs.listing() if not j.finished) >= MAX_WAITING:
+            raise HTTPException(429, "The host's queue is full. Try again in a while.")
+        out = process(ProcessRequest(url=req.url, tasks="all"))
+        who = re.sub(r"[\x00-\x1f]", " ", req.by).strip() or "Another device"
+        if out["cached"]:
+            return out
+        job = jobs.get(out["job"]["id"])
+        if job and not job.by:
+            job.by, job.label = who, re.sub(r"[\x00-\x1f]", " ", req.title).strip()
+            out["job"] = job.snapshot()
+            notify.banner("Song requested", f"{who} added {job.label or 'a song'} to the queue", ident="prismix-request")
+        return out
 
     def _start(video_id: str, model: str, tasks: str):
         """Queue a song unless it is already prepared; returns the job or None when cached."""

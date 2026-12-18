@@ -152,14 +152,19 @@ def wants(path: str) -> bool:
 
 async def forward(request: Request, up: Upstream) -> Response:
     """Relay a read-only request to the host and stream its answer back."""
-    if request.method not in ("GET", "HEAD"):
+    ask = request.method == "POST" and request.url.path == "/api/request"  # the one thing a joined computer may do: ask the host for a song
+    if request.method not in ("GET", "HEAD") and not ask:
         return Response("Read-only while joined to a host", status_code=405)
     url = up.base + quote(request.url.path, safe="/:@!$&'()*+,;=-._~")
     if request.url.query:
         url += "?" + request.url.query
     headers = {k: v for k, v in request.headers.items() if k in KEEP_REQUEST}
+    body = None
+    if ask:
+        body = await request.body()
+        headers["content-type"] = "application/json"
     try:
-        r = await up.http.send(up.http.build_request(request.method, url, headers=headers), stream=True)
+        r = await up.http.send(up.http.build_request(request.method, url, headers=headers, content=body), stream=True)
     except httpx.HTTPError:
         return Response("The host did not answer", status_code=502)
     out = {k: v for k, v in r.headers.items() if k in KEEP_RESPONSE}

@@ -1,7 +1,9 @@
 // The processing queue on the host: a small dock showing the running song, expandable to the whole queue with cancel / run-next.
-export function createQueue({ $, api }) {
+export function createQueue({ $, api, notice }) {
   const dock = $('queue');
   let timer = 0;
+  const told = new Set();
+  let seeded = false;
   // One small button in the top bar stands for all background work; its popover holds the queue and the songs being prepared.
   const bg = { queue: '', prefetch: '' };
   const pop = $('bg-pop'), bgBtn = $('bg-btn');
@@ -26,7 +28,7 @@ export function createQueue({ $, api }) {
     const head = document.createElement('div');
     head.className = 'q-head';
     const t = document.createElement('b');
-    t.textContent = j.title;
+    t.textContent = j.by ? `${j.title} · from ${j.by}` : j.title;
     const st = document.createElement('span');
     st.className = 'pl-tag';
     const active = j.stage !== 'queued' && j.stage !== 'done' && j.stage !== 'error';
@@ -76,6 +78,13 @@ export function createQueue({ $, api }) {
   async function refresh() {
     let jobs;
     try { jobs = await api('/api/jobs'); } catch { return; }
+    // a song another device asked for has finished: a quiet note, never an interruption
+    for (const j of jobs) {
+      if (!j.by || (j.stage !== 'done' && j.stage !== 'error') || told.has(j.id)) continue;
+      told.add(j.id);
+      if (seeded && j.message !== 'Cancelled') notice?.(j.stage === 'done' ? `${j.title} is ready, asked for by ${j.by}` : `Could not prepare ${j.title} for ${j.by}`, 'info');
+    }
+    seeded = true;
     const live = jobs.filter((j) => j.stage !== 'done' && j.stage !== 'error');
     dock.hidden = !live.length;
     if (!live.length) { setOpen(false); bg.queue = ''; bgPaint(); return; }

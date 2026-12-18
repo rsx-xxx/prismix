@@ -106,7 +106,10 @@
           <button id="pl-next" class="icon round" type="button" aria-label="Next song in playlist" hidden><svg><use href="#i-next"/></svg></button>
         </div>
         <div class="rside">
-          <button id="metro-btn" class="icon round" type="button" aria-pressed="false" aria-label="Metronome" disabled><svg><use href="#i-metro"/></svg></button>
+          <div class="mvol" id="mmvol">
+            <button id="metro-btn" class="icon round" type="button" aria-pressed="false" aria-label="Metronome: tap to switch, hold for volume" disabled><svg><use href="#i-metro"/></svg></button>
+            <div class="mpop"><output id="mm-out">35%</output><input id="mm-range" type="range" min="0" max="100" step="1" value="35" aria-label="Metronome volume" aria-orientation="vertical"></div>
+          </div>
           <div class="mvol" id="mvol">
             <button id="m-btn" class="icon round" type="button" aria-label="Master volume"><svg><use href="#i-vol"/></svg></button>
             <div class="mpop"><output id="m-out">100%</output><input id="m-range" type="range" min="0" max="100" step="1" value="100" aria-label="Master volume" aria-orientation="vertical"></div>
@@ -121,11 +124,16 @@
   <dialog id="songs">
     <div class="sheet-bar"><h2>Songs</h2><button id="songs-close" class="icon" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
     <div class="sheet-body">
-      <div class="seg wide" id="song-tabs" role="tablist"><button role="tab" data-tab="lists" aria-selected="true">Playlists</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button></div>
+      <div class="seg wide" id="song-tabs" role="tablist"><button role="tab" data-tab="lists" aria-selected="true">Playlists</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="find" aria-selected="false" id="find-tab">Find</button></div>
       <div id="song-tools" class="pl-top" hidden>
         <input id="song-q" class="search" type="search" placeholder="Search songs" autocomplete="off" aria-label="Search songs">
         <select id="song-sort" class="search" aria-label="Sort songs"><option value="alpha">A–Z</option><option value="added">Last added</option></select>
       </div>
+      <form id="find" class="find" hidden>
+        <div class="pl-top"><input id="find-q" class="search" type="search" placeholder="Song, artist or a YouTube link" autocomplete="off" enterkeyhint="search" aria-label="Find a new song"><button class="btn-line" type="submit">Search</button></div>
+        <p id="find-note" class="hint">New songs are prepared on the host in the background. Whatever is playing keeps playing.</p>
+        <ul id="find-res" class="lib"></ul>
+      </form>
       <ul id="lib" class="lib" hidden></ul>
       <div id="pls" class="pls"></div>
     </div>
@@ -161,8 +169,8 @@
         <h3>Metronome</h3>
         <label class="switch"><input type="checkbox" id="metro-on"><span class="track"></span><span class="lbl">Click on the song's own beats</span></label>
         <div class="stepper">
-          <div class="s-head"><span>Volume</span><output id="metro-out">60%</output></div>
-          <div class="s-ctl"><input id="metro-vol" type="range" min="0" max="100" step="1" value="60" aria-label="Metronome volume"></div>
+          <div class="s-head"><span>Volume</span><output id="metro-out">35%</output></div>
+          <div class="s-ctl"><input id="metro-vol" type="range" min="0" max="100" step="1" value="35" aria-label="Metronome volume"></div>
         </div>
         <label class="row-between">Sound <select id="metro-sound" class="search" aria-label="Click sound" style="width:auto"><option value="click">Click</option><option value="wood">Wood</option><option value="beep">Beep</option></select></label>
         <label class="switch"><input type="checkbox" id="metro-accent"><span class="track"></span><span class="lbl">Accent the first beat of each bar</span></label>

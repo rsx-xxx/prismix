@@ -1150,9 +1150,9 @@ $('stage').addEventListener('click', (e) => {
 let volFlash = 0;
 window.prismixVolumeKey = (dir) => {
   act.master(Math.min(1, Math.max(0, Math.round((masterLevel() + dir * 0.06) * 100) / 100)));
-  document.querySelector('.mvol')?.classList.add('show');
+  $('mvol').classList.add('show');
   clearTimeout(volFlash);
-  volFlash = setTimeout(() => document.querySelector('.mvol')?.classList.remove('show'), 1600);
+  volFlash = setTimeout(() => $('mvol').classList.remove('show'), 1600);
 };
 droid?.volumeKeys?.(true);
 
@@ -1202,11 +1202,12 @@ function paintMetro() {
   btn.disabled = !ready;
   btn.setAttribute('aria-pressed', String(ready && !!m.on));
   btn.title = ready ? 'Metronome' : 'Metronome: needs an analysed song';
-  for (const id of ['metro-on', 'metro-vol', 'metro-sound', 'metro-accent', 'metro-sub']) $(id).disabled = !m;
+  for (const id of ['metro-on', 'metro-vol', 'mm-range', 'metro-sound', 'metro-accent', 'metro-sub']) $(id).disabled = !m;
   $('metro-on').checked = !!m?.on;
   if (m && performance.now() > metroHold) {
     const v = Math.round(m.vol * 100);
     $('metro-vol').value = String(v); $('metro-vol').style.setProperty('--fill', `${v}%`); $('metro-out').textContent = `${v}%`;
+    if (document.activeElement !== $('mm-range')) { $('mm-range').value = String(v); $('mm-range').style.setProperty('--p', `${v}%`); $('mm-out').textContent = `${v}%`; }
   }
   if (m) { $('metro-sound').value = m.sound; $('metro-accent').checked = m.accent; $('metro-sub').checked = m.sub; }
   $('metro-note').textContent = metroHere()
@@ -1220,7 +1221,16 @@ const metroAct = (patch) => {
   send('metro', patch);
   paintMetro();
 };
-$('metro-btn').onclick = () => metroAct({ on: !metroState()?.on });
+// Tap switches the click, a long press (or the arrow keys on the focused button) opens its volume, like the master volume beside it.
+let metroPress = 0, metroHeld = false, metroHide = 0;
+const showMetroVol = () => { $('mmvol').classList.add('show'); clearTimeout(metroHide); metroHide = setTimeout(() => $('mmvol').classList.remove('show'), 3500); };
+$('metro-btn').addEventListener('pointerdown', () => { metroHeld = false; clearTimeout(metroPress); metroPress = setTimeout(() => { metroHeld = true; if (!$('metro-btn').disabled) { showMetroVol(); navigator.vibrate?.(12); } }, 420); });
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('metro-btn').addEventListener(ev, () => clearTimeout(metroPress));
+$('metro-btn').addEventListener('contextmenu', (e) => e.preventDefault());
+$('metro-btn').onclick = () => { if (metroHeld) { metroHeld = false; return; } metroAct({ on: !metroState()?.on }); };
+const setMetroVol = (v, final) => { metroHold = performance.now() + 900; $('mm-range').style.setProperty('--p', `${v}%`); $('mm-out').textContent = `${v}%`; showMetroVol(); if (final) metroAct({ vol: v / 100 }); else sendMetroVol(v / 100); };
+$('mm-range').oninput = (e) => setMetroVol(e.target.value);
+$('mm-range').onchange = (e) => setMetroVol(e.target.value, true);
 $('metro-on').onchange = (e) => metroAct({ on: e.target.checked });
 const sendMetroVol = throttle((v) => metroAct({ vol: v }), 80);
 $('metro-vol').oninput = (e) => { metroHold = performance.now() + 900; e.target.style.setProperty('--fill', `${e.target.value}%`); $('metro-out').textContent = `${e.target.value}%`; sendMetroVol(e.target.value / 100); };
@@ -1622,11 +1632,74 @@ function setSongTab(tab) {
   plTab = tab;
   document.querySelectorAll('#song-tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   $('lib').hidden = $('song-tools').hidden = tab !== 'songs';
+  $('find').hidden = tab !== 'find' || OFFLINE;
   $('pls').hidden = tab !== 'lists';
   if (tab === 'lists') plView = null;
   paintPlaylists();
 }
 $('song-tabs').onclick = (e) => { const t = e.target.dataset?.tab; if (t) setSongTab(t); };
+
+// ── find new songs and have the host prepare them in the background ──
+// Searching and asking are the host's work, so they need it: not offered offline or from the band cloud. A song that finishes
+// is announced with a quiet toast and a refreshed list; it never starts on its own.
+const asked = new Map(); // video id -> { title, job }
+const askedKey = 'prismix.asked';
+let findRun = 0;
+async function postJson(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(r.status === 429 ? 'The host\'s queue is full. Try again in a while.' : r.status === 403 || r.status === 405 ? 'This host does not take song requests. Update Prismix on it.' : `The host said ${r.status}`);
+  return r.json();
+}
+function paintFind(items) {
+  $('find-res').replaceChildren(...items.map((it) => {
+    const have = library.some((l) => l.id === it.id);
+    const a = asked.get(it.id);
+    const btn = el('button', { type: 'button', className: 'keep', textContent: have ? 'In library' : a ? 'Preparing…' : 'Add' });
+    btn.disabled = have || !!a;
+    btn.classList.toggle('on', have || !!a);
+    btn.onclick = (e) => { e.stopPropagation(); askHost(it, btn); };
+    const meta = el('span', { className: 'meta' }, el('b', { textContent: it.title }), el('small', { textContent: `${it.channel || ''}${it.channel && it.duration ? ' · ' : ''}${it.duration ? fmt(it.duration) : ''}` }));
+    return el('li', {}, coverImg(it.id), meta, btn);
+  }));
+}
+let found = [];
+$('find').onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $('find-q').value.trim();
+  if (q.length < 2) return;
+  const run = ++findRun;
+  $('find-note').textContent = 'Searching…';
+  try {
+    const link = q.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/)?.[1];
+    found = link ? [{ id: link, title: 'YouTube video', channel: q }] : await getJson(`/api/search?q=${encodeURIComponent(q)}&limit=12`);
+    if (run !== findRun) return;
+    paintFind(found);
+    $('find-note').textContent = found.length ? 'Tap Add and carry on: the host prepares it in the background.' : 'Nothing found.';
+  } catch (err) { if (run === findRun) $('find-note').textContent = `Search failed (${err.message}). Is the host online?`; }
+};
+async function askHost(it, btn) {
+  btn.disabled = true; btn.textContent = 'Asking…';
+  try {
+    const r = await postJson('/api/request', { url: `https://www.youtube.com/watch?v=${it.id}`, title: it.title, by: store.name || '' });
+    if (r.cached) { notice('Already on the host'); await loadLibrary(); } else { asked.set(it.id, { title: it.title, job: r.job.id }); notice('Added: the host is preparing it'); watchAsked(); }
+  } catch (err) { notice(err.message); btn.disabled = false; btn.textContent = 'Add'; return; }
+  paintFind(found);
+}
+let askTimer = 0;
+function watchAsked() {
+  if (askTimer || !asked.size) return;
+  askTimer = setInterval(async () => {
+    if (!asked.size) { clearInterval(askTimer); askTimer = 0; return; }
+    let jobs; try { jobs = await getJson('/api/jobs'); } catch { return; }
+    for (const [id, a] of [...asked]) {
+      const j = jobs.find((x) => x.id === a.job);
+      if (!j || (j.stage !== 'done' && j.stage !== 'error')) continue;
+      asked.delete(id);
+      if (j.stage === 'done') { notice(`${a.title} is ready`); await loadLibrary(); } else if (j.message !== 'Cancelled') notice(`Could not prepare ${a.title}`);
+      paintFind(found);
+    }
+  }, 4000);
+}
 
 function playSong(id, model, plist) {
   if (!root.classList.contains('split')) songs.close();
