@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.93.1
+
+The metronome is louder. The volume slider now goes about 8 dB higher at every position, and the loudest settings are rounded off instead of crackling, so the click cuts through a full mix on the computer and the phone.
+
 ## 0.93.0
 
 The metronome is on the phone too. A metronome button sits beside the volume, and Playback & stems has the full set: on or off, volume, click sound, accent on the first beat of each bar and the half beats. In Room only it drives the metronome of the computer playing the song, and the computer's own button follows what a phone changes; in Hear here and Solo it clicks on the phone itself, on the song's beats at any tempo or key.

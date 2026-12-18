@@ -134,6 +134,7 @@ class MetronomeProcessor extends AudioWorkletProcessor {
       v.at -= n;
       return v.amp > 0.0005;
     });
+    for (let i = 0; i < n; i++) ch[i] = Math.tanh(ch[i]); // loud settings round off instead of clipping
     return true;
   }
 }
@@ -159,7 +160,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
   let url = null;
 
   const btn = ui ? $('metro-btn') : null;
-  const level = () => st.vol * st.vol * 0.9; // perceptual taper
+  const level = () => st.vol * st.vol * 2.6; // perceptual taper, with headroom: the worklet soft-clips what goes past full scale
   const cfg = () => ({ vol: level(), accent: st.accent, ...SOUNDS[st.sound] });
 
   /** The worklet node for the player's current audio context (made once per context). */
