@@ -95,7 +95,8 @@ jobs:
 
   build-mac:
     needs: test
-    runs-on: macos-latest   # Apple Silicon
+    # Not macos-latest: its Apple Silicon pool is often out of capacity and the job is cancelled after 15 minutes without ever starting.
+    runs-on: macos-14   # Apple Silicon
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2

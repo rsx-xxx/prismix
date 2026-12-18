@@ -1192,22 +1192,17 @@ const throttle = (fn, ms) => { let t = 0; return (...a) => { const n = performan
 // ── metronome ──
 // In "Room only" it is the host's: its state arrives with the host's and a change is a command. In "Hear here" and "Solo" it is a click on this
 // phone's own player, locked to the stems it plays.
-const metro = createMetronome({ $, ui: false, onChange: () => paintMetro(), onBeat: (strong) => { const b = $('metro-btn'); b.classList.remove('tick', 'tick-strong'); void b.offsetWidth; b.classList.add(strong ? 'tick-strong' : 'tick'); } });
+const metro = createMetronome({ $, ui: false, onChange: () => paintMetro(), onBeat: (strong) => { const b = $('tune'); b.classList.remove('tick', 'tick-strong'); void b.offsetWidth; b.classList.add(strong ? 'tick-strong' : 'tick'); } });
 const metroHere = () => S.mode !== 'follow';
 const metroState = () => (metroHere() ? (S.local ? metro.state() : null) : S.host?.metro ?? null);
 let metroHold = 0; // while a finger is on the volume, the host's older value must not pull the thumb back
 function paintMetro() {
   const m = metroState(), ready = !!m?.ready;
-  const btn = $('metro-btn');
-  btn.disabled = !ready;
-  btn.setAttribute('aria-pressed', String(ready && !!m.on));
-  btn.title = ready ? 'Metronome' : 'Metronome: needs an analysed song';
-  for (const id of ['metro-on', 'metro-vol', 'mm-range', 'metro-sound', 'metro-accent', 'metro-sub']) $(id).disabled = !m;
+  for (const id of ['metro-on', 'metro-vol', 'metro-sound', 'metro-accent', 'metro-sub']) $(id).disabled = !m;
   $('metro-on').checked = !!m?.on;
   if (m && performance.now() > metroHold) {
     const v = Math.round(m.vol * 100);
     $('metro-vol').value = String(v); $('metro-vol').style.setProperty('--fill', `${v}%`); $('metro-out').textContent = `${v}%`;
-    if (document.activeElement !== $('mm-range')) { $('mm-range').value = String(v); $('mm-range').style.setProperty('--p', `${v}%`); $('mm-out').textContent = `${v}%`; }
   }
   if (m) { $('metro-sound').value = m.sound; $('metro-accent').checked = m.accent; $('metro-sub').checked = m.sub; }
   $('metro-note').textContent = metroHere()
@@ -1221,16 +1216,6 @@ const metroAct = (patch) => {
   send('metro', patch);
   paintMetro();
 };
-// Tap switches the click, a long press (or the arrow keys on the focused button) opens its volume, like the master volume beside it.
-let metroPress = 0, metroHeld = false, metroHide = 0;
-const showMetroVol = () => { $('mmvol').classList.add('show'); clearTimeout(metroHide); metroHide = setTimeout(() => $('mmvol').classList.remove('show'), 3500); };
-$('metro-btn').addEventListener('pointerdown', () => { metroHeld = false; clearTimeout(metroPress); metroPress = setTimeout(() => { metroHeld = true; if (!$('metro-btn').disabled) { showMetroVol(); navigator.vibrate?.(12); } }, 420); });
-for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('metro-btn').addEventListener(ev, () => clearTimeout(metroPress));
-$('metro-btn').addEventListener('contextmenu', (e) => e.preventDefault());
-$('metro-btn').onclick = () => { if (metroHeld) { metroHeld = false; return; } metroAct({ on: !metroState()?.on }); };
-const setMetroVol = (v, final) => { metroHold = performance.now() + 900; $('mm-range').style.setProperty('--p', `${v}%`); $('mm-out').textContent = `${v}%`; showMetroVol(); if (final) metroAct({ vol: v / 100 }); else sendMetroVol(v / 100); };
-$('mm-range').oninput = (e) => setMetroVol(e.target.value);
-$('mm-range').onchange = (e) => setMetroVol(e.target.value, true);
 $('metro-on').onchange = (e) => metroAct({ on: e.target.checked });
 const sendMetroVol = throttle((v) => metroAct({ vol: v }), 80);
 $('metro-vol').oninput = (e) => { metroHold = performance.now() + 900; e.target.style.setProperty('--fill', `${e.target.value}%`); $('metro-out').textContent = `${e.target.value}%`; sendMetroVol(e.target.value / 100); };

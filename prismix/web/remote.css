@@ -147,13 +147,11 @@ main { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height:
 .play { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: 0 6px 18px color-mix(in oklch, var(--accent) 40%, transparent); transition: transform .15s var(--ease); }
 .play svg { width: 1.8rem; height: 1.8rem; }
 .rside { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; min-width: 0; }
-#metro-btn[aria-pressed=true] { color: var(--accent); background: var(--surface-2); }
-#metro-btn:disabled { opacity: .4; }
-#metro-btn.tick { animation: metro-tick .14s ease-out; }
-#metro-btn.tick-strong { animation: metro-strong .18s ease-out; }
+#tune.tick { animation: metro-tick .14s ease-out; }
+#tune.tick-strong { animation: metro-strong .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { #tune.tick, #tune.tick-strong { animation: none; } }
 @keyframes metro-tick { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
 @keyframes metro-strong { from { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 60%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
-@media (prefers-reduced-motion: reduce) { #metro-btn.tick, #metro-btn.tick-strong { animation: none; } }
 #metro-grp .s-ctl { display: block; }
 .mvol { position: relative; }
 .mpop { position: absolute; bottom: calc(100% + .3rem); left: 50%; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: .5rem; padding: .7rem .6rem .8rem; background: var(--surface); border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 10px 30px #00000026; z-index: 20; }
@@ -420,12 +418,7 @@ html.split .stage { padding: 0 max(1.1rem, 6vw); }
 .fg-grid.piano .fg-i svg { width: 7.5rem; }
 .fg-card svg.piano { width: 15rem; max-width: 80vw; }
 
-/* metronome: its volume pops up above the button like the master volume's */
-#mmvol .mpop { left: auto; right: -.4rem; transform: none; }
-#mmvol .mpop::after { left: 0; right: 0; }
-#mmvol:not(.show) .mpop { display: none; }
-@media (hover: hover) { #mmvol:hover .mpop { display: flex; } }
-
-/* find new songs */
-.find { display: grid; gap: .8rem; }
-.find .keep { margin-left: auto; min-height: 40px; padding: 0 .95rem; }
+/* metronome inside the tempo settings */
+.metro-q { gap: .2rem; margin: -.2rem 0; padding-top: .2rem; border-top: 1px solid var(--line); }
+.metro-vol .s-ctl { display: block; }
+.metro-vol .s-head { margin-top: .2rem; }
