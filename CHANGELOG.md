@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.94.2
+
+The Mac build runs on macos-15 (macos-14 is no longer offered by GitHub, which left 0.94.1 without a Mac app). Nothing else changed since 0.94.1.
+
 ## 0.94.1
 
 The phone's metronome moved out of the player bar, where it crowded the other buttons, into Tempo & key: the on/off switch and the volume sit right under Tempo, and the Tempo & key button blinks with the beat. The Mac build now runs on an Apple Silicon pool that has capacity, so 0.94.0's changes ship in this release.
