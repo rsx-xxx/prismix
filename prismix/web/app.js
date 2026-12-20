@@ -29,6 +29,7 @@ import { createQueue } from './queue.js';
 import { createTuner } from './tuner.js';
 import { createMedia } from './media.js';
 import { initLinks } from './links.js';
+import { wireIcons } from './icons.js';
 import { paintCover, isUpload, ytThumb } from './cover.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1121,7 +1122,7 @@ function renderMixer(meta) {
     solo.dataset.kind = 'solo';
     const vol = el('input', { type: 'range', className: 'vol', min: 0, max: 150, value: 100, ariaLabel: `${s.name} volume` });
     const row = el('div', { className: 'stem' },
-      el('div', { className: 'name' }, s.name, i < 6 ? el('kbd', { textContent: String(i + 1) }) : ''),
+      el('div', { className: 'name' }, s.name.replace('_', ' '), i < 6 ? el('kbd', { textContent: String(i + 1) }) : ''),
       el('div', { className: 'btns' }, mute, solo), vol);
     row.dataset.stem = s.name;
     row.querySelector('.name').dataset.ico = stemIcon(s.name);
@@ -1155,7 +1156,7 @@ function renderMiniStems(meta) {
     const vol = el('input', { type: 'range', className: 'vol', min: 0, max: 150, value: Math.round((player.stems.find((st) => st.name === s.name)?.volume ?? 1) * 100), ariaLabel: `${s.name} volume` });
     vol.addEventListener('input', () => { setPct(vol); player.setVolume(s.name, vol.value / 100); });
     setPct(vol);
-    const row = el('div', { className: 'mini-stem' }, el('span', { className: 'name', textContent: s.name }),
+    const row = el('div', { className: 'mini-stem' }, el('span', { className: 'name', textContent: s.name.replace('_', ' ') }),
       btn('mute', 'M', 'Mute', (st) => player.setMuted(s.name, !st.muted)),
       btn('solo', 'S', 'Solo', (st) => player.setSolo(s.name, !st.solo)), vol);
     row.dataset.stem = s.name;
@@ -1808,26 +1809,17 @@ window.addEventListener('keyup', (e) => {
   e.preventDefault();
 });
 
-// a panel hung under the button: no backdrop, closes on an outside click or Esc, the page behind stays usable
+// Settings: a drawer on the right; closes on Esc, the close button or a click outside it. The page behind stays usable.
 const settingsPanel = $('settings');
 const closeSettings = () => { settingsPanel.hidden = true; };
 $('settings-btn').addEventListener('click', () => {
   if (!settingsPanel.hidden) return closeSettings();
-  const box = settingsPanel.style;
-  const side = $('sidebar');
-  if (getComputedStyle(side).display !== 'none') {
-    // desktop: the rail's Settings entry unfolds under its own entry inside the rail
-    box.cssText = '';
-    side.append(settingsPanel);
-  } else {
-    const r = $('settings-btn').getBoundingClientRect();
-    document.body.append(settingsPanel);
-    box.top = `${Math.round(r.bottom + 8)}px`; box.bottom = 'auto'; box.left = 'auto';
-    box.right = `${Math.max(8, Math.round(innerWidth - r.right))}px`;
-  }
   settingsPanel.hidden = false;
+  countReprocess();
+  loadHardware();
+  loadEnhance();
 });
-document.addEventListener('pointerdown', (e) => { if (!settingsPanel.hidden && !e.target.closest('#settings, #settings-btn, [data-go="settings-btn"]')) closeSettings(); });
+document.addEventListener('pointerdown', (e) => { if (!settingsPanel.hidden && !e.target.closest('#settings, #settings-btn, [data-go="settings-btn"], dialog')) closeSettings(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !settingsPanel.hidden) closeSettings(); });
 $('settings-close').addEventListener('click', closeSettings);
 $('acc-sel').value = getAccidentals();
@@ -1892,27 +1884,49 @@ async function countReprocess() {
   const btn = $('q-all');
   try {
     const plan = await reprocessCall(true);
-    btn.textContent = plan.songs ? `Upgrade ${plan.songs} song${plan.songs > 1 ? 's' : ''} to Default…` : 'Upgrade library to Default…';
+    btn.textContent = plan.songs ? `Upgrade ${plan.songs}` : 'Up to date';
     btn.disabled = !plan.songs;
     btn.title = plan.titles.join('\n');
-    $('q-all-note').textContent = plan.songs ? `About ${fmtDur(plan.seconds)} in total` : 'Every song has a Default split';
+    $('q-all-note').textContent = plan.songs ? `${plan.songs} song${plan.songs > 1 ? 's' : ''} without it · about ${fmtDur(plan.seconds)}` : '';
+    $('q-all-note').hidden = !plan.songs;
   } catch (err) { $('q-all-note').textContent = err.message; }
 }
 $('q-all').addEventListener('click', async () => {
   const note = $('q-all-note');
   try {
     const plan = await reprocessCall(true);
-    if (!plan.songs) { note.textContent = 'Every song has a Default split'; return; }
+    if (!plan.songs) return;
     if (!confirm(`Split ${plan.songs} song${plan.songs > 1 ? 's' : ''} in Default mode (${plan.mode})? It takes about ${fmtDur(plan.seconds)} in total on this computer. Songs stay playable meanwhile and keep their current stems too; copies already in the band cloud keep the old stems until you upload them again.`)) return;
     await reprocessCall(false);
-    note.textContent = `${plan.songs} queued, see the queue`;
+    note.hidden = false;
+    note.textContent = `${plan.songs} queued · see the queue`;
     queue.refresh();
     countReprocess();
   } catch (err) { note.textContent = err.message; }
 });
-$('settings-btn').addEventListener('click', () => { if (!settingsPanel.hidden) { countReprocess(); loadHardware(); } });
 $('quality').addEventListener('change', () => { if (splitDlg.open) loadQuality(); });
 window.addEventListener('beforeunload', savePrefs);
+
+// ── Vocal detail: lead/backing split and notation, and the pass over the songs already in the library ──
+const WORK_TEXT = { voices: 'Splitting vocals', notation: 'Writing notation' };
+async function loadEnhance() {
+  try {
+    const e = await api('/api/enhance');
+    $('detail-sel').value = e.level;
+    $('detail-sel').querySelector('[value=full]').disabled = !e.notation;
+    $('detail-sel').querySelector('[value=full]').textContent = e.notation ? 'Lead + backing + notation' : 'Notation needs the autotab extra';
+    $('detail-auto').checked = e.auto;
+    const cur = e.work?.active && WORK_TEXT[e.work.current?.step] ? e.work : null;
+    $('detail-work').hidden = !cur;
+    if (cur) {
+      $('detail-work').textContent = `${WORK_TEXT[cur.current.step]}: ${cur.current.title}`;
+      setTimeout(() => { if (!settingsPanel.hidden) loadEnhance(); }, 8000);
+    }
+  } catch { /* optional */ }
+}
+const saveEnhance = () => api('/api/enhance', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: $('detail-sel').value, auto: $('detail-auto').checked }) }).then(loadEnhance).catch((err) => notice(err.message));
+$('detail-sel').addEventListener('change', saveEnhance);
+$('detail-auto').addEventListener('change', saveEnhance);
 
 // ── Split engine: what this computer is, and which split profile it runs by default ──
 const DEVICE_TEXT = { cuda: 'NVIDIA graphics card (CUDA)', mps: 'Apple graphics (Metal)', cpu: 'processor only, no graphics acceleration' };
@@ -1923,8 +1937,8 @@ async function loadHardware() {
     const sel = $('prof-sel');
     const autoP = h.profiles.find((p) => p.id === h.auto.id);
     sel.replaceChildren(
-      el('option', { value: 'auto', textContent: `Auto: ${autoP.label}` }),
-      ...h.profiles.map((p) => el('option', { value: p.id, textContent: `${p.label} · ${p.stems} stems${p.fits ? '' : ' · too big for this memory'}` })));
+      el('option', { value: 'auto', textContent: `Auto · ${autoP.label}` }),
+      ...h.profiles.map((p) => el('option', { value: p.id, textContent: `${p.label} · ${p.stems} stems${p.fits ? '' : ' · too big'}` })));
     sel.value = h.profile;
     const mem = m.device === 'cuda' && m.vramGB ? `${m.vramGB} GB graphics memory` : `${m.ramGB} GB memory`;
     $('prof-machine').textContent = `${m.name} · ${m.cores} cores · ${mem} · ${DEVICE_TEXT[m.device]}`;
@@ -1943,6 +1957,7 @@ $('prof-sel').addEventListener('change', async () => {
 });
 
 // ── boot ──
+wireIcons();
 (async function init() {
   try {
     try { $('task').value = localStorage.getItem('stems:task') || 'all'; } catch { /* ignore */ }

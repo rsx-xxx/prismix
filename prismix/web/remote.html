@@ -7,10 +7,12 @@
   <meta name="theme-color" content="#121110">
   <title>Prismix</title>
   <link rel="stylesheet" href="remote.css">
+  <link rel="stylesheet" href="icons.css">
   <link rel="stylesheet" href="notes.css">
   <link rel="stylesheet" href="tuner.css">
   <link rel="stylesheet" href="fingerings.css">
   <script type="module" src="remote.js"></script>
+  <script type="module">import { wireIcons } from "./icons.js"; wireIcons();</script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -20,6 +22,7 @@
     <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 6.7 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m12 1.5 3.5 3.5L12 8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><text x="12" y="16" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor">5</text></symbol>
     <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 5.8v12.4a.8.8 0 0 1-1.25.66l-8.6-6.2a.8.8 0 0 1 0-1.3l8.6-6.2A.8.8 0 0 1 19 5.8Z" fill="currentColor"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 5.8v12.4a.8.8 0 0 0 1.25.66l8.6-6.2a.8.8 0 0 0 0-1.3l-8.6-6.2A.8.8 0 0 0 5 5.8Z" fill="currentColor"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3v2h-5v5l-1 1-1-1v-5H5v-2l3-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="18.5" r="1.8" fill="currentColor"/></symbol>
     <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-metro" viewBox="0 0 24 24"><path d="M9 3h6l3.5 17.5a1 1 0 0 1-1 1.2h-11a1 1 0 0 1-1-1.2zM12 16l4-9M10 12h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -65,17 +68,17 @@
       <img id="logo" class="logo" alt="" hidden>
       <div class="who" id="who"><b id="title">Waiting for the host…</b><span id="sub"></span></div>
       <span id="dot" class="dot" title="Connection"></span>
-      <button id="nt-btn" class="icon" type="button" aria-label="Notes: tap a word or bar to pin a remark" title="Notes" aria-pressed="false">📌</button>
-      <button id="mix-btn" class="icon" type="button" aria-label="Playback and stems"><svg><use href="#i-mixer"/></svg></button>
-      <button id="songs-btn" class="icon" type="button" aria-label="Songs"><svg><use href="#i-list"/></svg></button>
-      <button id="more" class="icon" type="button" aria-label="Controls and settings"><svg><use href="#i-more"/></svg></button>
+      <button id="nt-btn" class="icon" type="button" aria-label="Notes: tap a word or bar to pin a remark" title="Notes" aria-pressed="false"><svg><use href="#i-pin"/></svg><span>Notes</span></button>
+      <button id="mix-btn" class="icon" type="button" aria-label="Playback and stems"><svg><use href="#i-mixer"/></svg><span>Mix</span></button>
+      <button id="songs-btn" class="icon" type="button" aria-label="Songs"><svg><use href="#i-list"/></svg><span>Songs</span></button>
+      <button id="more" class="icon" type="button" aria-label="Controls and settings"><svg><use href="#i-more"/></svg><span>More</span></button>
     </header>
 
     <div class="modes">
       <div class="seg" id="tabs" role="tablist">
-        <button role="tab" data-view="lyrics">Lyrics</button>
-        <button role="tab" data-view="chords">Chords</button>
-        <button role="tab" data-view="tab" id="tab-btn" hidden>Tab</button>
+        <button role="tab" data-view="lyrics" data-i="lines">Lyrics</button>
+        <button role="tab" data-view="chords" data-i="music">Chords</button>
+        <button role="tab" data-view="tab" id="tab-btn" data-i="guitar" hidden>Tab</button>
       </div>
       <div class="seg" id="tab-part" hidden></div>
       <div class="seg" id="tab-variant" hidden></div>
@@ -142,7 +145,7 @@
         <h3>Playback</h3>
         
         <div class="stepper">
-          <div class="s-head"><span>Tempo</span><output id="t-out">100%</output><button id="t-reset" class="link" type="button">Reset</button></div>
+          <div class="s-head"><span>Tempo</span><output id="t-out">100%</output><button id="t-reset" class="link" type="button" data-i="undo">Reset</button></div>
           <div class="s-ctl"><button id="t-down" class="icon round" type="button" aria-label="Slower"><svg><use href="#i-minus"/></svg></button><button id="t-up" class="icon round" type="button" aria-label="Faster"><svg><use href="#i-plus"/></svg></button></div>
         </div>
         <div class="stepper metro-q">
@@ -154,15 +157,15 @@
         </div>
         </div>
         <div class="stepper">
-          <div class="s-head"><span>Key</span><output id="k-out">0</output><button id="k-reset" class="link" type="button">Reset</button></div>
+          <div class="s-head"><span>Key</span><output id="k-out">0</output><button id="k-reset" class="link" type="button" data-i="undo">Reset</button></div>
           <div class="s-ctl"><button id="k-down" class="icon round" type="button" aria-label="Lower"><svg><use href="#i-minus"/></svg></button><button id="k-up" class="icon round" type="button" aria-label="Higher"><svg><use href="#i-plus"/></svg></button></div>
         </div>
         <div class="stepper">
-          <div class="s-head"><span>Chord key</span><output id="c-out">follows key</output><button id="c-lock" class="icon round lockbtn" type="button" aria-pressed="true" aria-label="Lock chords to the key" title="Chords follow the key. Tap to unlock"><svg class="on"><use href="#i-lock"/></svg><svg class="off"><use href="#i-unlock"/></svg></button><button id="c-reset" class="link" type="button">Reset</button></div>
+          <div class="s-head"><span>Chord key</span><output id="c-out">follows key</output><button id="c-lock" class="icon round lockbtn" type="button" aria-pressed="true" aria-label="Lock chords to the key" title="Chords follow the key. Tap to unlock"><svg class="on"><use href="#i-lock"/></svg><svg class="off"><use href="#i-unlock"/></svg></button><button id="c-reset" class="link" type="button" data-i="undo">Reset</button></div>
           <div class="s-ctl"><button id="c-down" class="icon round" type="button" aria-label="Lower"><svg><use href="#i-minus"/></svg></button><button id="c-up" class="icon round" type="button" aria-label="Higher"><svg><use href="#i-plus"/></svg></button></div>
         </div>
         <div class="stepper">
-          <div class="s-head"><span>Capo</span><output id="cp-out">off</output><button id="cp-reset" class="link" type="button">Reset</button></div>
+          <div class="s-head"><span>Capo</span><output id="cp-out">off</output><button id="cp-reset" class="link" type="button" data-i="undo">Reset</button></div>
           <div class="s-ctl"><button id="cp-down" class="icon round" type="button" aria-label="Lower capo"><svg><use href="#i-minus"/></svg></button><button id="cp-up" class="icon round" type="button" aria-label="Higher capo"><svg><use href="#i-plus"/></svg></button></div>
           <p class="hint">Only on this phone, for this song. The chords show the shapes to play with the capo on that fret.</p>
           <label class="switch"><input type="checkbox" id="tab-capo"><span class="track"></span><span class="lbl">Tab follows capo</span></label>

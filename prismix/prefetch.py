@@ -11,7 +11,20 @@ import time
 
 import httpx
 
-from . import analysis, cloud, export, library, lyrics, tabdata, tabs
+from . import (
+    analysis,
+    autotab,
+    cloud,
+    enhance,
+    export,
+    hflogin,
+    library,
+    lyrics,
+    tabdata,
+    tabs,
+    voices,
+)
+from .config import MIX_MODEL
 from .jobs import JobManager
 
 log = logging.getLogger(__name__)
@@ -21,8 +34,13 @@ RETRY_AFTER = 24 * 3600  # a step that found nothing (no lyrics published, no ta
 IDLE_SCAN = 20  # seconds between looks at the library while nothing is missing
 
 SHEET_SITES_SINCE = 1797307888  # chord sheets are also looked for on amdm.ru and Ultimate Guitar since this time: earlier "found nothing" notes do not count
-STEPS = ("chords", "lyrics", "tabs", "sheet")
-SCHEMAS = {"chords": ("structure", analysis.SCHEMA), "lyrics": ("lyrics", lyrics.SCHEMA), "tabs": ("tabs", tabdata.FORMAT), "sheet": ("sheet", 1)}  # step: (stage in info.json, current schema)
+STEPS = ("chords", "lyrics", "tabs", "sheet", "voices", "notation")
+NEVER = 3650 * 24 * 3600  # a song with a single voice is not asked again
+SCHEMAS = {"chords": ("structure", analysis.SCHEMA), "lyrics": ("lyrics", lyrics.SCHEMA), "tabs": ("tabs", tabdata.FORMAT), "sheet": ("sheet", 1), "voices": ("voices", enhance.VOICES_SINCE), "notation": ("notation", 1)}  # step: (stage in info.json, current schema)
+
+
+def item_models(video_id: str) -> list[str]:
+    return [m for m in library.MODELS if m != MIX_MODEL and library.read_meta(video_id, m)]
 
 
 def _marker(video_id: str):
@@ -37,9 +55,9 @@ def _attempts(video_id: str) -> dict[str, float]:
         return {}
 
 
-def _remember(video_id: str, step: str) -> None:
-    """Note on disk that this step was tried now and left nothing behind."""
-    data = _attempts(video_id) | {step: time.time()}
+def _remember(video_id: str, step: str, at: float | None = None) -> None:
+    """Note on disk that this step was tried now (or `at`) and left nothing behind."""
+    data = _attempts(video_id) | {step: at or time.time()}
     path = _marker(video_id)
     try:
         tmp = path.with_suffix(".tmp")
@@ -64,7 +82,22 @@ def missing(video_id: str) -> list[str]:
         out.append("tabs")
     if tabs.read(video_id) is None:  # the online chord sheet, matched to the detected chords
         out.append("sheet")
+    level = enhance.level()
+    if level != "off" and enhance.auto_apply():
+        for model in library.MODELS:
+            if model != MIX_MODEL and (st := _safe(voices.status, video_id, model))["hasVocals"] and not st["split"]:
+                out.append("voices")
+                break
+        if level == "full" and autotab.available() and analysis.read_structure(video_id) and _safe(autotab.missing, video_id):
+            out.append("notation")
     return out
+
+
+def _safe(fn, *args):
+    try:
+        return fn(*args)
+    except (ValueError, OSError):
+        return {"hasVocals": False, "split": False} if fn is voices.status else {}
 
 
 class Prefetcher:
@@ -162,6 +195,11 @@ class Prefetcher:
         self._failed[(vid, step)] = time.time()
         _remember(vid, step)
 
+    async def _quiet(self) -> None:
+        """Heavy models wait for the song queue to be empty: a song the user asked for comes first."""
+        while any(not j.finished for j in self._jobs.listing()):
+            await asyncio.sleep(5)
+
     async def _fetch(self, loop: asyncio.AbstractEventLoop, vid: str, model: str, step: str) -> None:
         if step == "chords":
             job = self._jobs.submit(vid, model, "analyze")
@@ -175,6 +213,22 @@ class Prefetcher:
             if analysis.read_structure(vid) is None:
                 raise RuntimeError("chords are not ready")  # retried after RETRY_AFTER, or on the next start
             await loop.run_in_executor(None, tabdata.lookup, vid)
+        elif step == "voices":
+            await self._quiet()
+            model = next(m for m in item_models(vid) if voices.status(vid, m)["hasVocals"])
+            try:
+                await loop.run_in_executor(None, voices.split, vid, model)
+            except voices.VoicesError as e:
+                if "single voice" in str(e):
+                    self._failed[(vid, step)] = time.time() + NEVER
+                    _remember(vid, step, time.time() + NEVER)
+                    return
+                raise
+        elif step == "notation":
+            await self._quiet()
+            if not await loop.run_in_executor(None, hflogin.logged_in):
+                raise RuntimeError("not signed in to Hugging Face")
+            await loop.run_in_executor(None, autotab.run, vid)
         elif step == "sheet":
             if analysis.read_structure(vid) is None:
                 raise RuntimeError("chords are not ready")

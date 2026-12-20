@@ -1387,7 +1387,7 @@ function paintMixer() {
     const tog = (kind, txt, label) => el('button', { type: 'button', className: 'tog', textContent: txt, ariaLabel: label });
     const bm = tog('mute', 'M', `Mute ${n}`), bs = tog('solo', 'S', `Solo ${n}`);
     bm.dataset.kind = 'mute'; bs.dataset.kind = 'solo';
-    const row = el('div', { className: 'mrow' }, el('b', {}, stemIcon(n), n[0].toUpperCase() + n.slice(1)), el('span', { className: 'btns' }, bm, bs), range, out);
+    const row = el('div', { className: 'mrow' }, el('b', {}, stemIcon(n), n[0].toUpperCase() + n.slice(1).replace('_', ' ')), el('span', { className: 'btns' }, bm, bs), range, out);
     const paint = () => {
       bm.ariaPressed = String(m.m); bs.ariaPressed = String(m.s);
       bm.ariaLabel = `${m.m ? 'Unmute' : 'Mute'} ${n}`; bm.title = bm.ariaLabel;

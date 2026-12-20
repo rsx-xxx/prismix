@@ -38,6 +38,7 @@ from . import (
     browser,
     client,
     cloud,
+    enhance,
     export,
     hflogin,
     lan,
@@ -1380,6 +1381,21 @@ def create_app() -> FastAPI:
     @app.get("/api/prefetch")
     def prefetch_status():
         return prefetcher.status()
+
+    @app.get("/api/enhance")
+    def get_enhance():
+        """The extra-detail level, whether existing songs are worked through on start, and what the background pass is doing."""
+        return {**enhance.report(), "notation": autotab.available(), "work": prefetcher.status()}
+
+    @app.put("/api/enhance")
+    def put_enhance(body: dict, request: Request):
+        own_window(request)
+        try:
+            enhance.configure(body.get("level"), body.get("auto"))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        prefetcher.kick()
+        return {**enhance.report(), "notation": autotab.available(), "work": prefetcher.status()}
 
     @app.post("/api/jobs/{job_id}/promote")
     def jobs_promote(job_id: str):

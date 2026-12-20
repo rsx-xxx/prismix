@@ -7,6 +7,7 @@
   <title>Prismix — split, mute, transpose</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23111'/%3E%3Cpath d='M8 20v-8M13 24V8M18 18v-4M23 22V10' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="icons.css">
   <link rel="stylesheet" href="notes.css">
   <link rel="stylesheet" href="tuner.css">
   <link rel="stylesheet" href="fingerings.css">
@@ -581,20 +582,44 @@
     <small class="muted" id="update-dlg-pct"></small>
   </dialog>
 
-  <div id="settings" class="pop" hidden>
-    <div class="pl-head"><h3>Settings</h3><button class="icon-btn" id="settings-close" type="button" aria-label="Close">×</button></div>
-    <div class="set-row" id="perm-sec" hidden><span>Setup</span><div id="perm-rows" class="perm-rows"></div></div>
-    <div class="set-row"><span>Notes</span><select id="acc-sel" aria-label="Flats or sharps"><option value="auto">Auto (by key)</option><option value="flat">Flats ♭</option><option value="sharp">Sharps ♯</option></select></div>
-    <div class="set-row"><span title="Which instrument the chord fingerings are drawn for. Piano shows the keys to press with the finger on each, an inversion that stays close to the last chord, and the left-hand bass">Chord fingering</span><select id="fing-sel" aria-label="Chord fingering instrument"><option value="guitar">Guitar</option><option value="piano">Piano</option></select></div>
-    <div class="set-row"><span title="Prismix checks this computer and picks how stems are split by default: the 6-stem model at the quality it can run in a sensible time, or the lighter 4-stem one when memory or speed is short. Choose another to override it">Split engine</span><div class="q-box"><select id="prof-sel" aria-label="Split engine"></select><small class="muted" id="prof-machine"></small><small class="muted" id="prof-why"></small></div></div>
-    <div class="set-row"><span title="Gives every song a Default split (the engine chosen above) when it has none, so the whole library sounds its best">Library quality</span><div class="q-box"><button class="btn small ghost" id="q-all" type="button">Upgrade library to Default…</button><small class="muted" id="q-all-note"></small></div></div>
-    <div class="set-row"><span>Theme</span><button class="icon-btn" id="theme-btn" type="button" aria-label="Theme"></button></div>
-    <div class="set-row"><span>Keyboard shortcuts</span><button class="btn small ghost" id="help-btn" type="button">Show</button></div>
-    <div class="set-row"><span title="Guitar Pro, MusicXML or MIDI files you already have; matched to your songs by name and checked against the audio">Tab files</span><button class="btn small ghost" id="tabfolder-btn" type="button">Pick a folder…</button></div>
-    <div class="set-row"><span title="A QR code that installs Prismix on a phone or tablet: the Android app or the iPhone and iPad app, chosen by the scanner">Mobile app</span><button class="btn small ghost" id="getapp-btn" type="button">Show QR…</button></div>
-    <div class="set-row"><span>Version</span><a class="ver" id="ver" href="https://github.com/rsx-xxx/prismix/releases" target="_blank" rel="noopener" title="Release notes" hidden></a></div>
-    <div class="set-row"><span>Update</span><div class="upd-box"><a class="btn small primary upd" id="upd" href="https://github.com/rsx-xxx/prismix/releases/latest" target="_blank" rel="noopener" hidden></a><div class="bar" id="upd-bar" hidden><i></i></div><small class="muted upd-msg" id="upd-msg" hidden></small><span class="muted" id="upd-none">Up to date</span><button class="btn small ghost" id="upd-check" type="button">Check for updates</button></div></div>
-  </div>
+  <aside id="settings" class="drawer" hidden role="dialog" aria-label="Settings">
+    <div class="drawer-head"><h3>Settings</h3><button class="icon-btn" id="settings-close" type="button" aria-label="Close">×</button></div>
+    <div class="drawer-body">
+      <div class="set-row" id="perm-sec" hidden><span>Setup</span><div id="perm-rows" class="perm-rows"></div></div>
+
+      <details class="dsec" open>
+        <summary><i data-ic="scissors"></i>Stems</summary>
+        <div class="set-row"><span>Engine</span><select id="prof-sel" aria-label="Split engine"></select></div>
+        <details class="hint"><summary>About this engine</summary><small class="muted" id="prof-machine"></small><small class="muted" id="prof-why"></small></details>
+        <div class="set-row"><span title="Split the vocals into lead and backing voices, and write vocal and guitar parts from the recording">Vocal detail</span>
+          <select id="detail-sel" aria-label="Vocal detail"><option value="off">Whole vocal</option><option value="voices">Lead + backing</option><option value="full">Lead + backing + notation</option></select></div>
+        <label class="set-row tgl" title="Apply the choices above to songs already in the library, in the background, whenever Prismix starts"><span>Upgrade library on start</span><input type="checkbox" id="detail-auto"><i></i></label>
+        <small class="muted line" id="detail-work" hidden></small>
+        <div class="set-row"><span title="Gives every song a split made by the engine above, when it has none">Re-split with this engine</span><button class="btn small ghost" id="q-all" type="button">Upgrade…</button></div>
+        <small class="muted line" id="q-all-note"></small>
+      </details>
+
+      <details class="dsec">
+        <summary><i data-ic="palette"></i>Display</summary>
+        <div class="set-row"><span>Theme</span><button class="icon-btn" id="theme-btn" type="button" aria-label="Theme"></button></div>
+        <div class="set-row"><span>Notes</span><select id="acc-sel" aria-label="Flats or sharps"><option value="auto">Auto</option><option value="flat">Flats ♭</option><option value="sharp">Sharps ♯</option></select></div>
+        <div class="set-row"><span title="Which instrument the chord fingerings are drawn for">Chord diagrams</span><select id="fing-sel" aria-label="Chord fingering instrument"><option value="guitar">Guitar</option><option value="piano">Piano</option></select></div>
+      </details>
+
+      <details class="dsec">
+        <summary><i data-ic="folder"></i>Files &amp; devices</summary>
+        <div class="set-row"><span title="Guitar Pro, MusicXML or MIDI files you already have; matched to your songs by name and checked against the audio">Tab files</span><button class="btn small ghost" id="tabfolder-btn" type="button">Folder…</button></div>
+        <div class="set-row"><span title="A QR code that installs Prismix on a phone or tablet">Phone app</span><button class="btn small ghost" id="getapp-btn" type="button">Show QR</button></div>
+      </details>
+
+      <details class="dsec">
+        <summary><i data-ic="info"></i>About</summary>
+        <div class="set-row"><span>Shortcuts</span><button class="btn small ghost" id="help-btn" type="button">Show</button></div>
+        <div class="set-row"><span>Version</span><a class="ver" id="ver" href="https://github.com/rsx-xxx/prismix/releases" target="_blank" rel="noopener" title="Release notes" hidden></a></div>
+        <div class="set-row"><span>Update</span><div class="upd-box"><a class="btn small primary upd" id="upd" href="https://github.com/rsx-xxx/prismix/releases/latest" target="_blank" rel="noopener" hidden></a><div class="bar" id="upd-bar" hidden><i></i></div><small class="muted upd-msg" id="upd-msg" hidden></small><span class="muted" id="upd-none">Up to date</span><button class="btn small ghost" id="upd-check" type="button">Check</button></div></div>
+      </details>
+    </div>
+  </aside>
 
   <div class="cheats" id="cheats" hidden role="dialog" aria-label="Keyboard shortcuts">
     <div class="cheats-card">

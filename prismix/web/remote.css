@@ -422,3 +422,30 @@ html.split .stage { padding: 0 max(1.1rem, 6vw); }
 .metro-q { gap: .2rem; margin: -.2rem 0; padding-top: .2rem; border-top: 1px solid var(--line); }
 .metro-vol .s-ctl { display: block; }
 .metro-vol .s-head { margin-top: .2rem; }
+
+/* Phone redesign: labelled header actions, a dock that never clips, symbols on tabs */
+.top .icon { width: auto; min-width: 54px; height: 54px; padding: 4px 2px; border-radius: 14px; gap: 1px; align-content: center; }
+.top .icon svg { width: 24px; height: 24px; }
+.top .icon span { font-size: .62rem; font-weight: 650; letter-spacing: .02em; color: var(--ink-2); line-height: 1; }
+.top .icon[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.top .icon[aria-pressed=true] span { color: var(--accent); }
+.top .who { min-width: 0; flex: 1; }
+.seg button[data-i] { display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 480px) and (orientation: portrait) {
+  .ctl { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "w w t" "v x m"; row-gap: .35rem; }
+  .where { grid-area: w; } .xport { grid-area: x; } .rside { display: contents; }
+  .mvol { grid-area: v; justify-self: start; } .tune { grid-area: t; justify-self: end; }
+  .tune b { font-size: .95rem; }
+}
+
+/* Steppers on one line: what it is and its value on the left, the two buttons on the right */
+.stepper:has(> .s-ctl > button) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .6rem; row-gap: .2rem; }
+.stepper:has(> .s-ctl > button) > .s-head { grid-column: 1; grid-row: 1; flex-wrap: wrap; row-gap: .1rem; }
+.stepper:has(> .s-ctl > button) > .s-ctl { grid-column: 2; grid-row: 1; display: flex; gap: .5rem; }
+.stepper:has(> .s-ctl > button) > :not(.s-head, .s-ctl) { grid-column: 1 / -1; }
+.link[data-i] { display: inline-flex; align-items: center; }
+.link[data-i]::before { width: 1em; height: 1em; margin-right: .3em; }
+.stepper:has(> .s-ctl > button) > .s-head > span { flex: 1; }
+.stepper:has(> .s-ctl > button) > .s-head > output { flex: 0 0 100%; order: 3; font-size: 1rem; line-height: 1.25; }
+.stepper:has(> .s-ctl > button) > .s-head > :is(.link, .lockbtn) { order: 2; align-self: center; }
+.stepper:has(> .s-ctl > button) > .s-head .lockbtn { width: 36px; height: 36px; }

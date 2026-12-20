@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const KEY = 'stems:blocks-hidden';
 const SIDE_KEY = 'stems:side';
+const ICON = { video: 'play', stems: 'layers', lyrics: 'lines', chords: 'music', tabs: 'guitar' };
 const NAMES = { video: 'Video', stems: 'Stems', lyrics: 'Lyrics', chords: 'Chords', tabs: 'Tabs' };
 const nodes = { video: $('video'), stems: $('stems'), lyrics: $('lyrics'), chords: $('score'), tabs: $('tabview') };
 const own = ['stems', 'lyrics', 'chords', 'tabs']; // video visibility belongs to video.js
@@ -111,6 +112,7 @@ export function createBlocks() {
   for (const id of reading) {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: NAMES[id] });
     b.dataset.view = id;
+    b.dataset.i = ICON[id];
     b.addEventListener('click', () => setView(id));
     pv.append(b);
   }
@@ -124,6 +126,7 @@ export function createBlocks() {
     b.addEventListener('click', () => toggle(id));
     chips[id] = b;
     b.dataset.block = id;
+    b.dataset.i = ICON[id];
     bar.append(b);
   }
   const all = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small ghost', title: 'Show every block', 'aria-label': 'Show every block' });

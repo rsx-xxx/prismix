@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.98.0
+
+Settings and buttons redone. Settings is now one drawer on the right (a full-height sheet on a small window) with four folded sections: Stems, Display, Files & devices and About. Each row is a label and one control; the long explanations moved behind "About this engine" and hover tips. Stems has a new Vocal detail choice (Whole vocal, Lead + backing, or Lead + backing + notation) and a switch, on by default, that works through the songs already in your library in the background whenever Prismix starts: it splits their vocals and, at the top level, writes vocal and guitar notation. It waits until the song queue is empty, shows what it is doing, and skips songs with a single voice for good. On a computer with only a processor it starts off, because each song takes minutes there.
+
+Every text button now carries a symbol that says what it does (split, upload, download, sign in, copy, delete, and so on), on the computer and on the phone, including the Lyrics, Chords, Tabs and Stems toggles. The phone gets labelled header buttons (Notes, Mix, Songs, More), a dock that no longer cuts off tempo and key, and a Playback sheet about half as tall: each stepper is one line with its value under the name. Stems called "vocals lead" and "vocals backing" no longer show an underscore.
+
 ## 0.97.0
 
 Lead and rhythm guitar. When Prismix writes the guitar out from the recording, it now makes two parts if the playing really has both: "Lead guitar" (single-note lines) and "Rhythm guitar" (strums and chords), each in the guitar tab picker. A bar that is mostly chords is rhythm all through; elsewhere chords are rhythm and single notes are lead. If the guitar is only one of the two, you still get one Guitar part. This works from the notes, not from the sound: no open model can pull two guitars apart in the audio yet, so there is still a single guitar stem, and both parts light up while it is audible. Published tabs that carry several guitar parts already showed each of them.
