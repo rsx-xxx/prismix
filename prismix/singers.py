@@ -25,11 +25,12 @@ N_CEP = 10  # cepstral coefficients of the spectral envelope kept as the timbre 
 GRID = np.geomspace(250.0, 5000.0, 28)  # where the envelope is read, Hz
 
 MIN_SECONDS = 3.0  # each singer sings at least this long
-MIN_SHARE = 0.10  # ... and this share of all the singing
+MIN_SHARE = 0.15  # ... and this share of all the singing
 MIN_PITCH_GAP = 3.5  # semitones between the two singers' median pitch
 MIN_TIMBRE = 1.6  # separation of the two timbre clusters, in units of their own spread
-SPREAD_FLOOR = 9.0  # dB-cepstrum units: the least spread two phrases of one singer are taken to have (vowels move the envelope this much)
-PITCH_WEIGHT = 0.8  # an octave counts about as much as a 10-unit step in the envelope
+SPREAD_FLOOR = 3.0  # dB-cepstrum units: the least spread two phrases of one singer are taken to have
+PITCH_WEIGHT = 2.0  # the register counts for more than any one cepstral coefficient
+CEP_USED = slice(1, 6)  # c2..c6: c1 is the spectral tilt, which the separation itself bends; the higher ones are vowel detail
 FADE = 0.02  # s, crossfade where the singer changes
 FEMALE_HZ, MALE_HZ = 185.0, 175.0  # medians over/under which a voice is called female/male
 
@@ -140,14 +141,14 @@ def _kmeans2(x: np.ndarray, w: np.ndarray, rng: np.random.Generator, tries: int 
 
 
 def separation(x: np.ndarray, w: np.ndarray, lab: np.ndarray) -> float:
-    """Distance between the two clusters' centres over their own pooled spread (never taken as smaller than SPREAD_FLOOR, so that
-    two near-identical sets of phrases do not look far apart for having almost no spread): about 1 for one voice cut in two."""
+    """How far apart the two clusters' timbres are: per coefficient, the distance between the centres over the pooled spread (never
+    taken as smaller than SPREAD_FLOOR, so near-identical phrases do not look far apart for having almost no spread), combined as
+    a root of sum of squares. About 1 for one voice cut in two."""
     a, b = lab == 0, lab == 1
     ca, cb = np.average(x[a], axis=0, weights=w[a]), np.average(x[b], axis=0, weights=w[b])
-    sa = np.sqrt(np.average(((x[a] - ca) ** 2).sum(-1), weights=w[a]))
-    sb = np.sqrt(np.average(((x[b] - cb) ** 2).sum(-1), weights=w[b]))
-    spread = max(float(np.sqrt((sa ** 2 + sb ** 2) / 2)), SPREAD_FLOOR)
-    return float(np.linalg.norm(ca - cb) / spread)
+    va, vb = np.average((x[a] - ca) ** 2, axis=0, weights=w[a]), np.average((x[b] - cb) ** 2, axis=0, weights=w[b])
+    spread = np.maximum(np.sqrt((va + vb) / 2), SPREAD_FLOOR)
+    return float(np.sqrt((((ca - cb) / spread) ** 2).sum()))
 
 
 def cluster(phrases: list[Phrase]) -> dict | None:
@@ -156,10 +157,12 @@ def cluster(phrases: list[Phrase]) -> dict | None:
     if len(phrases) < 4:
         return None
     w = np.array([p.seconds for p in phrases])
-    feat = np.stack([p.feat for p in phrases]).astype(np.float64)  # envelope cepstra in dB: already comparable across dimensions
+    feat = np.stack([p.feat for p in phrases]).astype(np.float64)[:, CEP_USED]  # envelope cepstra in dB
     pitch = np.array([p.pitch for p in phrases])
-    # timbre decides, the register helps: a singer's own high harmony still has the throat of that singer
-    x = np.hstack([feat, PITCH_WEIGHT * (pitch - np.average(pitch, weights=w))[:, None]])
+    # the register leads, the timbre confirms: a singer's own high harmony has the throat of that singer, so the timbre must differ too
+    scale = np.maximum(feat.std(axis=0), SPREAD_FLOOR)
+    zp = (pitch - np.average(pitch, weights=w)) / max(float(pitch.std()), 3.0)
+    x = np.hstack([(feat - feat.mean(axis=0)) / scale, PITCH_WEIGHT * zp[:, None]])
     lab = _kmeans2(x, w, np.random.default_rng(7))
     if len(set(lab)) < 2:
         return None

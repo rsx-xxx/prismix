@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.101.1
+
+The duet check is tuned on a real duet (Обстоятельства - Маяк), which 0.101.0 missed: the timbre test is now made on the spectral envelope's middle coefficients only (the first, the spectral tilt, is bent by the separation itself and drowned the difference between the voices), and a singer needs at least 15% of the singing to count, which keeps a few mis-tracked phrases from becoming a second voice. Маяк now splits into a male voice and a female voice.
+
 ## 0.101.0
 
 Duets are split by who sings. The lead/backing model labels a voice by how loud it is, so in a duet the lead passes from the man to the woman and back and each singer's lines landed in both stems. Prismix now cuts both outputs into sung phrases, tells the singers apart by register and by timbre (the spectral envelope between a voice's harmonics, which follows the throat and not the note), and puts every phrase on its singer's stem wherever the model had left it: "vocals male" and "vocals female" (or "vocals low" and "vocals high" when the registers do not say), adding up to exactly the original vocal. One person overdubbing their own harmony has one timbre, so it is never taken for a duet and keeps the lead/backing split. The harmony check looks for a duet too, so songs with two singers are offered "Split duet"; a song already cut into lead and backing gets "Split by singer"; the mixer gets "No male voice", "Female voice only" and the like.
