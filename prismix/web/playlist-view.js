@@ -277,6 +277,14 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
       poll();
     } catch (e) { notice(e.message); }
   });
+  $('pp-harmony').addEventListener('click', async () => {
+    const p = find(current);
+    if (!p) return;
+    try {
+      const r = await api('/api/harmony/split', JSON_POST('POST', { ids: p.items.map((i) => i.id) }));
+      notice(r.queued ? `Listening for harmony in ${r.queued} song${r.queued > 1 ? 's' : ''}: songs with a second voice get split (see the queue).` : 'Nothing to do: every song is split already or has a single voice.', 'info');
+    } catch (e) { notice(e.message); }
+  });
   $('pp-rename').addEventListener('click', async () => {
     const p = find(current);
     const name = p && prompt('Playlist name', p.name);

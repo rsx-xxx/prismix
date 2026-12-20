@@ -17,3 +17,5 @@ The Azure Artifact Signing steps in `release.yml` stay off unless its secrets ex
 
 ## macOS: ad-hoc signed
 A Developer ID certificate costs $99 a year, so the DMG is ad-hoc signed. On first launch use **System Settings, Privacy & Security, Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Prismix.app` once.
+
+The ad-hoc seal carries the designated requirement `identifier "com.rsx.prismix"` instead of the default code hash, so macOS keeps the microphone choice (and other privacy choices) across updates. The first update to a build with this seal asks once more; after that it does not. The cost: macOS treats any app with that identifier as the same app, which is the usual trade-off of not having a Developer ID.

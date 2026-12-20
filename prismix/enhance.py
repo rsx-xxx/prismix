@@ -1,39 +1,44 @@
-"""How much extra detail Prismix adds to songs beyond the plain stem split, and whether it does so for the whole library.
+"""What Prismix does by itself, beyond the plain stem split, with the vocals of the songs in the library.
 
-Levels: "off" (the stems as split), "voices" (the vocal stem also split into lead and backing), "full" (that plus notation written from
-the recording: vocal parts and lead/rhythm guitar). The level and the switch for working through existing songs on start live in settings.json.
+Harmony: "off" (nothing happens unless you press a button; the default), "detect" (songs are checked in the background for a second
+voice with a melody of its own; the ones that have one are offered for splitting) or "split" (those songs are also split, in the
+background). Notation: also write vocal and guitar parts from the recording (needs the optional autotab extra). The choices live in settings.json.
 """
 from __future__ import annotations
 
-from . import hardware, quality
+from . import quality
 
-LEVELS = ("off", "voices", "full")
-VOICES_SINCE = 1  # schema of the "voices" step: bump to redo songs when the split improves
+LEVELS = ("off", "detect", "split")
+_LEGACY = {"voices": "split", "full": "split"}  # what 0.98 stored
+
+
+def _stored() -> dict:
+    return quality._read()
 
 
 def level() -> str:
-    chosen = quality._read().get("detail")
-    if chosen in LEVELS:
-        return chosen
-    return "voices" if hardware.detect().device in ("cuda", "mps") else "off"  # on a plain CPU the split takes minutes per song: opt-in
+    chosen = _stored().get("detail")
+    chosen = _LEGACY.get(chosen, chosen)
+    return chosen if chosen in LEVELS else "off"
 
 
-def auto_apply() -> bool:
-    """Work through the songs already in the library in the background (on by default)."""
-    return quality._read().get("detailAuto", True) is not False
+def notation() -> bool:
+    data = _stored()
+    return bool(data.get("notation", data.get("detail") == "full"))
 
 
-def configure(detail: str | None = None, auto: bool | None = None) -> None:
-    if detail is not None and detail not in LEVELS:
+def configure(level: str | None = None, notation: bool | None = None) -> None:
+    if level is not None and level not in LEVELS:
         raise ValueError("Unknown level")
     with quality._lock:
         data = quality._read()
-        if detail is not None:
-            data["detail"] = detail
-        if auto is not None:
-            data["detailAuto"] = bool(auto)
+        if level is not None:
+            data["detail"] = level
+        if notation is not None:
+            data["notation"] = bool(notation)
+        data.pop("detailAuto", None)
         quality._write(data)
 
 
 def report() -> dict:
-    return {"level": level(), "auto": auto_apply(), "levels": list(LEVELS)}
+    return {"level": level(), "notation": notation(), "levels": list(LEVELS)}

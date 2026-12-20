@@ -40,6 +40,7 @@ from . import (
     cloud,
     enhance,
     export,
+    harmony,
     hflogin,
     lan,
     library,
@@ -1152,7 +1153,7 @@ def create_app() -> FastAPI:
     async def voices_status(video_id: str, model: str):
         # Whether the vocal stem can be split into lead and backing, and whether it already is
         try:
-            return await asyncio.to_thread(voices.status, video_id, model)
+            return {**await asyncio.to_thread(voices.status, video_id, model), "harmony": harmony.read(video_id)}
         except ValueError:
             raise HTTPException(404, "Not found") from None
 
@@ -1384,18 +1385,57 @@ def create_app() -> FastAPI:
 
     @app.get("/api/enhance")
     def get_enhance():
-        """The extra-detail level, whether existing songs are worked through on start, and what the background pass is doing."""
-        return {**enhance.report(), "notation": autotab.available(), "work": prefetcher.status()}
+        """The harmony level, whether notation is written too, and what the background pass is doing."""
+        return {**enhance.report(), "notationAvailable": autotab.available(), "work": prefetcher.status()}
 
     @app.put("/api/enhance")
     def put_enhance(body: dict, request: Request):
         own_window(request)
         try:
-            enhance.configure(body.get("level"), body.get("auto"))
+            enhance.configure(body.get("level"), body.get("notation"))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         prefetcher.kick()
-        return {**enhance.report(), "notation": autotab.available(), "work": prefetcher.status()}
+        return {**enhance.report(), "notationAvailable": autotab.available(), "work": prefetcher.status()}
+
+    @app.get("/api/harmony")
+    def harmony_songs():
+        """Songs checked and found to have a second voice, with whether each is split already."""
+        out = []
+        for item in library.list_library():
+            verdict = harmony.read(item["id"])
+            model = harmony.model_of(item["id"])
+            if verdict and verdict["harmony"] and model:
+                out.append({"id": item["id"], "title": item["title"], "channel": item.get("channel", ""), "model": model,
+                            "split": voices.status(item["id"], model)["split"], "score": verdict["score"]})
+        return {"songs": out}
+
+    @app.post("/api/harmony/split")
+    def harmony_split(body: dict, request: Request):
+        """Queue 'look for a second voice and split it' for these songs (a playlist's, or the ones ticked in settings). Songs already
+        checked and found single-voiced, or already split, are skipped."""
+        own_window(request)
+        ids = [i for i in (body.get("ids") or []) if isinstance(i, str) and library.VIDEO_ID_RE.match(i)][:500]
+        queued = skipped = 0
+        for vid in ids:
+            model = harmony.model_of(vid)
+            verdict = harmony.read(vid)
+            if not model or voices.status(vid, model)["split"] or (verdict and not verdict["harmony"]):
+                skipped += 1
+                continue
+            jobs.submit(vid, model, "harmony")
+            queued += 1
+        return {"queued": queued, "skipped": skipped}
+
+    @app.get("/api/voices/{video_id}/{model}/detect")
+    async def voices_detect(video_id: str, model: str):
+        # Listens for a second voice (a minute or so the first time); the verdict is kept with the song
+        try:
+            return await asyncio.to_thread(harmony.detect, video_id, model)
+        except ValueError:
+            raise HTTPException(404, "Not found") from None
+        except voices.VoicesError as e:
+            raise HTTPException(422, str(e)) from e
 
     @app.post("/api/jobs/{job_id}/promote")
     def jobs_promote(job_id: str):

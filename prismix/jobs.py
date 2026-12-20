@@ -7,7 +7,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from . import align, analysis, pipeline, quality, soundslice, transcribe
+from . import align, analysis, harmony, pipeline, quality, soundslice, transcribe
 from .quality import QUALITIES
 
 log = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ class Cancelled(BaseException):
 class Job:
     video_id: str
     model: str
-    kind: str = "split"  # "split" (separate + analyse), "stems" (separate only), "resplit" (separate an existing track again), "analyze" or "reanalyze" (existing track)
+    kind: str = "split"  # "split" (separate + analyse), "stems" (separate only), "resplit" (separate an existing track again), "analyze" or "reanalyze" (existing track), "harmony" (look for a second voice and split the vocals if there is one)
     quality: str | None = None  # the quality a "resplit" runs at
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     stage: str = "queued"
@@ -217,6 +217,8 @@ class JobManager:
     def _execute(job: Job) -> None:
         if job.kind in ("analyze", "reanalyze"):
             analysis.analyze(job.video_id, job.model, job.update, force=job.kind == "reanalyze")
+        elif job.kind == "harmony":
+            harmony.run(job.video_id, job.model, job.update, split=True)
         else:
             redo = QUALITIES[job.quality] if job.kind == "resplit" else None
             pipeline.process(job.video_id, job.model, job.update, analyse=job.kind == "split", redo=redo)

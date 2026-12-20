@@ -76,6 +76,7 @@
           <img id="pp-cover" class="pp-cover" alt="" hidden>
           <div class="th-text"><h1 id="pp-name"></h1><p class="muted"><span id="pp-count"></span> <span id="pp-status"></span></p></div>
           <button class="btn primary" id="pp-process" type="button" title="Split and analyse every song that is not prepared yet">Process all</button>
+          <button class="btn" id="pp-harmony" type="button" data-i="mic" title="Listen for a second voice in every song of the playlist and split the vocals where there is one">Split harmony</button>
           <button class="btn ghost" id="pp-rename" type="button">Rename</button>
           <button class="btn ghost" id="pp-cover-set" type="button" title="Choose a picture for this playlist">Cover</button>
           <button class="btn ghost" id="pp-cover-clear" type="button" title="Go back to the cover the playlist had, or the first song's" hidden>Reset cover</button>
@@ -156,7 +157,7 @@
 
       <section id="stems" class="block stems">
       <div class="score-head block-head"><h2>Stems</h2>
-        <button id="voice-split" class="btn small ghost" type="button" hidden title="Separate the lead singer from the backing voices (about a minute or two; the first run downloads ~600 MB)">Split lead &amp; backing vocals</button>
+        <button id="voice-split" class="btn small ghost" type="button" hidden >Split vocals</button>
       </div>
       <div id="presets" class="chips" aria-label="Quick mixes"></div>
 
@@ -497,6 +498,13 @@
     </div>
   </dialog>
 
+  <dialog id="harmony-dlg" class="wide" aria-label="Songs with harmony">
+    <div class="pl-head"><h3>Songs with harmony</h3><button class="icon-btn" id="harmony-close" type="button" aria-label="Close">×</button></div>
+    <p class="muted" id="harmony-note"></p>
+    <ul id="harmony-list" class="harmony-list"></ul>
+    <div class="harmony-foot"><button class="btn small ghost" id="harmony-all" type="button">Select all</button><button class="btn primary" id="harmony-go" type="button" data-i="scissors" disabled>Split</button></div>
+  </dialog>
+
   <dialog id="split-dlg" class="split-dlg" aria-label="Split options">
     <div class="pl-head"><h3>Split options</h3><button class="icon-btn" id="split-close" type="button" aria-label="Close">×</button></div>
     <p class="muted" id="split-what"></p>
@@ -591,9 +599,10 @@
         <summary><i data-ic="scissors"></i>Stems</summary>
         <div class="set-row"><span>Engine</span><select id="prof-sel" aria-label="Split engine"></select></div>
         <details class="hint"><summary>About this engine</summary><small class="muted" id="prof-machine"></small><small class="muted" id="prof-why"></small></details>
-        <div class="set-row"><span title="Split the vocals into lead and backing voices, and write vocal and guitar parts from the recording">Vocal detail</span>
-          <select id="detail-sel" aria-label="Vocal detail"><option value="off">Whole vocal</option><option value="voices">Lead + backing</option><option value="full">Lead + backing + notation</option></select></div>
-        <label class="set-row tgl" title="Apply the choices above to songs already in the library, in the background, whenever Prismix starts"><span>Upgrade library on start</span><input type="checkbox" id="detail-auto"><i></i></label>
+        <div class="set-row"><span title="Songs are checked in the background for a second voice with a melody of its own. Off: nothing happens unless you press a button. Detect: songs with harmony are listed and the button is highlighted. Detect + split: they are also split">Harmony</span>
+          <select id="detail-sel" aria-label="Harmony"><option value="off">Off</option><option value="detect">Detect</option><option value="split">Detect + split</option></select></div>
+        <label class="set-row tgl" title="Write vocal and guitar parts from the recording (needs the optional autotab install)"><span>Write notation</span><input type="checkbox" id="detail-notation"><i></i></label>
+        <div class="set-row"><span>Songs with harmony</span><button class="btn small ghost" id="harmony-open" type="button" data-i="list">None yet</button></div>
         <small class="muted line" id="detail-work" hidden></small>
         <div class="set-row"><span title="Gives every song a split made by the engine above, when it has none">Re-split with this engine</span><button class="btn small ghost" id="q-all" type="button">Upgrade…</button></div>
         <small class="muted line" id="q-all-note"></small>

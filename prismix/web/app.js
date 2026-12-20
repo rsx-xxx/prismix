@@ -908,16 +908,22 @@ function mountStudio(id, model, meta, token) {
   offerVoiceSplit(id, model);
 }
 
-/** The button that splits the vocal stem into lead and backing: only on a split track whose vocals are still one stem. */
+/** The button that splits the vocal stem into lead and backing. Hidden when the song is split or was checked and has a single voice;
+ *  highlighted when a second voice with its own melody was found; plain (and unchecked) otherwise. With harmony detection on, a song
+ *  not yet checked is checked now, in the background. */
 function offerVoiceSplit(id, model) {
   const btn = $('voice-split');
   btn.hidden = true;
+  btn.classList.remove('found');
   if (model === 'mix') return;
-  api(`/api/voices/${id}/${model}`).then((st) => {
-    if (state.current?.id !== id || !st.hasVocals || st.split) return;
+  const show = (st) => {
+    if (state.current?.id !== id || !st.hasVocals || st.split || st.harmony?.harmony === false) { btn.hidden = true; return; }
+    const found = st.harmony?.harmony === true;
     btn.hidden = false;
+    btn.classList.toggle('found', found);
     btn.disabled = false;
-    btn.textContent = 'Split lead & backing vocals';
+    btn.textContent = found ? 'Split harmony' : 'Split vocals';
+    btn.title = found ? 'A second voice with its own melody was found: split it from the lead' : 'Separate the lead singer from any backing voices (a minute or two; the first run downloads ~600 MB)';
     btn.onclick = async () => {
       btn.disabled = true;
       btn.textContent = 'Splitting voices…';
@@ -926,10 +932,17 @@ function offerVoiceSplit(id, model) {
         if (state.current?.id === id) openStudio(id, model);
       } catch (err) {
         notice(err.message);
-        btn.disabled = false;
-        btn.textContent = 'Split lead & backing vocals';
+        show(st);
       }
     };
+  };
+  api(`/api/voices/${id}/${model}`).then(async (st) => {
+    show(st);
+    if (st.harmony || st.split || !st.hasVocals) return;
+    const e = await api('/api/enhance').catch(() => null);
+    if (!e || e.level === 'off') return; // detection is opt-in: it runs a 600 MB model over the song
+    const verdict = await api(`/api/voices/${id}/${model}/detect`).catch(() => null);
+    if (verdict) show({ ...st, harmony: verdict });
   }).catch(() => { /* the split is optional */ });
 }
 
@@ -1104,7 +1117,7 @@ const PRESETS = [
 function renderMixer(meta) {
   const names = meta.stems.map((s) => s.name);
   // presets
-  $('presets').replaceChildren(...PRESETS.filter((p) => p.label === 'All' || (p.label.includes('lead') ? names.includes('vocals_lead') : names.some(isVoice))).map((p) => {
+  $('presets').replaceChildren(...PRESETS.filter((p) => p.label === 'All' || (/lead/i.test(p.label) ? names.includes('vocals_lead') : names.some(isVoice))).map((p) => {
     const b = el('button', { type: 'button', className: 'chip', textContent: p.label });
     b.dataset.preset = p.label;
     b.addEventListener('click', () => { player.clearSolo(); player.setMuteSet(p.mute(names)); });
@@ -1907,15 +1920,19 @@ $('q-all').addEventListener('click', async () => {
 $('quality').addEventListener('change', () => { if (splitDlg.open) loadQuality(); });
 window.addEventListener('beforeunload', savePrefs);
 
-// ── Vocal detail: lead/backing split and notation, and the pass over the songs already in the library ──
-const WORK_TEXT = { voices: 'Splitting vocals', notation: 'Writing notation' };
+// ── Harmony: a second voice with a melody of its own is detected, listed and (optionally) split; notation is written too if asked ──
+const WORK_TEXT = { harmony: 'Listening for harmony', notation: 'Writing notation' };
+const JSON_PUT = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 async function loadEnhance() {
   try {
-    const e = await api('/api/enhance');
+    const [e, h] = await Promise.all([api('/api/enhance'), api('/api/harmony')]);
     $('detail-sel').value = e.level;
-    $('detail-sel').querySelector('[value=full]').disabled = !e.notation;
-    $('detail-sel').querySelector('[value=full]').textContent = e.notation ? 'Lead + backing + notation' : 'Notation needs the autotab extra';
-    $('detail-auto').checked = e.auto;
+    $('detail-notation').checked = e.notation;
+    $('detail-notation').disabled = !e.notationAvailable;
+    $('detail-notation').closest('label').title = e.notationAvailable ? 'Write vocal and guitar parts from the recording' : 'Needs the optional autotab install';
+    const open = h.songs.filter((x) => !x.split).length;
+    $('harmony-open').textContent = h.songs.length ? (open ? `${open} to split` : `${h.songs.length} split`) : 'None yet';
+    $('harmony-open').disabled = !h.songs.length;
     const cur = e.work?.active && WORK_TEXT[e.work.current?.step] ? e.work : null;
     $('detail-work').hidden = !cur;
     if (cur) {
@@ -1924,9 +1941,42 @@ async function loadEnhance() {
     }
   } catch { /* optional */ }
 }
-const saveEnhance = () => api('/api/enhance', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: $('detail-sel').value, auto: $('detail-auto').checked }) }).then(loadEnhance).catch((err) => notice(err.message));
+const saveEnhance = () => api('/api/enhance', JSON_PUT('PUT', { level: $('detail-sel').value, notation: $('detail-notation').checked })).then(loadEnhance).catch((err) => notice(err.message));
 $('detail-sel').addEventListener('change', saveEnhance);
-$('detail-auto').addEventListener('change', saveEnhance);
+$('detail-notation').addEventListener('change', saveEnhance);
+
+const harmonyDlg = $('harmony-dlg');
+async function openHarmony() {
+  const { songs } = await api('/api/harmony');
+  const list = $('harmony-list');
+  list.replaceChildren(...songs.map((x) => {
+    const box = el('input', { type: 'checkbox', value: x.id, checked: !x.split, disabled: x.split });
+    return el('li', { className: x.split ? 'done' : '' }, el('label', {}, box, el('span', {}, el('b', { textContent: x.title }), el('br'), el('small', { textContent: x.split ? `${x.channel} · already split` : x.channel }))));
+  }));
+  $('harmony-note').textContent = songs.length ? 'These songs have a second voice with its own melody.' : 'No song has been found with a second voice yet.';
+  syncHarmonyGo();
+  harmonyDlg.showModal();
+}
+const harmonyBoxes = () => [...$('harmony-list').querySelectorAll('input:not(:disabled)')];
+function syncHarmonyGo() {
+  const n = harmonyBoxes().filter((b) => b.checked).length;
+  $('harmony-go').disabled = !n;
+  $('harmony-go').textContent = n ? `Split ${n} song${n > 1 ? 's' : ''}` : 'Split';
+  $('harmony-all').textContent = harmonyBoxes().every((b) => b.checked) ? 'Select none' : 'Select all';
+}
+$('harmony-open').addEventListener('click', () => { closeSettings(); openHarmony().catch((err) => notice(err.message)); });
+$('harmony-list').addEventListener('change', syncHarmonyGo);
+$('harmony-all').addEventListener('click', () => { const on = !harmonyBoxes().every((b) => b.checked); harmonyBoxes().forEach((b) => { b.checked = on; }); syncHarmonyGo(); });
+$('harmony-close').addEventListener('click', () => harmonyDlg.close());
+$('harmony-go').addEventListener('click', async () => {
+  const ids = harmonyBoxes().filter((b) => b.checked).map((b) => b.value);
+  try {
+    const r = await api('/api/harmony/split', JSON_PUT('POST', { ids }));
+    harmonyDlg.close();
+    notice(r.queued ? `${r.queued} song${r.queued > 1 ? 's' : ''} queued for splitting (see the queue).` : 'Nothing to split.', 'info');
+    queue.refresh();
+  } catch (err) { notice(err.message); }
+});
 
 // ── Split engine: what this computer is, and which split profile it runs by default ──
 const DEVICE_TEXT = { cuda: 'NVIDIA graphics card (CUDA)', mps: 'Apple graphics (Metal)', cpu: 'processor only, no graphics acceleration' };

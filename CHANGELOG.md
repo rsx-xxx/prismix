@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.99.0
+
+Splitting the vocals is off by default and only offered where there is something to split. Before a song is split, Prismix listens to its loudest stretches for a second voice with a melody of its own (not an octave or unison double of the lead, and not separation bleed). A song found to have one gets a highlighted "Split harmony" button above the stems; a song found to have a single voice gets no button at all; a song not checked yet keeps a plain "Split vocals" button. Settings, Stems, has a Harmony choice: Off (default), Detect (songs are checked in the background and the ones with harmony are listed) or Detect + split (those are also split). "Songs with harmony" lists the songs found and splits the ticked ones in one go, and a playlist page has a "Split harmony" button that does the same for the whole playlist, checking each song first. Writing vocal and guitar notation is its own switch now. The old "Upgrade library on start" switch is gone: with Harmony on, the background pass simply runs.
+
+The Mac app no longer forgets the microphone choice at every update. Its ad-hoc signature now names the app by identifier instead of by the hash of its code, which changed with every build. The first update to this version may ask once more; after that it stays allowed.
+
 ## 0.98.0
 
 Settings and buttons redone. Settings is now one drawer on the right (a full-height sheet on a small window) with four folded sections: Stems, Display, Files & devices and About. Each row is a label and one control; the long explanations moved behind "About this engine" and hover tips. Stems has a new Vocal detail choice (Whole vocal, Lead + backing, or Lead + backing + notation) and a switch, on by default, that works through the songs already in your library in the background whenever Prismix starts: it splits their vocals and, at the top level, writes vocal and guitar notation. It waits until the song queue is empty, shows what it is doing, and skips songs with a single voice for good. On a computer with only a processor it starts off, because each song takes minutes there.

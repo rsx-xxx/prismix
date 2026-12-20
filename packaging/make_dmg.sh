@@ -26,6 +26,9 @@ echo "Signing with: $IDENTITY"
 if [[ "$IDENTITY" == "-" ]]; then
   # Hardened runtime would reject the bundled libraries (no shared Team ID), so ad-hoc builds skip it.
   codesign --force --deep --timestamp=none -s - "$APP"
+  # An ad-hoc signature is identified by its code hash, which changes with every build, so macOS forgot the microphone choice at each
+  # update. Sealing the app with a requirement that names only its identifier keeps that choice across updates.
+  codesign --force --timestamp=none --identifier com.rsx.prismix -r='designated => identifier "com.rsx.prismix"' -s - "$APP"
 else
   codesign --force --deep --options runtime --entitlements packaging/entitlements.plist --timestamp -s "$IDENTITY" "$APP"
 fi
