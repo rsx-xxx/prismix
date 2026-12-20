@@ -1353,7 +1353,7 @@ function stemIcon(n) {
   svg.setAttribute('class', 'sico');
   svg.setAttribute('aria-hidden', 'true');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `#i-${STEM_ICON[n] || 'other'}`);
+  use.setAttribute('href', `#i-${STEM_ICON[n] || (n.startsWith('vocals_') ? 'singer' : 'other')}`);
   svg.append(use);
   return svg;
 }
@@ -1376,9 +1376,38 @@ function applyMix() {
 // "Follow" has no sound on the phone, so the mixer drives the host's stems (the room hears it); the other modes
 // shape this phone's own sound.
 const mixRemote = () => S.mode === 'follow';
+const isVoiceStem = (n) => n === 'vocals' || n.startsWith('vocals_');
+/** The quick mixes for these stems: the same ones the computer offers, with a pair for each singer of a duet. */
+function quickMixes(names) {
+  const out = [{ label: 'All', mute: [] }];
+  const voices = names.filter(isVoiceStem);
+  if (voices.length) out.push({ label: 'No vocals', mute: voices }, { label: 'Vocals only', mute: names.filter((n) => !isVoiceStem(n)) });
+  if (names.includes('vocals_lead')) out.push({ label: 'No lead vocal', mute: ['vocals_lead'] }, { label: 'Lead only', mute: names.filter((n) => n !== 'vocals_lead') });
+  for (const n of names.filter((x) => /^vocals_(male|female|low|high)$/.test(x))) {
+    const who = n.slice(7);
+    out.push({ label: `No ${who} voice`, mute: [n] }, { label: `${who[0].toUpperCase()}${who.slice(1)} voice only`, mute: names.filter((m) => m !== n) });
+  }
+  for (const n of ['drums', 'bass']) if (names.includes(n)) out.push({ label: `No ${n}`, mute: [n] });
+  return out;
+}
 function paintMixer() {
   const names = (S.track?.meta.stems || []).map((s) => s.name);
   const remote = mixRemote();
+  const stateOf = (n) => (remote ? { m: !!S.host?.muted?.includes(n), s: !!S.host?.solo?.includes(n) } : mixOf(n));
+  $('mix-presets').replaceChildren(...quickMixes(names).map((q) => {
+    const on = names.every((n) => !stateOf(n).s) && names.every((n) => stateOf(n).m === q.mute.includes(n));
+    const b = el('button', { type: 'button', className: 'chip', textContent: q.label });
+    b.ariaPressed = String(on);
+    b.onclick = () => {
+      for (const n of names) {
+        const mute = q.mute.includes(n);
+        if (remote) { send('solo', { name: n, on: false }); send('mute', { name: n, on: mute }); } else { mixOf(n).s = false; mixOf(n).m = mute; }
+      }
+      if (remote) { setTimeout(paintMixer, 300); return; }
+      store.mix = mix; save(); applyMix(); syncLocal(false); paintMixer();
+    };
+    return b;
+  }));
   $('mix-note').textContent = !names.length ? 'No song yet.' : remote ? 'M mutes, S solos. Changes apply to the host, so everyone hears them.' : 'M mutes, S solos. Changes apply to the sound on this phone only.';
   $('mix-list').replaceChildren(...names.map((n) => {
     const m = remote ? { v: S.host?.volumes?.[n] ?? 1, m: !!S.host?.muted?.includes(n), s: !!S.host?.solo?.includes(n) } : mixOf(n);

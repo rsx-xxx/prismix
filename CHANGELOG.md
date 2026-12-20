@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.101.5
+
+The phone page has quick mixes in Playback & stems, the same as the computer: All, No vocals, Vocals only, No lead vocal / Lead only, No drums, No bass, and a pair for each singer of a duet (No male voice, Female voice only, and so on). They shape the phone's own sound in Hear here and Solo, and the host's in Room only. The singers' stems now carry the singer icon. Stems you recorded already showed on the phone with their mute, solo and volume; recording and deleting stay on the computer, because phones on the network are read-only by design.
+
 ## 0.101.4
 
 A song checked for two singers and found to have one (a single voice with some backing, like Кухни) remembers it: "Split by singer" is no longer offered again, and the message says what was found.

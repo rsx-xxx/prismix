@@ -449,3 +449,6 @@ html.split .stage { padding: 0 max(1.1rem, 6vw); }
 .stepper:has(> .s-ctl > button) > .s-head > output { flex: 0 0 100%; order: 3; font-size: 1rem; line-height: 1.25; }
 .stepper:has(> .s-ctl > button) > .s-head > :is(.link, .lockbtn) { order: 2; align-self: center; }
 .stepper:has(> .s-ctl > button) > .s-head .lockbtn { width: 36px; height: 36px; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0 .75rem; }
+.chips .chip { padding: .45rem .8rem; border-radius: 999px; border: 1px solid var(--line, rgb(255 255 255 / .16)); background: var(--surface); color: var(--ink-2); font: inherit; font-size: .85rem; }
+.chips .chip[aria-pressed="true"] { background: var(--accent); color: #000; border-color: transparent; }
