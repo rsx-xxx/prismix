@@ -55,6 +55,7 @@ from . import (
     pipeline,
     playlists,
     quality,
+    recordings,
     soundslice,
     spotify,
     tabdata,
@@ -117,6 +118,12 @@ class RecordRequest(BaseModel):
     kind: Literal["guitar", "bass", "keys"]
     name: str = Field(default="", max_length=60)
     notes: list[tuple[int, float, float]] = Field(max_length=20000)  # MIDI pitch, start and end in seconds of the song
+
+
+class RecordedStem(BaseModel):
+    kind: Literal["keys", "guitar", "bass"]
+    label: str = Field(default="", max_length=60)
+    notes: list[tuple[int, float, float]] = Field(max_length=20000)
 
 
 class PlaylistItem(BaseModel):
@@ -1179,6 +1186,56 @@ def create_app() -> FastAPI:
         if st["split"]:
             return {"job": None}
         return {"job": jobs.submit(video_id, model, "voices", urgent=True).snapshot()}
+
+    @app.post("/api/voices/{video_id}/{model}/singers")
+    async def voices_singers(video_id: str, model: str):
+        # A duet that was cut into lead and backing, cut again by who sings: a job in the processing queue
+        try:
+            st = await asyncio.to_thread(voices.status, video_id, model)
+        except ValueError:
+            raise HTTPException(404, "Not found") from None
+        if not st["hasVocals"]:
+            raise HTTPException(422, "This track has no vocal stem")
+        if st["singers"]:
+            return {"job": None}
+        return {"job": jobs.submit(video_id, model, "singers", urgent=True).snapshot()}
+
+    async def _recorded(video_id: str, model: str, make):
+        """Run a change to the recorded stems, then bring the cloud copy of the song along; the new metadata comes back."""
+        try:
+            meta = await asyncio.to_thread(make)
+        except ValueError:
+            raise HTTPException(404, "Not found") from None
+        except recordings.RecordingError as e:
+            raise HTTPException(422, str(e)) from e
+        pushed = await asyncio.to_thread(cloud.push_stems, video_id, model)
+        return {"meta": meta, "cloud": pushed}
+
+    @app.post("/api/recordings/{video_id}/{model}")
+    async def recording_audio(video_id: str, model: str, request: Request, kind: Literal["voice", "mic"] = "voice", label: str = "",
+                              offset: float = 0.0):
+        # A take from the microphone: the page sends its WAV as the body, with the song second its first sample belongs to
+        own_window(request)
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > 200 * 1024 * 1024:
+                raise HTTPException(413, "That recording is too long")
+        if not -30.0 <= offset <= 36000.0:
+            raise HTTPException(422, "Bad start time")
+        return await _recorded(video_id, model, lambda: recordings.add_audio(video_id, model, kind, label.strip()[:60], bytes(body), offset))
+
+    @app.post("/api/recordings/{video_id}/{model}/midi")
+    async def recording_midi(video_id: str, model: str, req: RecordedStem, request: Request):
+        # A MIDI take as a stem, sounded by the built-in synthesiser
+        own_window(request)
+        return await _recorded(video_id, model, lambda: recordings.add_midi(video_id, model, req.kind, req.label.strip(), req.notes))
+
+    @app.delete("/api/recordings/{video_id}/{model}/{name}")
+    async def recording_delete(video_id: str, model: str, name: str, request: Request):
+        # Only a recorded stem can be deleted; the stems the separation made are refused
+        own_window(request)
+        return await _recorded(video_id, model, lambda: recordings.remove(video_id, model, name))
 
     @app.get("/api/tabdata/{video_id}/auto")
     async def auto_tabdata_missing(video_id: str):

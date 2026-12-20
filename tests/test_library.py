@@ -63,3 +63,11 @@ def test_tab_kinds_one_per_instrument(tmp_path, monkeypatch):
     monkeypatch.setattr(library, "video_dir", lambda _id: tmp_path)
     (tmp_path / "tabdata.json").write_text(json.dumps({"found": True, "tracks": {"guitar": {"kind": "guitar"}, "guitar2": {"kind": "guitar"}, "drums": {}, "bass": {"kind": "bass"}}}))
     assert library.tab_kinds("abcdefghijk") == ["guitar", "bass", "drums"]
+
+
+def test_youtube_topic_channels_lose_their_suffix():
+    assert library.clean_channel("Обстоятельства - Торіс") == "Обстоятельства"  # typed with a Ukrainian і
+    assert library.clean_channel("Linkin Park - Topic") == "Linkin Park"
+    assert library.clean_channel("Artist – Тема") == "Artist"
+    assert library.clean_channel("Topic") == "Topic"  # never empties the name
+    assert library.clean_channel("Topical Band") == "Topical Band"

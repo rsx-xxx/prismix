@@ -456,11 +456,14 @@
         <p class="muted" id="ss-msg" role="status"></p>
       </div>
       <hr>
-      <p class="muted">Or play a part yourself: connect a MIDI keyboard or MIDI guitar, press Record and play along with the song. The take becomes a part of its own in the Tabs view, on the song's bars, and you can edit it.</p>
-      <div class="band-row"><select id="rec-kind-pick" aria-label="Instrument"><option value="keys">Keys</option><option value="guitar">Guitar</option><option value="bass">Bass</option></select>
+      <p class="muted">Or record a stem yourself: sing or play into the microphone, or connect a MIDI keyboard or MIDI guitar, press Record and play along with the song. A microphone take is added as a stem of the song; a MIDI take is added as a stem (sounded by a simple built-in synthesiser) and as a part of its own in the Tabs view, on the song's bars, which you can edit. Your stems are kept with the song and shared to the band cloud with it; you can delete them from their row in the mixer, the separated stems cannot be deleted.</p>
+      <div class="band-row"><select id="rec-kind-pick" aria-label="What to record"><option value="voice">Voice (microphone)</option><option value="mic">Instrument (microphone)</option><option value="keys">Keys (MIDI)</option><option value="guitar">Guitar (MIDI)</option><option value="bass">Bass (MIDI)</option></select>
         <input id="rec-name" type="text" maxlength="60" placeholder="Name (optional)" aria-label="Name of the take"></div>
       <p class="muted"><span id="rec-status">Not listening</span> <select id="rec-port" aria-label="MIDI port" hidden></select></p>
-      <button class="btn" id="rec-go" type="button" disabled>Record</button>
+      <p class="muted" id="rec-mic-note" hidden>The song's vocal stems go silent while you sing. Use headphones. If your take sounds early or late against the song, move it with the delay below.</p>
+      <label class="band-row" id="rec-trim-row" hidden>Move the take earlier by <input id="rec-trim" type="number" min="-500" max="500" step="5" value="0" aria-label="Delay in milliseconds"> ms</label>
+      <label class="set-row tgl" id="rec-stem-row"><span>Also keep the take as a stem</span><input type="checkbox" id="rec-stem" checked><i></i></label>
+      <button class="btn" id="rec-go" type="button">Record</button>
       <hr>
       <p class="muted">Or add the tab of a public Soundslice slice. It is kept beside the existing tab, labelled by source, and lined up with this recording; if it is another recording it is refused.</p>
       <label class="band-row">Tab from Soundslice <input id="src-slice" type="url" maxlength="300" placeholder="https://www.soundslice.com/slices/PtNBc/"></label>

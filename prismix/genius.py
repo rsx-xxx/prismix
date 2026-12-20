@@ -46,7 +46,7 @@ def clean_title(title: str) -> str:
 
 
 def clean_artist(artist: str) -> str:
-    a = re.sub(r"\s*[-–—]\s*topic$|vevo$|\s+official$", "", artist or "", flags=re.I)
+    a = re.sub(r"\s*[-–—]\s*(?:[tт][oо][pр][iі][cс]|топик|топік|тема)$|vevo$|\s+official$", "", artist or "", flags=re.I)
     a = _FEAT.sub(" ", a)
     return _SPACES.sub(" ", a).strip(" -–—_.,:;|·•")
 

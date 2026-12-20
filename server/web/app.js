@@ -253,7 +253,7 @@ function paintSheet() {
     mute.addEventListener('click', () => { state.muted.has(s.name) ? state.muted.delete(s.name) : state.muted.add(s.name); chips(); applyMute(); });
     solo.addEventListener('click', () => { state.solo.has(s.name) ? state.solo.delete(s.name) : state.solo.add(s.name); chips(); applyMute(); });
     chips();
-    return el('li', {}, el('span', { textContent: s.name }), mute, solo);
+    return el('li', {}, el('span', { textContent: /^rec_/.test(s.name) ? `${s.name.replace(/^rec_/, '').replace(/_[0-9a-f]{4}$/, '').replace(/_/g, ' ')} (rec)` : s.name }), mute, solo);
   }));
   const id = state.song.id;
   const name = [state.song.artist, state.song.title].filter(Boolean).join(' - ') || id;

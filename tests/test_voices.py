@@ -24,9 +24,9 @@ def _track(tmp_path, monkeypatch, stems):
 
 def test_status(tmp_path, monkeypatch):
     vid = _track(tmp_path, monkeypatch, ["vocals", "drums"])
-    assert voices.status(vid, "bs_roformer_sw") == {"hasVocals": True, "split": False}
+    assert voices.status(vid, "bs_roformer_sw") == {"hasVocals": True, "split": False, "singers": False}
     vid2 = _track(tmp_path / "b", monkeypatch, ["vocals_lead", "vocals_backing", "drums"])
-    assert voices.status(vid2, "bs_roformer_sw") == {"hasVocals": True, "split": True}
+    assert voices.status(vid2, "bs_roformer_sw") == {"hasVocals": True, "split": True, "singers": False}
 
 
 def test_split_swaps_the_stem_and_keeps_the_whole_vocal_file(tmp_path, monkeypatch):
@@ -36,6 +36,7 @@ def test_split_swaps_the_stem_and_keeps_the_whole_vocal_file(tmp_path, monkeypat
     lead = vocals * 0.7
     monkeypatch.setattr(pipeline, "decode", lambda p: vocals)
     monkeypatch.setattr(voices, "separate", lambda v, r: (lead, v - lead))
+    monkeypatch.setattr(voices.singers, "split", lambda *a, **k: None)
     monkeypatch.setattr(pipeline, "encode_flac", lambda s, dest: dest.write_bytes(b"flac"))
     monkeypatch.setattr(pipeline, "peaks", lambda s: np.zeros(4, dtype=np.float32))
     meta = voices.split(vid, "bs_roformer_sw")

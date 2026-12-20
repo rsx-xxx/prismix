@@ -1,9 +1,27 @@
-// Record a part: play a MIDI keyboard or MIDI guitar along with the song and keep the take as a part of the Tabs view.
+// Record a part: play a MIDI keyboard or MIDI guitar along with the song and keep the take as a part of the Tabs view and as a stem,
+// or sing or play into the microphone and keep the take as a stem. Takes are the user's own: they can be deleted, the song's own stems cannot.
 // The app server reads the MIDI port (the window has no Web MIDI) and stamps every note with its own clock; the page turns
 // that stamp into the heard song position the same way rehearsal follow does, so the notes land on the bars they were played in.
+// The microphone is read inside the player's own audio context, so its samples and the song share one clock.
 
 const $ = (id) => document.getElementById(id);
 const STEM = { guitar: 'guitar', keys: 'piano' }; // the stem that is silenced while its instrument is played live
+const MIC = new Set(['voice', 'mic']); // takes from the microphone; the others come from a MIDI instrument
+const TRIM = 'rec:delay'; // ms the microphone take is moved earlier (an interface's own delay is not reported by every browser)
+const isVoice = (n) => n === 'vocals' || n.startsWith('vocals_');
+
+/** 16-bit mono WAV of float samples. */
+export function wavOf(chunks, rate) {
+  const n = chunks.reduce((a, c) => a + c.length, 0);
+  const out = new DataView(new ArrayBuffer(44 + n * 2));
+  const str = (o, s) => [...s].forEach((ch, i) => out.setUint8(o + i, ch.charCodeAt(0)));
+  str(0, 'RIFF'); out.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true);
+  out.setUint16(22, 1, true); out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+  str(36, 'data'); out.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const c of chunks) for (let i = 0; i < c.length; i++, o += 2) out.setInt16(o, Math.round(Math.max(-1, Math.min(1, c[i])) * 32767), true);
+  return new Blob([out], { type: 'audio/wav' });
+}
 
 /** Pair note-ons with their note-offs: [{pitch, a, b}] in song seconds. A note still held when the take ends stops there. */
 export function pairNotes(events, end) {
@@ -23,7 +41,7 @@ export function pairNotes(events, end) {
   return out.filter((n) => n.b > n.a).sort((x, y) => x.a - y.a);
 }
 
-export function createRecorder({ player, api, notice, onTab, current }) {
+export function createRecorder({ player, api, notice, onTab, onStems, current }) {
   let ws = null;
   let samples = [];
   let sync = 0;
@@ -31,6 +49,7 @@ export function createRecorder({ player, api, notice, onTab, current }) {
   let ports = [];
   let open = '';
   let wantPort = '';
+  let mic = null; // the microphone while a take is running: { stream, node, src, chunks, start, rate, latency }
   const offset = () => (samples.length ? samples.reduce((a, b) => (b.rtt < a.rtt ? b : a)).offset : null);
 
   function connect() {
@@ -75,23 +94,74 @@ export function createRecorder({ player, api, notice, onTab, current }) {
     const sel = $('rec-port');
     sel.replaceChildren(...ports.map((p) => Object.assign(document.createElement('option'), { value: p, textContent: p, selected: p === open })));
     sel.hidden = ports.length < 2;
-    $('rec-go').disabled = !open;
+    const m = MIC.has($('rec-kind-pick').value);
+    $('rec-go').disabled = !m && !open;
+    $('rec-mic-note').hidden = !m;
+    $('rec-trim-row').hidden = !m;
+    $('rec-stem-row').hidden = m;
+    if (m) el.textContent = 'Microphone. Use headphones, or the song leaks into the take';
   }
 
   const bar = () => $('rec-bar');
-  function paintBar() { $('rec-count').textContent = `${take?.count || 0} note${take?.count === 1 ? '' : 's'}`; }
+  function paintBar() { $('rec-count').textContent = take && MIC.has(take.kind) ? `${take.count} s` : `${take?.count || 0} note${take?.count === 1 ? '' : 's'}`; }
+
+  async function openMic() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    try {
+      const ctx = player.ctx;
+      await ctx.audioWorklet.addModule(new URL('./rec-worklet.js', import.meta.url));
+      const node = new AudioWorkletNode(ctx, 'rec-tap', { numberOfOutputs: 0 });
+      const src = ctx.createMediaStreamSource(stream);
+      const m = { stream, node, src, chunks: [], start: null, rate: ctx.sampleRate, latency: (stream.getAudioTracks()[0]?.getSettings?.().latency || 0) + (ctx.baseLatency || 0) };
+      node.port.onmessage = (e) => {
+        if (!m.start) {
+          const ts = ctx.getOutputTimestamp?.();
+          const perf = ts && ts.performanceTime > 0 ? ts.performanceTime + (e.data.t - ts.contextTime) * 1000 : performance.now() + (e.data.t - ctx.currentTime) * 1000;
+          m.start = player.positionHeardAt(perf); // the song second the first sample was sung at
+        }
+        m.chunks.push(e.data.data);
+        if (take) { take.count = Math.round((m.chunks.length * 4096) / m.rate); paintBar(); }
+      };
+      src.connect(node);
+      return m;
+    } catch (e) { stream.getTracks().forEach((t) => t.stop()); throw e; }
+  }
+
+  function closeMic(m) {
+    try { m.src.disconnect(); m.node.disconnect(); } catch { /* the context is gone */ }
+    m.stream.getTracks().forEach((t) => t.stop());
+  }
 
   async function start(kind) {
     const c = current();
     if (!c?.id || !player.ctx) { notice('Open a song first'); return; }
-    take = { kind, events: [], count: 0, id: c.id, muted: null };
-    const stem = STEM[kind] && player.stems.find((s) => s.name === STEM[kind]);
-    if (stem) { take.muted = stem.muted; player.setMuted(stem.name, true); } // you are the guitarist, or the pianist, now
-    $('rec-kind').textContent = kind === 'keys' ? 'keys' : kind;
+    take = { kind, events: [], count: 0, id: c.id, model: c.model, muted: null, name: $('rec-name').value.trim() };
+    if (MIC.has(kind)) {
+      if (!navigator.mediaDevices?.getUserMedia) { take = null; notice('This window cannot use the microphone'); return; }
+      try { mic = await openMic(); } catch (e) { take = null; notice(e?.name === 'NotAllowedError' ? 'The microphone is not allowed: allow it for Prismix in the system settings' : `Could not open the microphone: ${e.message}`); return; }
+      if (kind === 'voice') take.silenced = player.stems.filter((s) => isVoice(s.name)).map((s) => { const was = s.muted; player.setMuted(s.name, true); return [s.name, was]; }); // you are the singer now
+    } else {
+      const stem = STEM[kind] && player.stems.find((s) => s.name === STEM[kind]);
+      if (stem) { take.muted = stem.muted; player.setMuted(stem.name, true); } // you are the guitarist, or the pianist, now
+    }
+    $('rec-kind').textContent = kind === 'keys' ? 'keys' : kind === 'voice' ? 'voice' : kind === 'mic' ? 'microphone' : kind;
     paintBar();
     bar().hidden = false;
     $('sources').close();
     if (!player.playing) await player.play();
+  }
+
+  async function saveMic(t, m) {
+    const chunks = m.chunks;
+    if (!chunks.length || m.start == null) { notice('Nothing was recorded', 'info'); return; }
+    const trim = (Number(localStorage.getItem(TRIM)) || 0) / 1000;
+    const offset = m.start - m.latency - trim;
+    const q = new URLSearchParams({ kind: t.kind, label: t.name, offset: offset.toFixed(3) });
+    try {
+      await api(`/api/recordings/${t.id}/${t.model}?${q}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wavOf(chunks, m.rate) });
+      notice('Your recording is a stem of the song now. Delete it from its row in the mixer if you do not want it.', 'ok');
+      onStems(t.id, t.model);
+    } catch (e) { notice(e.message); }
   }
 
   async function finish() {
@@ -99,6 +169,13 @@ export function createRecorder({ player, api, notice, onTab, current }) {
     take = null;
     bar().hidden = true;
     if (!t) return;
+    if (MIC.has(t.kind)) {
+      const m = mic;
+      mic = null;
+      for (const [n, was] of t.silenced || []) if (!was) player.setMuted(n, false);
+      if (m) { closeMic(m); await saveMic(t, m); }
+      return;
+    }
     const stem = STEM[t.kind] && player.stems.find((s) => s.name === STEM[t.kind]);
     if (stem && t.muted === false) player.setMuted(stem.name, false);
     const notes = pairNotes(t.events, player.position).filter((n) => n.a >= 0);
@@ -111,10 +188,22 @@ export function createRecorder({ player, api, notice, onTab, current }) {
       const key = Object.keys(tab.tracks).filter((k) => tab.tracks[k].source === 'recorded').pop();
       notice(`Recorded ${notes.length} notes as a ${t.kind} part. Open it in the Tabs view; Edit changes anything you want.`, 'ok');
       onTab(t.id, key);
-    } catch (e) { notice(e.message); }
+    } catch (e) { notice(e.message); return; }
+    if ($('rec-stem').checked) {
+      try {
+        await api(`/api/recordings/${t.id}/${t.model}/midi`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: t.kind, label: t.name, notes: notes.map((n) => [n.pitch, +n.a.toFixed(3), +n.b.toFixed(3)]) }),
+        });
+        onStems(t.id, t.model);
+      } catch (e) { notice(`The part was kept, but not as a stem: ${e.message}`); }
+    }
   }
 
   $('rec-go').addEventListener('click', () => start($('rec-kind-pick').value));
+  $('rec-kind-pick').addEventListener('change', paint);
+  $('rec-trim').value = localStorage.getItem(TRIM) || '0';
+  $('rec-trim').addEventListener('change', () => { const v = Math.max(-500, Math.min(500, Number($('rec-trim').value) || 0)); $('rec-trim').value = String(v); try { localStorage.setItem(TRIM, String(v)); } catch { /* private mode */ } });
   $('rec-stop').addEventListener('click', () => { player.pause(); finish(); });
   $('rec-port').addEventListener('change', (e) => { wantPort = e.target.value; ws?.send(JSON.stringify({ type: 'use', port: wantPort })); });
   player.addEventListener('state', () => { if (take && !player.playing) finish(); }); // the song ended or was paused: the take is over

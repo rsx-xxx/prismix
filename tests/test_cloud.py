@@ -676,3 +676,48 @@ def test_a_guest_pulls_the_playlist_and_never_writes(monkeypatch):
     monkeypatch.setattr(playlists, "absorb", lambda remote: [{"id": "p1", "name": "x", "items": []}])
     c = cloud.Cloud("https://c.example", "k" * 43, transport=httpx.MockTransport(handler))
     assert cloud.sync_playlists(c) is True and not puts
+
+
+def test_recorded_stems_reach_the_cloud_and_leave_it_when_deleted(tmp_path, monkeypatch):
+    import numpy as np
+
+    from prismix import recordings
+
+    seed_song(tmp_path, monkeypatch)
+    mdir = tmp_path / VID / "htdemucs_ft"
+    meta = json.loads((mdir / "meta.json").read_text())
+    meta["duration"] = 2.0
+    (mdir / "meta.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(cloud.pipeline, "encode_flac", lambda s, dest: dest.write_bytes(b"flac"))
+    monkeypatch.setattr(cloud.pipeline, "peaks", lambda s: np.ones(8, dtype="float32"))
+    fake = FakeCloud()
+    cloud.publish(cloud_for(fake), VID, "htdemucs_ft")
+    monkeypatch.setattr(cloud, "current", lambda: cloud_for(fake))
+    added = recordings.add_midi(VID, "htdemucs_ft", "keys", "Verse", [(60, 0.1, 0.9)])["stems"][-1]["name"]
+    fake.puts.clear()
+    assert cloud.push_stems(VID, "htdemucs_ft")
+    assert fake.puts == [f"stems/{added}.m4a"]  # only the new stem is sent
+    assert fake.committed["stems"] == ["vocals", "drums", added]
+    assert f"stems/{added}.m4a" in {f["path"] for f in fake.committed["files"]}
+    # the mix of the song does not take your take in
+    assert fake.files["mix.m4a"] == b"vocals+drums" * 10
+
+    recordings.remove(VID, "htdemucs_ft", added)
+    assert cloud.push_stems(VID, "htdemucs_ft")
+    assert fake.committed["stems"] == ["vocals", "drums"]
+    assert {f["path"] for f in fake.committed["files"]} == {"cover.jpg", "mix.m4a", "stems/drums.m4a", "stems/vocals.m4a"}
+
+
+def test_a_downloaded_song_keeps_its_recorded_stems_marked(tmp_path, monkeypatch):
+    import numpy as np
+
+    monkeypatch.setattr(cloud, "LIBRARY_DIR", tmp_path)
+    monkeypatch.setattr(library, "LIBRARY_DIR", tmp_path)
+    monkeypatch.setattr(cloud.pipeline, "decode", lambda path: np.zeros((2, 4410), dtype="float32"))
+    monkeypatch.setattr(cloud.pipeline, "peaks", lambda s: np.ones(8, dtype="float32"))
+    fake = FakeCloud()
+    _committed(fake, ("vocals", "rec_verse_3fa9"))
+    cloud.download(cloud_for(fake), VID)
+    stems = {s["name"]: s for s in library.read_meta(VID, fake.committed.get("model") or "htdemucs_ft")["stems"]}
+    assert stems["rec_verse_3fa9"]["recorded"] and stems["rec_verse_3fa9"]["label"] == "verse"
+    assert "recorded" not in stems["vocals"]

@@ -76,6 +76,16 @@ def clean_title(title: str) -> str:
     return cleaned or title
 
 
+# YouTube auto-generates "<Artist> - Topic" channels for label uploads; the suffix is localized (and sometimes typed with look-alike letters).
+_TOPIC_RE = re.compile(r"\s*[-–—]\s*(?:[TТ][oо][pр][iі][cс]|Топик|Топік|Тема)\s*$", re.I)
+
+
+def clean_channel(name: str) -> str:
+    """An artist or channel name without YouTube's " - Topic" tag; never empties the name."""
+    cleaned = _TOPIC_RE.sub("", name or "").strip()
+    return cleaned or (name or "")
+
+
 SPOTIFY_MATCHES = ".spotify-matches.json"
 
 
@@ -92,6 +102,8 @@ def read_info(video_id: str) -> dict | None:
     info = _read_json(video_dir(video_id) / "info.json")
     if info and isinstance(info.get("title"), str):
         info["title"] = clean_title(info["title"])
+    if info and isinstance(info.get("channel"), str):
+        info["channel"] = clean_channel(info["channel"])
     return info
 
 
@@ -142,6 +154,8 @@ def read_meta(video_id: str, model: str) -> dict | None:
     meta = _read_json(d / "meta.json")
     if not meta or not all((d / s["file"]).is_file() for s in meta.get("stems", [])):
         return None
+    if isinstance(meta.get("channel"), str):
+        meta["channel"] = clean_channel(meta["channel"])
     return meta
 
 

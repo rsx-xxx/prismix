@@ -76,7 +76,7 @@ def search(query: str, limit: int = 8, offset: int = 0) -> list[dict]:
         out.append({
             "id": vid,
             "title": library.clean_title(e.get("title") or vid),
-            "channel": e.get("channel") or e.get("uploader") or "",
+            "channel": library.clean_channel(e.get("channel") or e.get("uploader") or ""),
             "duration": e.get("duration"),
         })
     return out
@@ -113,7 +113,7 @@ def playlist(url: str, limit: int = 200) -> dict:
             items.append({
                 "id": vid,
                 "title": library.clean_title(e.get("title") or vid),
-                "channel": e.get("channel") or e.get("uploader") or "",
+                "channel": library.clean_channel(e.get("channel") or e.get("uploader") or ""),
                 "duration": e.get("duration"),
             })
     thumbs = [t for t in (res or {}).get("thumbnails") or [] if str(t.get("url", "")).startswith("https://")]
@@ -200,7 +200,7 @@ def download(video_id: str, report: Report) -> dict:
     info = {
         "id": video_id,
         "title": library.clean_title(meta.get("title") or video_id),
-        "channel": meta.get("channel") or meta.get("uploader") or "",
+        "channel": library.clean_channel(meta.get("channel") or meta.get("uploader") or ""),
         "duration": duration,
         "added": int(time.time()),
         **extra_meta(meta),
@@ -567,6 +567,7 @@ def process(video_id: str, model_name: str, report: Report, *, analyse: bool = T
     del wav
 
     final = library.model_dir(video_id, model_name)
+    kept = [s for s in ((library.read_meta(video_id, model_name) or {}).get("stems") or []) if s.get("recorded")]  # the user's own takes
     tmp = final.with_name(final.name + ".partial")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
@@ -582,6 +583,9 @@ def process(video_id: str, model_name: str, report: Report, *, analyse: bool = T
                 "file": f"{name}.flac",
                 "peaks": [int(round(float(v) * 255)) for v in p],
             })
+        for s in kept:
+            shutil.copy2(final / s["file"], tmp / s["file"])
+            entries.append(s)
         meta = {
             **info,
             "model": model_name,

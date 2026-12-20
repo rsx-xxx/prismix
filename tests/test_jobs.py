@@ -80,9 +80,11 @@ def test_vocal_jobs_have_their_own_progress():
     j.update("model", 1.0, "x")
     assert 0.04 < j.progress <= 0.05
     j.update("separate", 0.5, "x")
-    assert 0.4 < j.progress < 0.5
+    assert 0.3 < j.progress < 0.4
+    j.update("singers", 1.0, "x")
+    assert abs(j.progress - 0.9) < 1e-6
     h = Job("abcdefghijk", "bs_roformer_sw", "harmony")
     h.update("harmony", 1.0, "x")
     assert abs(h.progress - 0.55) < 1e-6
     h.update("separate", 0.5, "x")
-    assert 0.7 < h.progress < 0.8
+    assert 0.65 < h.progress < 0.75

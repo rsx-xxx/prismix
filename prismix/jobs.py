@@ -14,11 +14,12 @@ log = logging.getLogger(__name__)
 
 # Share of the overall progress bar each stage owns.
 # the jobs that work on an existing song's vocals: their own stages, laid over one 0..1 bar (a harmony check, then the split it may lead to)
-OWN = ("voices", "detect", "harmony", "notation")
+OWN = ("voices", "singers", "detect", "harmony", "notation")
 OWN_STAGES = {
-    "voices": {"model": (0.0, 0.05), "separate": (0.05, 0.9), "encode": (0.9, 0.99)},
+    "voices": {"model": (0.0, 0.05), "separate": (0.05, 0.7), "singers": (0.7, 0.9), "encode": (0.9, 0.99)},
+    "singers": {"model": (0.0, 0.05), "separate": (0.05, 0.7), "singers": (0.7, 0.9), "encode": (0.9, 0.99)},
     "detect": {"harmony": (0.0, 0.98)},
-    "harmony": {"harmony": (0.0, 0.55), "model": (0.55, 0.58), "separate": (0.58, 0.95), "encode": (0.95, 0.99)},
+    "harmony": {"harmony": (0.0, 0.55), "model": (0.55, 0.58), "separate": (0.58, 0.8), "singers": (0.8, 0.93), "encode": (0.93, 0.99)},
     "notation": {},
 }
 STAGES = {
@@ -49,7 +50,7 @@ class Cancelled(BaseException):
 class Job:
     video_id: str
     model: str
-    kind: str = "split"  # "split" (separate + analyse), "stems" (separate only), "resplit" (separate an existing track again), "analyze" or "reanalyze" (existing track), "harmony" (look for a second voice and split the vocals if there is one), "detect" (only look), "voices" (split the vocals), "notation" (write parts from the stems)
+    kind: str = "split"  # "split" (separate + analyse), "stems" (separate only), "resplit" (separate an existing track again), "analyze" or "reanalyze" (existing track), "harmony" (look for a second voice and split the vocals if there is one), "detect" (only look), "voices" (split the vocals), "singers" (split the vocals of a duet by singer, again), "notation" (write parts from the stems)
     quality: str | None = None  # the quality a "resplit" runs at
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     stage: str = "queued"
@@ -235,6 +236,8 @@ class JobManager:
             harmony.detect(job.video_id, job.model, job.update)
         elif job.kind == "voices":
             voices.split(job.video_id, job.model, job.update)
+        elif job.kind == "singers":
+            voices.split(job.video_id, job.model, job.update, force=True)
         elif job.kind == "notation":
             job.update("notation", 0.0, "Writing notation from the recording")
             autotab.run(job.video_id)

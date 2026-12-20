@@ -109,7 +109,7 @@ export function createPlaylists({ api, library, startProcess, openTrack, notice,
       page = r.nextPageToken;
       const items = r.items
         .filter((x) => x.snippet.title !== 'Private video' && x.snippet.title !== 'Deleted video')
-        .map((x) => ({ id: x.contentDetails.videoId, title: x.snippet.title, channel: (x.snippet.videoOwnerChannelTitle || '').replace(/ - Topic$/, '') }));
+        .map((x) => ({ id: x.contentDetails.videoId, title: x.snippet.title, channel: (x.snippet.videoOwnerChannelTitle || '').replace(/\s*[-–—]\s*(?:[TТ][oо][pр][iі][cс]|Топик|Топік|Тема)$/i, '') }));
       return { items, more: !!page };
     };
     try {

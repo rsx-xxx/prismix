@@ -13,12 +13,12 @@ import time
 
 import numpy as np
 
-from . import library, pipeline, voices
+from . import library, pipeline, singers, voices
 from .config import MODELS, SAMPLE_RATE
 
 log = logging.getLogger(__name__)
 
-VERSION = 1
+VERSION = 2
 WINDOWS, SECONDS = 3, 20
 PITCH_RATE = 22050
 HOP = 512
@@ -107,12 +107,17 @@ def detect(video_id: str, model: str, report: pipeline.Report = lambda *_: None,
     vocals = pipeline.decode(path)
     mono = vocals.mean(axis=0)
     spans = pick_windows(mono, SAMPLE_RATE)
-    found = []
+    found, phrases = [], []
     for i, (a, b) in enumerate(spans):
         report("harmony", i / max(1, len(spans)), "Listening for a second voice")
         lead, back = voices.separate(vocals[:, a:b], lambda *_: None)
         found.append({**compare(lead.mean(axis=0), back.mean(axis=0)), "at": round(a / SAMPLE_RATE, 1)})
-    result = {"v": VERSION, "harmony": any(w["harmony"] for w in found), "score": max((w["score"] for w in found), default=0.0),
+        phrases += singers.describe(lead, 0) + singers.describe(back, 1)
+    two = singers.cluster(phrases)  # two different people sing (a duet), however the lead and backing are shared between them
+    second = any(w["harmony"] for w in found)
+    result = {"v": VERSION, "harmony": second or two is not None, "second": second, "duet": two is not None,
+              "singers": {k: two[k] for k in ("pitch", "seconds", "timbre")} if two else None,
+              "score": max((w["score"] for w in found), default=0.0) if not two else max(0.6, max((w["score"] for w in found), default=0.0)),
               "windows": found, "time": time.time()}
     tmp = _path(video_id).with_suffix(".tmp")
     tmp.write_text(json.dumps(result), "utf-8")
@@ -124,7 +129,14 @@ def run(video_id: str, model: str, report: pipeline.Report = lambda *_: None, sp
     """Detect, and split the vocals when a second voice is there (and `split`). Returns the verdict plus whether the split happened."""
     verdict = detect(video_id, model, report)
     did = False
-    if split and verdict["harmony"] and not voices.status(video_id, model)["split"]:
+    status = voices.status(video_id, model)
+    if split and verdict["harmony"] and not status["split"]:
         voices.split(video_id, model, report)
         did = True
+    elif split and verdict.get("duet") and status["split"] and not status["singers"]:  # a duet that was cut into lead and backing
+        try:
+            voices.split(video_id, model, report, force=True)
+            did = True
+        except voices.VoicesError:  # the whole song did not bear out what the loudest stretches said: it keeps its lead and backing
+            log.info("duet check of %s did not hold for the whole song", video_id)
     return {**verdict, "split": did}

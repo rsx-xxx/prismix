@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-from . import analysis, export, library, pipeline, playlists, tabdata, tagging
+from . import analysis, export, library, pipeline, playlists, recordings, tabdata, tagging
 from .config import DATA_DIR, DEFAULT_MODEL, LIBRARY_DIR, MODELS, SAMPLE_RATE
 
 CRED_FILE = DATA_DIR / "band_cloud.json"
@@ -344,10 +344,11 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
             (src / rel).replace(mdir / f"{name}.m4a")
             samples[name] = pipeline.decode(mdir / f"{name}.m4a")
         scale = max(float(abs(s).max()) for s in samples.values()) or 1.0
-        entries = [{"name": n, "file": f"{n}.m4a", "peaks": [int(round(float(v) * 255)) for v in pipeline.peaks(s) / scale]}
+        entries = [{"name": n, "file": f"{n}.m4a", "peaks": [int(round(float(v) * 255)) for v in pipeline.peaks(s) / scale],
+                    **({"recorded": True, "label": recordings.label_of(n)} if recordings.is_recorded(n) else {})}
                    for n, s in samples.items()]
         duration = float(manifest.get("duration") or 0) or len(next(iter(samples.values()))[0]) / SAMPLE_RATE
-        info = {"id": song_id, "title": library.clean_title(manifest.get("title") or song_id), "channel": manifest.get("artist") or "",
+        info = {"id": song_id, "title": library.clean_title(manifest.get("title") or song_id), "channel": library.clean_channel(manifest.get("artist") or ""),
                 "duration": duration, "added": int(time.time()), "fromCloud": True}
         for rel, name in (("cover.jpg", "thumb.jpg"), ("structure.json", "structure.json"), ("lyrics.json", "lyrics.json"), ("tab.json", "tabdata.json")):
             if (src / rel).is_file():
@@ -389,7 +390,7 @@ def song_files(video_id: str, model: str):
     def render(stems: list[str]):
         return lambda: export.render(export.ExportSpec(video_id, model, stems, format=STEM_FORMAT))[0]
 
-    yield "mix.m4a", render(names)
+    yield "mix.m4a", render([n for n in names if not recordings.is_recorded(n)] or names)  # the song as it was: your takes are stems, not the mix
     if len(names) > 1:
         for n in names:
             yield f"stems/{n}.m4a", render([n])
@@ -432,7 +433,7 @@ def publish(cloud: Cloud, video_id: str, model: str, progress=lambda step, done,
     return cloud.commit(video_id, {
         "id": video_id,
         "title": library.clean_title(found.get("title") or info.get("title", "")),
-        "artist": found.get("artist") or info.get("channel", ""),
+        "artist": library.clean_channel(found.get("artist") or info.get("channel", "")),
         "duration": float(info.get("duration") or 0),
         "model": model,
         "quality": meta.get("quality"),
@@ -440,6 +441,46 @@ def publish(cloud: Cloud, video_id: str, model: str, progress=lambda step, done,
         "files": files,
         "setup": library.read_setup(video_id),
     })
+
+
+def push_stems(video_id: str, model: str) -> bool:
+    """Make the cloud copy of the song carry the same recorded stems as this computer: new ones are rendered and uploaded, deleted ones
+    are left out of the committed manifest (which is what removes them from the cloud). Nothing else is sent again. Quiet when offline,
+    signed out or the song is not in the cloud; True when the cloud was updated."""
+    cloud = current()
+    if not cloud:
+        return False
+    try:
+        manifest = cloud.manifest(video_id)
+        meta = library.read_meta(video_id, model)
+        if not manifest or not meta or manifest.get("model") != model:
+            return False
+        names = [s["name"] for s in meta["stems"]]
+        originals = [n for n in names if not recordings.is_recorded(n)]
+        if not all(PART_RE.match(n) for n in names):
+            return False
+        if len(names) > 1 and not set(originals) <= set(manifest.get("stems") or []):
+            publish(cloud, video_id, model)  # a one-stem song has no stem files in the cloud yet: send the whole song once
+            return True
+        files = [f for f in manifest.get("files", []) if not (f["path"].startswith("stems/") and recordings.is_recorded(f["path"][6:].rsplit(".", 1)[0]))]
+        have = {f["path"]: f["sha256"] for f in manifest.get("files", [])}
+        for n in names:
+            if not recordings.is_recorded(n):
+                continue
+            rel = f"stems/{n}.m4a"
+            data = export.render(export.ExportSpec(video_id, model, [n], format=STEM_FORMAT))[0]
+            digest = sha256(data)
+            if have.get(rel) != digest:
+                cloud.put_file(video_id, rel, data, digest)
+            files.append({"path": rel, "sha256": digest, "bytes": len(data)})
+        keep = ("id", "title", "artist", "duration", "model", "quality")
+        cloud.commit(video_id, {**{k: manifest[k] for k in keep if k in manifest}, "stems": names if len(names) > 1 else [],
+                                "files": files, "setup": library.read_setup(video_id)})
+        return True
+    except (CloudError, httpx.HTTPError, ValueError, OSError, export.ExportError):
+        return False
+    finally:
+        cloud.close()
 
 
 def push_setup(video_id: str, setup: dict) -> bool:

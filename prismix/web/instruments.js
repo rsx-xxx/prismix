@@ -43,7 +43,8 @@ export function audibleKinds(stems) {
   for (const [stem, kind] of Object.entries(STEM_KIND)) {
     if (names.has(stem) ? heard.has(stem) : heard.has('other')) out.add(kind);
   }
-  if (heard.has('vocals') || heard.has('vocals_lead')) out.add('vocals:lead');
+  const singer = [...heard].some((n) => n.startsWith('vocals_') && n !== 'vocals_backing'); // lead, or a singer of a duet
+  if (heard.has('vocals') || singer) out.add('vocals:lead');
   if (heard.has('vocals') || heard.has('vocals_backing')) out.add('vocals:backing');
   return out;
 }

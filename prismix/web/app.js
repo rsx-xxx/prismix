@@ -83,6 +83,7 @@ const sources = createSources({
 const recorder = createRecorder({
   player, api, notice: (m, k) => notice(m, k), current: () => state.current,
   onTab: (id, part) => { if (state.current?.id === id) tabView.open(id, part); },
+  onStems: (id, model) => { if (state.current?.id === id) openStudio(id, model); }, // the new stem is in the mixer
 });
 $('ly-sources').addEventListener('click', () => recorder.listen());
 const metronome = createMetronome({ player, $, onChange: () => band?.publish() }); // phones in band mode see and drive it too
@@ -931,18 +932,22 @@ function offerVoiceSplit(id, model) {
   const here = () => state.current?.id === id;
   const label = (j) => (j.stage === 'queued' ? 'Waiting in the queue…' : `Splitting voices… ${Math.round(j.progress * 100)}%`);
   const show = (st) => {
-    if (!here() || !st.hasVocals || st.split || st.harmony?.harmony === false) { btn.hidden = true; return; }
+    const again = st.split && !st.singers; // cut into lead and backing already: a duet can be cut by singer instead
+    if (!here() || !st.hasVocals || (st.split && !again) || (again && st.harmony?.duet === false) || (!st.split && st.harmony?.harmony === false)) { btn.hidden = true; return; }
+    const duet = st.harmony?.duet === true;
     const found = st.harmony?.harmony === true;
     btn.hidden = false;
     btn.classList.toggle('found', found);
     btn.disabled = false;
-    btn.textContent = found ? 'Split harmony' : 'Split vocals';
-    btn.title = found ? 'A second voice with its own melody was found: split it from the lead' : 'Separate the lead singer from any backing voices (a minute or two; the first run downloads ~600 MB)';
+    btn.textContent = again ? 'Split by singer' : duet ? 'Split duet' : found ? 'Split harmony' : 'Split vocals';
+    btn.title = again ? 'A duet: put each singer on a stem of their own, wherever the lead passes from one to the other'
+      : duet ? 'Two singers were found: one stem for each, even where the lead passes from one to the other'
+      : found ? 'A second voice with its own melody was found: split it from the lead' : 'Separate the lead singer from any backing voices, or the two singers of a duet (a minute or two; the first run downloads ~600 MB)';
     btn.onclick = async () => {
       btn.disabled = true;
       btn.textContent = 'Queueing…';
       try {
-        const { job } = await api(`/api/voices/${id}/${model}`, { method: 'POST' });
+        const { job } = await api(`/api/voices/${id}/${model}${again ? '/singers' : ''}`, { method: 'POST' });
         queue.refresh();
         if (job) await followJob(job.id, (j) => { if (here()) btn.textContent = label(j); });
         queue.refresh();
@@ -1126,22 +1131,52 @@ function renderModelSwitch(id, current, available) {
   }));
 }
 
+/** What a stem is called on screen: your own takes are "name (rec)", lead and backing lose their underscore. */
+const stemLabel = (s) => (s.recorded ? `${s.label || s.name.replace(/^rec_/, '').replace(/_[0-9a-f]{4}$/, '').replace(/_/g, ' ')} (rec)` : s.name.replace('_', ' '));
 const isVoice = (n) => n === 'vocals' || n.startsWith('vocals_'); // the whole vocal stem, or its lead and backing parts
 const PRESETS = [
   { label: 'All', mute: () => [] },
   { label: 'No vocals', mute: (names) => names.filter(isVoice) },
   { label: 'Vocals only', mute: (names) => names.filter((n) => !isVoice(n)) },
-  { label: 'No lead vocal', mute: () => ['vocals_lead'] },
-  { label: 'Lead only', mute: (names) => names.filter((n) => n !== 'vocals_lead') },
+  { label: 'No lead vocal', mute: () => ['vocals_lead'], when: (names) => names.includes('vocals_lead') },
+  { label: 'Lead only', mute: (names) => names.filter((n) => n !== 'vocals_lead'), when: (names) => names.includes('vocals_lead') },
   { label: 'No drums', mute: () => ['drums'] },
   { label: 'No bass', mute: () => ['bass'] },
   { label: 'Drums & bass', mute: (names) => names.filter((n) => !['drums', 'bass'].includes(n)) },
 ];
 
+/** The delete button of a stem you recorded (the separated stems have none): the first press asks, the second deletes. */
+function dropButton(s, meta) {
+  const b = el('button', { type: 'button', className: 'tog drop', textContent: '×', title: 'Delete this recording' });
+  let armed = 0;
+  b.addEventListener('click', async () => {
+    if (!armed) {
+      b.textContent = 'Delete?';
+      b.classList.add('armed');
+      armed = setTimeout(() => { armed = 0; b.textContent = '×'; b.classList.remove('armed'); }, 3500);
+      return;
+    }
+    clearTimeout(armed);
+    b.disabled = true;
+    try {
+      const id = state.current?.id, model = state.current?.model;
+      const r = await api(`/api/recordings/${id}/${model}/${encodeURIComponent(s.name)}`, { method: 'DELETE' });
+      notice(r.cloud ? 'Recording deleted here and in the band cloud' : 'Recording deleted', 'ok');
+      if (state.current?.id === id) openStudio(id, model);
+    } catch (e) { b.disabled = false; armed = 0; b.textContent = '×'; b.classList.remove('armed'); notice(e.message); }
+  });
+  return b;
+}
+
 function renderMixer(meta) {
   const names = meta.stems.map((s) => s.name);
   // presets
-  $('presets').replaceChildren(...PRESETS.filter((p) => p.label === 'All' || (/lead/i.test(p.label) ? names.includes('vocals_lead') : names.some(isVoice))).map((p) => {
+  const singers = names.filter((n) => /^vocals_(male|female|low|high)$/.test(n)); // the two singers of a duet
+  const presets = [...PRESETS, ...singers.flatMap((n) => {
+    const who = n.slice(7);
+    return [{ label: `No ${who} voice`, mute: () => [n] }, { label: `${who[0].toUpperCase()}${who.slice(1)} voice only`, mute: (all) => all.filter((m) => m !== n) }];
+  })];
+  $('presets').replaceChildren(...presets.filter((p) => p.label === 'All' || (p.when ? p.when(names) : names.some(isVoice))).map((p) => {
     const b = el('button', { type: 'button', className: 'chip', textContent: p.label });
     b.dataset.preset = p.label;
     b.addEventListener('click', () => { player.clearSolo(); player.setMuteSet(p.mute(names)); });
@@ -1159,8 +1194,8 @@ function renderMixer(meta) {
     solo.dataset.kind = 'solo';
     const vol = el('input', { type: 'range', className: 'vol', min: 0, max: 150, value: 100, ariaLabel: `${s.name} volume` });
     const row = el('div', { className: 'stem' },
-      el('div', { className: 'name' }, s.name.replace('_', ' '), i < 6 ? el('kbd', { textContent: String(i + 1) }) : ''),
-      el('div', { className: 'btns' }, mute, solo), vol);
+      el('div', { className: 'name' }, stemLabel(s), i < 6 ? el('kbd', { textContent: String(i + 1) }) : ''),
+      el('div', { className: 'btns' }, mute, solo, ...(s.recorded ? [dropButton(s, meta)] : [])), vol);
     row.dataset.stem = s.name;
     row.querySelector('.name').dataset.ico = stemIcon(s.name);
     mute.addEventListener('click', () => player.setMuted(s.name, !player._stem(s.name).muted));
@@ -1193,7 +1228,7 @@ function renderMiniStems(meta) {
     const vol = el('input', { type: 'range', className: 'vol', min: 0, max: 150, value: Math.round((player.stems.find((st) => st.name === s.name)?.volume ?? 1) * 100), ariaLabel: `${s.name} volume` });
     vol.addEventListener('input', () => { setPct(vol); player.setVolume(s.name, vol.value / 100); });
     setPct(vol);
-    const row = el('div', { className: 'mini-stem' }, el('span', { className: 'name', textContent: s.name.replace('_', ' ') }),
+    const row = el('div', { className: 'mini-stem' }, el('span', { className: 'name', textContent: stemLabel(s) }),
       btn('mute', 'M', 'Mute', (st) => player.setMuted(s.name, !st.muted)),
       btn('solo', 'S', 'Solo', (st) => player.setSolo(s.name, !st.solo)), vol);
     row.dataset.stem = s.name;

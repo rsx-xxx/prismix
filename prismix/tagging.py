@@ -38,7 +38,7 @@ def _split(title: str, channel: str) -> tuple[str, str]:
         if sep in t:
             a, s = t.split(sep, 1)
             return a.strip(), s.strip()
-    return genius.clean_artist(channel), t
+    return genius.clean_artist(library.clean_channel(channel)), t
 
 
 def _sim(a: str, b: str) -> float:

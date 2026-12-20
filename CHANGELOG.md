@@ -2,6 +2,14 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.101.0
+
+Duets are split by who sings. The lead/backing model labels a voice by how loud it is, so in a duet the lead passes from the man to the woman and back and each singer's lines landed in both stems. Prismix now cuts both outputs into sung phrases, tells the singers apart by register and by timbre (the spectral envelope between a voice's harmonics, which follows the throat and not the note), and puts every phrase on its singer's stem wherever the model had left it: "vocals male" and "vocals female" (or "vocals low" and "vocals high" when the registers do not say), adding up to exactly the original vocal. One person overdubbing their own harmony has one timbre, so it is never taken for a duet and keeps the lead/backing split. The harmony check looks for a duet too, so songs with two singers are offered "Split duet"; a song already cut into lead and backing gets "Split by singer"; the mixer gets "No male voice", "Female voice only" and the like.
+
+Record your own stem. In the sources dialog, choose Voice or Instrument (microphone), or Keys, Guitar or Bass (MIDI), press Record and play along. A microphone take is laid on the song's timeline (the song's vocal stems go silent while you sing, and a delay field lines up an interface that reports its latency wrongly) and becomes a stem called "name (rec)". A MIDI take becomes a stem too, sounded by a simple built-in synthesiser, as well as the editable part in the Tabs view. Your stems are shared to the band cloud with the song (no cloud update needed), stay with the song through a re-split, show on phones and the web player, and have a delete button in the mixer; the stems the separation made cannot be deleted.
+
+YouTube's auto-generated "Artist - Topic" channels are shown and tagged as just the artist, including the localized and look-alike spellings (Торіс, Тема).
+
 ## 0.100.0
 
 Every vocal job now goes through the processing queue. Pressing Split vocals or Split harmony, checking a song for a second voice, writing notation, and the background harmony pass all appear in the queue with their own progress, wait behind songs you asked for, and can be cancelled; the button follows its job and the stems reload when it finishes.

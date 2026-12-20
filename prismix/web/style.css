@@ -1485,3 +1485,5 @@ label.set-row.tgl input:focus-visible + i { outline: 2px solid var(--accent); ou
 .harmony-list li.done label { opacity: .55; }
 .harmony-foot { display: flex; justify-content: space-between; gap: 10px; }
 #voice-split.found { background: var(--accent); color: var(--on-primary); border-color: transparent; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+.stem .tog.drop { font-size: 15px; line-height: 1; }
+.stem .tog.drop.armed { width: auto; padding: 0 8px; font-size: 12px; background: oklch(0.55 0.2 25); border-color: transparent; color: #fff; }
