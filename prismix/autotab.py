@@ -275,6 +275,59 @@ def to_bars(notes: list[tuple[int, float, float]], structure: dict, kind: str, h
     return bars
 
 
+CHORD_GAP = 0.06  # seconds: notes starting this close together are one strum or chord
+MIN_CHORD = 3  # notes in a group before it counts as a chord rather than a run or a double stop
+MIN_SHARE = 0.15  # each of lead and rhythm must fill this share of the bars that have any guitar, or the guitar stays one part
+
+
+def _onset_groups(notes: list[tuple[int, float, float]]) -> list[list[tuple[int, float, float]]]:
+    groups: list[list[tuple[int, float, float]]] = []
+    for n in sorted(notes, key=lambda x: x[1]):
+        if groups and n[1] - groups[-1][0][1] <= CHORD_GAP:
+            groups[-1].append(n)
+        else:
+            groups.append([n])
+    return groups
+
+
+def split_guitar(notes: list[tuple[int, float, float]], structure: dict) -> tuple[list, list]:
+    """(lead, rhythm) notes of one guitar stem. No open model separates two guitars in the audio, so this reads the notes: strums and chords
+    are rhythm, single-note lines are lead. A bar where most of the guitar is chords is rhythm all through (its passing notes belong to the strum);
+    in any other bar the chords are rhythm and the single notes lead."""
+    from bisect import bisect_right
+
+    beats, starts = structure["beats"], structure["bars"]
+    if len(beats) < 2 or not starts:
+        return list(notes), []
+    bar = lambda t: max(0, bisect_right(starts, _beat_pos(beats, t) + 1e-6) - 1)  # noqa: E731
+    groups = _onset_groups(notes)
+    per: dict[int, list[int]] = {}
+    for g in groups:
+        c = per.setdefault(bar(g[0][1]), [0, 0])
+        c[1] += 1
+        c[0] += len({n[0] for n in g}) >= MIN_CHORD
+    lead, rhythm = [], []
+    for g in groups:
+        b = bar(g[0][1])
+        chordy = per[b][0] / per[b][1] >= 0.6
+        (rhythm if chordy or len({n[0] for n in g}) >= MIN_CHORD else lead).extend(g)
+    return lead, rhythm
+
+
+def guitar_parts(notes: list[tuple[int, float, float]], structure: dict) -> dict[str, dict]:
+    """The tab parts written from a guitar stem: lead and rhythm when the playing really falls into both, else one Guitar."""
+    lead, rhythm = split_guitar(notes, structure)
+    lb, rb = to_bars(lead, structure, "guitar"), to_bars(rhythm, structure, "guitar")
+    played = lambda bars: sum(1 for b in bars if b["n"])  # noqa: E731
+    total = played(to_bars(notes, structure, "guitar"))
+    if total and played(lb) >= MIN_SHARE * total and played(rb) >= MIN_SHARE * total:
+        a, b = part("guitar", "Lead guitar", lb), part("guitar", "Rhythm guitar", rb)
+        a["role"], b["role"] = "lead", "rhythm"
+        return {"guitar": a, "guitar2": b}
+    bars = to_bars(notes, structure, "guitar")
+    return {"guitar": part("guitar", "Guitar", bars)} if density(bars) > 0 else {}
+
+
 def monophonic(notes: list[tuple[int, float, float]]) -> list[tuple[int, float, float]]:
     """One note at a time: a note that starts while another still sounds cuts it short, unless it comes within 80 ms of its start
     (the same note heard twice), where the longer of the two stays."""
@@ -375,6 +428,9 @@ def run(video_id: str, size: str = "medium", kinds: list[str] | None = None) -> 
                     parts[key] = p
                 continue
             notes = transcribe_stem(stem_file(video_id, stem), size, drums=kind == "drums", kind=kind)
+            if kind == "guitar":
+                parts.update(guitar_parts(notes, structure))
+                continue
             bars = to_bars(notes, structure, kind)
             if density(bars) > 0:
                 parts[kind] = part(kind, kind.capitalize(), bars)

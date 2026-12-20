@@ -170,3 +170,23 @@ def test_sung_parts_are_keyed_and_marked(monkeypatch):
     assert list(lead) == ["vocals"] and lead["vocals"]["voice"] == 0 and lead["vocals"]["kind"] == "vocals"
     back = autotab.sung_parts("voices", "x.flac", "small", structure)
     assert list(back) == ["vocals2", "vocals3"] and [p["voice"] for p in back.values()] == [1, 2]
+
+
+def _grid():
+    return {"beats": [i * 0.5 for i in range(33)], "bars": [0, 4, 8, 12, 16, 20, 24, 28]}
+
+
+def test_guitar_splits_into_lead_and_rhythm_by_chords():
+    strums = [(p, t, t + 0.4) for t in (0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5) for p in (40, 47, 52, 55)]  # bars 0-1: chords
+    line = [(64 + i % 5, 4 + i * 0.25, 4 + i * 0.25 + 0.2) for i in range(32)]  # bars 2-5: a single-note line
+    lead, rhythm = autotab.split_guitar(strums + line, _grid())
+    assert {p for p, _, _ in rhythm} == {40, 47, 52, 55}
+    assert len(lead) == 32
+    parts = autotab.guitar_parts(strums + line, _grid())
+    assert [p["role"] for p in parts.values()] == ["lead", "rhythm"] and list(parts) == ["guitar", "guitar2"]
+
+
+def test_guitar_stays_one_part_when_only_one_style_is_played():
+    line = [(64 + i % 5, i * 0.25, i * 0.25 + 0.2) for i in range(40)]
+    parts = autotab.guitar_parts(line, _grid())
+    assert list(parts) == ["guitar"] and "role" not in parts["guitar"]

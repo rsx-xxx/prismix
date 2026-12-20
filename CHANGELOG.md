@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.97.0
+
+Lead and rhythm guitar. When Prismix writes the guitar out from the recording, it now makes two parts if the playing really has both: "Lead guitar" (single-note lines) and "Rhythm guitar" (strums and chords), each in the guitar tab picker. A bar that is mostly chords is rhythm all through; elsewhere chords are rhythm and single notes are lead. If the guitar is only one of the two, you still get one Guitar part. This works from the notes, not from the sound: no open model can pull two guitars apart in the audio yet, so there is still a single guitar stem, and both parts light up while it is audible. Published tabs that carry several guitar parts already showed each of them.
+
 ## 0.96.0
 
 Vocal scores. "Transcribe" in the tab sources now also writes the singing out from the recording: the lead line from the lead-vocal stem (or the whole vocal stem when the vocals were not split) and, when the backing was split, up to three backing voices as separate parts (Backing voice 1, 2, 3, highest first). They appear under a new Vocals button in the tab view, on a staff like the keys, marked as machine transcriptions. Each sung part lights up only while its own stem is audible: the lead part with the lead stem, the backing parts with the backing stem. The backing voices are an approximation: no open model separates sung harmony parts, so the notes of the backing are shared between voices by pitch rank, and a part can swap voices where the lines cross.
