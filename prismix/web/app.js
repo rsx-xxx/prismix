@@ -1134,6 +1134,7 @@ function renderModelSwitch(id, current, available) {
 /** What a stem is called on screen: your own takes are "name (rec)", lead and backing lose their underscore. */
 const stemLabel = (s) => (s.recorded ? `${s.label || s.name.replace(/^rec_/, '').replace(/_[0-9a-f]{4}$/, '').replace(/_/g, ' ')} (rec)` : s.name.replace('_', ' '));
 const isVoice = (n) => n === 'vocals' || n.startsWith('vocals_'); // the whole vocal stem, or its lead and backing parts
+let shownPresets = []; // the quick mixes on screen: the fixed ones, plus one pair per singer of a duet
 const PRESETS = [
   { label: 'All', mute: () => [] },
   { label: 'No vocals', mute: (names) => names.filter(isVoice) },
@@ -1172,11 +1173,11 @@ function renderMixer(meta) {
   const names = meta.stems.map((s) => s.name);
   // presets
   const singers = names.filter((n) => /^vocals_(male|female|low|high)$/.test(n)); // the two singers of a duet
-  const presets = [...PRESETS, ...singers.flatMap((n) => {
+  shownPresets = [...PRESETS, ...singers.flatMap((n) => {
     const who = n.slice(7);
     return [{ label: `No ${who} voice`, mute: () => [n] }, { label: `${who[0].toUpperCase()}${who.slice(1)} voice only`, mute: (all) => all.filter((m) => m !== n) }];
   })];
-  $('presets').replaceChildren(...presets.filter((p) => p.label === 'All' || (p.when ? p.when(names) : names.some(isVoice))).map((p) => {
+  $('presets').replaceChildren(...shownPresets.filter((p) => p.label === 'All' || (p.when ? p.when(names) : names.some(isVoice))).map((p) => {
     const b = el('button', { type: 'button', className: 'chip', textContent: p.label });
     b.dataset.preset = p.label;
     b.addEventListener('click', () => { player.clearSolo(); player.setMuteSet(p.mute(names)); });
@@ -1261,16 +1262,18 @@ function drawPeaks(canvas, peaks) {
 }
 
 let resizeTimer;
-window.addEventListener('resize', () => {
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    const meta = state.current?.meta;
-    if (!meta) return;
-    document.querySelectorAll('.lane').forEach((lane, i) => {
-      lane.querySelectorAll('canvas').forEach((c) => drawPeaks(c, meta.stems[i].peaks));
-    });
-  }, 150);
-});
+function redrawLanes() {
+  const meta = state.current?.meta;
+  if (!meta) return;
+  document.querySelectorAll('.lane').forEach((lane) => {
+    const stem = meta.stems.find((s) => s.name === lane.dataset.stem);
+    if (stem) lane.querySelectorAll('canvas').forEach((c) => drawPeaks(c, stem.peaks));
+  });
+}
+const redrawSoon = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redrawLanes, 100); };
+window.addEventListener('resize', redrawSoon);
+// the waveforms are drawn at the lane's size: a pane that was hidden when the song opened (the Stems toggle) is drawn when it appears
+new ResizeObserver(redrawSoon).observe($('lane-col'));
 
 function applyPrefs(p) {
   // Every song starts from its own saved state, or from the plain song: the last song's speed, key and tuning never carry over.
@@ -1312,7 +1315,8 @@ function syncMixer() {
   const anySolo = player.stems.some((s) => s.solo);
   const muted = player.stems.filter((s) => s.muted).map((s) => s.name);
   document.querySelectorAll('#presets .chip').forEach((chip) => {
-    const p = PRESETS.find((x) => x.label === chip.dataset.preset);
+    const p = shownPresets.find((x) => x.label === chip.dataset.preset);
+    if (!p) return;
     const want = p.mute(names);
     const on = !anySolo && want.length === muted.length && want.every((n) => muted.includes(n));
     chip.setAttribute('aria-pressed', String(on));

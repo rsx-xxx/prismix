@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.101.3
+
+Fixed the Stems view of a song split by singer (or with any recorded stem): its mixer failed to build and showed no waveforms, because the quick-mix buttons for each singer were not known to the code that lights them. The waveforms are also drawn when a hidden Stems pane is opened, not only when the window is resized.
+
 ## 0.101.2
 
 The singer split follows a duet note by note. Where the lead passes between the two voices inside one long stretch (the man and the woman trading or doubling lines an octave apart with no silence between them), 0.101.1 kept the whole stretch with one singer. A phrase now ends wherever the pitch jumps, and what the separation leaks into the quieter output (a ghost of the other voice) is no longer taken for singing. Songs split by singer with the earlier version are offered "Split by singer" again.
