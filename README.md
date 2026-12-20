@@ -40,7 +40,7 @@ Your library lives in `~/Library/Application Support/Prismix` (macOS) or `%LOCAL
 
 ## What it does
 
-- **Stems:** splits a track into vocals, drums, bass, guitar, piano and the rest (Demucs v4 or BS-RoFormer, on CUDA, Apple Silicon or CPU). Mute or solo each one. The vocals can be split again into the lead singer and the backing voices, and the tab of each instrument lights up while its stem is audible.
+- **Stems:** splits a track into vocals, drums, bass, guitar, piano and the rest (Demucs v4 or BS-RoFormer, on CUDA, Apple Silicon or CPU). Mute or solo each one. The vocals can be split again into the lead singer and the backing voices, and the tab of each instrument lights up while its stem is audible. Vocal scores (lead line and up to three backing voices) are written from the recording.
 - **Tempo and key:** 50–150 % tempo and ±12 semitones without the robotic sound, A-B loop, export of the mix or single stems (mp3, m4a, flac, wav, ogg, opus).
 - **Chords and tab:** beats, bars, key and chords are detected once per track. Chord chart, fingering diagrams for guitar or piano (a Settings choice), capo suggestions, PDF export, and Songsterr chord sheets and tab matched to the recording, in its key. A Notes setting picks flats or sharps. A metronome in the player clicks on the song's own beats, locked to the stems at any speed. Your own Soundslice account (API key) finds the slices that match a song, and a MIDI keyboard or MIDI guitar records a part you can edit (piano roll for keys, fret editor for guitar and bass).
 - **Lyrics:** synced lyrics from Genius and LRCLIB, timed to the vocals word by word.

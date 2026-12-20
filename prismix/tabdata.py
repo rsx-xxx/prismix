@@ -41,11 +41,11 @@ SLICE_DATA = "https://www.soundslice.com/slices/{code}/scoredata/"
 SLICE_URL = re.compile(r"^(?:https?://)?(?:www\.)?soundslice\.com/slices/([A-Za-z0-9]{3,12})(?:[/?#]|$)")
 FLAGS = "tshxm"  # a note's flags: tie, slide, hammer/pull, dead, palm mute
 FORMAT = 5  # 5: parts are named by their instrument, not the player; 4: drum parts ([staff line, MIDI note] per hit); 3: notes carry flags (tie, slide, hammer, dead, palm mute), beats let-ring and tempo
-KINDS = ("guitar", "bass", "keys", "other", "drums")
-MAX_PARTS = {"guitar": 6, "bass": 3, "keys": 4, "other": 5, "drums": 2}
+KINDS = ("vocals", "guitar", "bass", "keys", "other", "drums")
+MAX_PARTS = {"vocals": 4, "guitar": 6, "bass": 3, "keys": 4, "other": 5, "drums": 2}
 MAX_BARS, MAX_STRINGS = 1500, 12
 _KEYS = re.compile(r"piano|keys|keyboard|organ|harpsichord|clav|celesta|accordion|harmonium|rhodes|synth|pad\b")
-_KEY = re.compile(r"^(guitar|bass|keys|other|drums)([1-9]\d?)?$")
+_KEY = re.compile(r"^(vocals|guitar|bass|keys|other|drums)([1-9]\d?)?$")
 
 
 class TabDataError(RuntimeError):

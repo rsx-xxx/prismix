@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.96.0
+
+Vocal scores. "Transcribe" in the tab sources now also writes the singing out from the recording: the lead line from the lead-vocal stem (or the whole vocal stem when the vocals were not split) and, when the backing was split, up to three backing voices as separate parts (Backing voice 1, 2, 3, highest first). They appear under a new Vocals button in the tab view, on a staff like the keys, marked as machine transcriptions. Each sung part lights up only while its own stem is audible: the lead part with the lead stem, the backing parts with the backing stem. The backing voices are an approximation: no open model separates sung harmony parts, so the notes of the backing are shared between voices by pitch rank, and a part can swap voices where the lines cross.
+
 ## 0.95.0
 
 The vocals can be split into the lead singer and the backing voices. On a split song, press "Split lead & backing vocals" above the stems: after a minute or two the vocal stem is replaced by "vocals lead" and "vocals backing", each with its own mute, solo and volume, and two new quick mixes (No lead vocal, Lead only) for singing the melody over the harmony or learning the harmony alone. The first run downloads a ~600 MB model (anvuew's karaoke BS-RoFormer, GPL-3.0, fetched from Hugging Face and not bundled); lyrics and transcription keep using the whole vocal. A song with only one voice is left as it is and says so. Splitting the backing into single voices is not possible with any open model yet; vocal scores are the next step.

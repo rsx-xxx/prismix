@@ -28,7 +28,7 @@ export function createSources({ api, notice, onChange, onTab }) {
       btn.hidden = !ready || !d.signedIn;
       $('check-tab').hidden = $('check-note').hidden = !d.available || !d.signedIn;
       $('hf-box').hidden = $('hf-login').hidden = !ready || d.signedIn;
-      if (ready) btn.textContent = `Transcribe ${d.kinds.join(', ')}`;
+      if (ready) btn.textContent = `Transcribe ${d.kinds.map((k) => (k === 'vocals' ? 'lead vocal' : k === 'voices' ? 'backing voices' : k)).join(', ')}`;
     }).catch(() => {});
     dlg.showModal();
   });

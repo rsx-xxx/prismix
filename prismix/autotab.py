@@ -29,6 +29,7 @@ TUNINGS = {
     "bass": [43, 38, 33, 28],
     "keys": [84, 48, 12],  # three "strings" an octave-stack apart: any pitch has a fret of 0..36 on one of them
     "other": [84, 48, 12],
+    "vocals": [84, 48, 12],  # sung lines are written like keys: plain pitches on a staff
     "drums": [],
 }
 # General MIDI drum note -> staff line of the drum score (the lines the published drum tabs use)
@@ -43,6 +44,7 @@ GROUPS = {
     "bass": ["acoustic_bass", "electric_bass"],
     "keys": ["acoustic_piano", "electric_piano", "organ"],
     "drums": ["drums"],
+    "vocals": ["voice"],
 }
 RANGE = {"guitar": (40, 40 + 24 + 20), "bass": (28, 28 + 24 + 15)}
 MAX_FRET = 24
@@ -50,7 +52,8 @@ MATCH = 0.45  # onset/pitch-class F1 of a published bar against the stem, below 
 TRUST = 0.3  # median agreement of an instrument below this: the transcription of its stem is too unlike the tab to judge any bar, so none is flagged
 BEAM, SPAN, KEEP = 8, 4, 24  # fingering search: states kept, widest hand stretch in frets, candidate fingerings kept per chord
 MIN_NOTE = 0.04  # seconds; shorter blips are the model's noise
-POLY = {"guitar": 6, "bass": 2, "keys": 10, "other": 8, "drums": 6}
+POLY = {"guitar": 6, "bass": 2, "keys": 10, "other": 8, "drums": 6, "vocals": 1}
+MAX_VOICES = 3  # backing voices written out as separate parts
 _lock = threading.Lock()
 _loaded: tuple[str, object] | None = None
 
@@ -144,7 +147,7 @@ def _strings(kind: str, pitches: list[int]) -> list[list[int]]:
         lanes = {DRUM_LINES.get(DRUM_FOLD.get(p, p)): p for p in pitches}
         return [[line, DRUM_FOLD.get(p, p)] for line, p in lanes.items() if line is not None]
     tuning = TUNINGS[kind]
-    top = 36 if kind in ("keys", "other") else MAX_FRET
+    top = 36 if kind in ("keys", "other", "vocals") else MAX_FRET
     lo, hi = RANGE.get(kind, (0, 127))
     used: set[int] = set()
     out = []
@@ -272,6 +275,61 @@ def to_bars(notes: list[tuple[int, float, float]], structure: dict, kind: str, h
     return bars
 
 
+def monophonic(notes: list[tuple[int, float, float]]) -> list[tuple[int, float, float]]:
+    """One note at a time: a note that starts while another still sounds cuts it short, unless it comes within 80 ms of its start
+    (the same note heard twice), where the longer of the two stays."""
+    out: list[tuple[int, float, float]] = []
+    for p, on, off in sorted(notes, key=lambda n: (n[1], -n[0])):
+        if out and on < out[-1][2]:
+            q, qon, _ = out[-1]
+            if on - qon >= 0.08:
+                out[-1] = (q, qon, on)
+                out.append((p, on, off))
+            elif off - on > out[-1][2] - qon:
+                out[-1] = (p, on, off)
+        else:
+            out.append((p, on, off))
+    return [n for n in out if n[2] - n[1] >= MIN_NOTE]
+
+
+def voice_parts(notes: list[tuple[int, float, float]], limit: int = MAX_VOICES) -> list[list[tuple[int, float, float]]]:
+    """Backing notes shared out between voices, highest voice first. How many voices there are is how many notes usually sound together
+    (the 80th percentile of the notes sounding at each onset, at most `limit`); each note goes to the voice that matches its pitch rank
+    among the notes sounding with it. An approximation: no model separates sung harmony parts, so a part can swap voices where the lines cross."""
+    notes = sorted(notes, key=lambda n: (n[1], -n[0]))
+    if not notes:
+        return []
+    def sounding(t: float) -> list[tuple[int, float, float]]:
+        return [x for x in notes if x[1] <= t + 0.03 and x[2] > t + 0.05]
+
+    counts = sorted(len(sounding(n[1])) for n in notes)
+    n_voices = max(1, min(limit, counts[min(len(counts) - 1, int(0.8 * len(counts)))]))
+    voices: list[list[tuple[int, float, float]]] = [[] for _ in range(n_voices)]
+    for note in notes:
+        pitches = sorted({x[0] for x in sounding(note[1])}, reverse=True)
+        rank = pitches.index(note[0]) if note[0] in pitches else 0
+        voices[min(rank, n_voices - 1)].append(note)
+    return [monophonic(v) for v in voices if v]
+
+
+def sung_parts(job: str, path, size: str, structure: dict) -> dict[str, dict]:
+    """The tab parts of a sung stem: "vocals" is the lead line (one voice), "voices" the backing split into up to MAX_VOICES lines."""
+    from .tabdata import part_key
+
+    notes = transcribe_stem(path, size, kind="vocals")
+    lines = [monophonic(notes)] if job == "vocals" else voice_parts(notes)
+    out = {}
+    for i, line in enumerate(lines):
+        bars = to_bars(line, structure, "vocals")
+        if density(bars) <= 0:
+            continue
+        label = "Lead vocal" if job == "vocals" else "Backing voices" if len(lines) == 1 else f"Backing voice {i + 1}"
+        p = part("vocals", label, bars)
+        p["voice"] = 0 if job == "vocals" else i + 1
+        out[part_key("vocals", len(out) + 1 if job == "vocals" else i + 2)] = p
+    return out
+
+
 def part(kind: str, name: str, bars: list[dict]) -> dict:
     return {"kind": kind, "name": f"{name} (auto-transcribed)", "tuning": TUNINGS[kind], "bars": bars, "auto": 1}
 
@@ -285,8 +343,16 @@ def missing(video_id: str) -> dict[str, str]:
     """{kind: stem} of the separated stems whose instrument the cached tab does not have (all of them when there is no tab)."""
     from . import tabdata
 
-    have = {p.get("kind") for p in ((tabdata.read(video_id) or {}).get("tracks") or {}).values()}
-    return {k: s for s, k in STEM_KINDS.items() if k not in have and stem_file(video_id, s)}
+    tracks = ((tabdata.read(video_id) or {}).get("tracks") or {}).values()
+    have = {p.get("kind") for p in tracks}
+    out = {k: s for s, k in STEM_KINDS.items() if k not in have and stem_file(video_id, s)}
+    # sung parts: the lead line from its stem (the whole vocal when the vocals were not split), the backing voices from theirs
+    lead = next((s for s in ("vocals_lead", "vocals") if stem_file(video_id, s)), None)
+    if lead and not any(p.get("kind") == "vocals" and not p.get("voice") for p in tracks):
+        out["vocals"] = lead
+    if stem_file(video_id, "vocals_backing") and not any(p.get("voice") for p in tracks):
+        out["voices"] = "vocals_backing"
+    return out
 
 
 def run(video_id: str, size: str = "medium", kinds: list[str] | None = None) -> dict:
@@ -304,6 +370,10 @@ def run(video_id: str, size: str = "medium", kinds: list[str] | None = None) -> 
     parts = {}
     try:
         for kind, stem in todo.items():
+            if kind in ("vocals", "voices"):
+                for key, p in sung_parts(kind, stem_file(video_id, stem), size, structure).items():
+                    parts[key] = p
+                continue
             notes = transcribe_stem(stem_file(video_id, stem), size, drums=kind == "drums", kind=kind)
             bars = to_bars(notes, structure, kind)
             if density(bars) > 0:

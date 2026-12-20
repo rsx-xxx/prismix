@@ -149,7 +149,7 @@ def find_source(video_id: str) -> Path | None:
     return next(iter(sorted(video_dir(video_id).glob("source.*"))), None)
 
 
-_TAB_KINDS = ("guitar", "bass", "keys", "drums", "other")
+_TAB_KINDS = ("vocals", "guitar", "bass", "keys", "drums", "other")
 _kinds_cache: dict[str, tuple[float, list[str]]] = {}
 
 

@@ -423,7 +423,7 @@ let nodes = { chords: [] }; // per-view handles for cheap per-frame updates
 const scrollLock = { until: 0 };
 
 const roleKey = () => (store.role === 'bass' ? 'bass' : store.role === 'keys' ? 'keys' : store.role === 'drums' ? 'drums' : 'guitar');
-const KINDS = ['guitar', 'bass', 'keys', 'drums', 'other'];
+const KINDS = ['vocals', 'guitar', 'bass', 'keys', 'drums', 'other'];
 // Drum lanes, top to bottom: cymbals/hats, toms, snare, kick. Each hit becomes a mark in its lane.
 const firstOf = (tab, kind) => Object.keys(tab.tracks).find((k) => tab.tracks[k].kind === kind);
 const cap = (k) => k[0].toUpperCase() + k.slice(1);

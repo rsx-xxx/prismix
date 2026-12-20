@@ -9,7 +9,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 
-export const SCORE_KINDS = new Set(['keys', 'other', 'drums']);
+export const SCORE_KINDS = new Set(['vocals', 'keys', 'other', 'drums']);
 
 const NW = 2.7; // notehead width
 const STEM = 7; // stem length

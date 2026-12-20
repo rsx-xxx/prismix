@@ -140,3 +140,33 @@ def test_check_does_not_flag_everything_when_the_stem_cannot_be_judged(monkeypat
     monkeypatch.setattr(autotab, "transcribe_stem", lambda path, size, drums=False, kind=None: [(40, 0.0, 0.4), (41, 2.0, 2.4), (42, 4.0, 4.4), (43, 6.0, 6.4)])
     out = autotab.check("v", "small")
     assert out["unverified"] == ["bass"] and not any(b.get("weak") for b in out["tracks"]["bass"]["bars"]) and list(out["tracks"]) == ["bass"]
+
+
+def test_monophonic_cuts_a_held_note_when_a_new_one_starts():
+    notes = [(60, 0.0, 1.0), (64, 0.5, 1.5)]
+    assert autotab.monophonic(notes) == [(60, 0.0, 0.5), (64, 0.5, 1.5)]
+
+
+def test_monophonic_keeps_the_longer_of_two_near_simultaneous_notes():
+    assert autotab.monophonic([(60, 0.0, 0.2), (72, 0.03, 1.0)]) == [(72, 0.03, 1.0)]
+
+
+def test_voice_parts_follow_pitch_rank():
+    chords = [(72, t, t + 0.9) for t in (0, 1, 2)] + [(64, t, t + 0.9) for t in (0, 1, 2)] + [(55, t, t + 0.9) for t in (0, 1, 2)]
+    parts = autotab.voice_parts(chords)
+    assert [{p for p, _, _ in v} for v in parts] == [{72}, {64}, {55}]
+
+
+def test_voice_parts_of_a_single_line_is_one_voice():
+    assert len(autotab.voice_parts([(60, t, t + 0.4) for t in (0, 1, 2)])) == 1
+    assert autotab.voice_parts([]) == []
+
+
+def test_sung_parts_are_keyed_and_marked(monkeypatch):
+    structure = {"beats": [i * 0.5 for i in range(16)], "bars": [0, 4, 8, 12]}
+    notes = [(72, t, t + 0.4) for t in (0, 1, 2, 3)] + [(60, t, t + 0.4) for t in (0, 1, 2, 3)]
+    monkeypatch.setattr(autotab, "transcribe_stem", lambda *a, **k: notes)
+    lead = autotab.sung_parts("vocals", "x.flac", "small", structure)
+    assert list(lead) == ["vocals"] and lead["vocals"]["voice"] == 0 and lead["vocals"]["kind"] == "vocals"
+    back = autotab.sung_parts("voices", "x.flac", "small", structure)
+    assert list(back) == ["vocals2", "vocals3"] and [p["voice"] for p in back.values()] == [1, 2]

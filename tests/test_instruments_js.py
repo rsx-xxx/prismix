@@ -31,4 +31,5 @@ def test_a_muted_guitar_stem_drops_the_guitar_kind():
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 def test_kinds_without_a_stem_follow_the_other_stem():
     assert kinds(st(vocals=False, drums=True, bass=True, other=True)) == ["bass", "drums", "guitar", "keys", "other"]
-    assert kinds(st(vocals=True, drums=False, bass=False, other=False)) == []
+    assert kinds(st(vocals=True, drums=False, bass=False, other=False)) == ["vocals:backing", "vocals:lead"]
+    assert kinds(st(vocals_lead=True, vocals_backing=False, drums=False, bass=False, other=False)) == ["vocals:lead"]
