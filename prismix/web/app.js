@@ -908,16 +908,30 @@ function mountStudio(id, model, meta, token) {
   offerVoiceSplit(id, model);
 }
 
+/** Follows a queue job until it ends: calls `tick(job)` on every look, resolves with the finished job (stage "done"), rejects when it fails. */
+async function followJob(jobId, tick) {
+  for (;;) {
+    const job = (await api('/api/jobs').catch(() => [])).find((j) => j.id === jobId);
+    if (!job) throw new Error('The job is gone from the queue');
+    tick(job);
+    if (job.stage === 'done') return job;
+    if (job.stage === 'error') throw new Error(job.message || 'Failed');
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+}
+
 /** The button that splits the vocal stem into lead and backing. Hidden when the song is split or was checked and has a single voice;
  *  highlighted when a second voice with its own melody was found; plain (and unchecked) otherwise. With harmony detection on, a song
- *  not yet checked is checked now, in the background. */
+ *  not yet checked is checked now: as a job in the processing queue, like the split itself. */
 function offerVoiceSplit(id, model) {
   const btn = $('voice-split');
   btn.hidden = true;
   btn.classList.remove('found');
   if (model === 'mix') return;
+  const here = () => state.current?.id === id;
+  const label = (j) => (j.stage === 'queued' ? 'Waiting in the queue…' : `Splitting voices… ${Math.round(j.progress * 100)}%`);
   const show = (st) => {
-    if (state.current?.id !== id || !st.hasVocals || st.split || st.harmony?.harmony === false) { btn.hidden = true; return; }
+    if (!here() || !st.hasVocals || st.split || st.harmony?.harmony === false) { btn.hidden = true; return; }
     const found = st.harmony?.harmony === true;
     btn.hidden = false;
     btn.classList.toggle('found', found);
@@ -926,10 +940,13 @@ function offerVoiceSplit(id, model) {
     btn.title = found ? 'A second voice with its own melody was found: split it from the lead' : 'Separate the lead singer from any backing voices (a minute or two; the first run downloads ~600 MB)';
     btn.onclick = async () => {
       btn.disabled = true;
-      btn.textContent = 'Splitting voices…';
+      btn.textContent = 'Queueing…';
       try {
-        await api(`/api/voices/${id}/${model}`, { method: 'POST' });
-        if (state.current?.id === id) openStudio(id, model);
+        const { job } = await api(`/api/voices/${id}/${model}`, { method: 'POST' });
+        queue.refresh();
+        if (job) await followJob(job.id, (j) => { if (here()) btn.textContent = label(j); });
+        queue.refresh();
+        if (here()) openStudio(id, model);
       } catch (err) {
         notice(err.message);
         show(st);
@@ -941,8 +958,15 @@ function offerVoiceSplit(id, model) {
     if (st.harmony || st.split || !st.hasVocals) return;
     const e = await api('/api/enhance').catch(() => null);
     if (!e || e.level === 'off') return; // detection is opt-in: it runs a 600 MB model over the song
-    const verdict = await api(`/api/voices/${id}/${model}/detect`).catch(() => null);
-    if (verdict) show({ ...st, harmony: verdict });
+    const r = await api(`/api/voices/${id}/${model}/detect`, { method: 'POST' }).catch(() => null);
+    if (!r) return;
+    if (r.job) {
+      queue.refresh();
+      await followJob(r.job.id, () => {}).catch(() => null);
+      queue.refresh();
+      if (!here()) return;
+      show(await api(`/api/voices/${id}/${model}`));
+    } else if (r.harmony) show({ ...st, harmony: r.harmony });
   }).catch(() => { /* the split is optional */ });
 }
 

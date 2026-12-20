@@ -71,3 +71,18 @@ def test_queue_names_a_level_that_is_not_default():
     default = jobs.Job("a" * 11, "bs_roformer_sw").snapshot()
     assert default["levelDefault"] is True
     assert jobs.Job("a" * 11, "htdemucs_ft", kind="analyze").snapshot()["level"] is None
+
+
+def test_vocal_jobs_have_their_own_progress():
+    from prismix.jobs import Job
+
+    j = Job("abcdefghijk", "bs_roformer_sw", "voices")
+    j.update("model", 1.0, "x")
+    assert 0.04 < j.progress <= 0.05
+    j.update("separate", 0.5, "x")
+    assert 0.4 < j.progress < 0.5
+    h = Job("abcdefghijk", "bs_roformer_sw", "harmony")
+    h.update("harmony", 1.0, "x")
+    assert abs(h.progress - 0.55) < 1e-6
+    h.update("separate", 0.5, "x")
+    assert 0.7 < h.progress < 0.8

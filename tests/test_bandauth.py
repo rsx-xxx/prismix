@@ -149,3 +149,78 @@ def test_wrong_codes_are_refused_and_rate_limited(cloud):
 def test_anonymous_cannot_make_a_code(cloud):
     client, _ = cloud
     assert client.post("/api/v1/members", json={"kind": "code"}).status_code == 401
+
+
+def _songs_and_playlists(client, app):
+    for sid, title in (("AAAAAAAAAAB", "One"), ("AAAAAAAAAAC", "Two")):
+        d = app.library.songs / sid
+        d.mkdir(parents=True)
+        (d / "manifest.json").write_text(json.dumps({"title": title, "files": [], "models": []}))
+    app.library.regenerate_index()
+    pls = [{"id": "p1", "name": "Mine", "items": [{"id": "AAAAAAAAAAB"}]}, {"id": "p2", "name": "Other", "items": [{"id": "AAAAAAAAAAC"}]}]
+    assert client.put("/api/v1/playlists.json", headers=bearer(ADMIN), json={"playlists": pls}).status_code == 200
+
+
+def _guest(client, playlist="p1"):
+    r = client.post("/api/v1/members", headers=bearer(ADMIN), json={"label": "Friend", "playlist": playlist})
+    assert r.status_code == 200
+    return r.json()["link"].split("t=")[1]
+
+
+def test_a_guest_sees_only_their_playlist(cloud):
+    client, app = cloud
+    _songs_and_playlists(client, app)
+    g = _guest(client)
+    assert client.get("/join", params={"t": g}).status_code == 200
+    who = client.get("/api/v1/whoami", headers=bearer(g)).json()
+    assert who["role"] == "guest" and who["playlist"] == "p1"
+    assert [s["id"] for s in client.get("/api/v1/index.json", headers=bearer(g)).json()["songs"]] == ["AAAAAAAAAAB"]
+    assert [p["id"] for p in client.get("/api/v1/playlists.json", headers=bearer(g)).json()["playlists"]] == ["p1"]
+    # a member still sees everything
+    member = issue(client, ADMIN).json()["link"].split("t=")[1]
+    assert len(client.get("/api/v1/index.json", headers=bearer(member)).json()["songs"]) == 2
+
+
+def test_a_guest_reads_only_the_songs_of_their_playlist(cloud):
+    client, app = cloud
+    _songs_and_playlists(client, app)
+    g = _guest(client)
+    h = bearer(g)
+    me = (g.split("-")[0] and next(m["name"] for m in app.tokens.members() if m["playlist"]), "guest")
+    for path in ("/api/v1/songs/AAAAAAAAAAB/manifest.json", "/files/AAAAAAAAAAB/x.m4a"):
+        assert bandauth.decide(app, "GET", path, me, 200)[0] == 200
+    assert bandauth.decide(app, "GET", "/files/AAAAAAAAAAC/x.m4a", me, 200)[0] == 403
+    assert client.get("/api/v1/songs/AAAAAAAAAAB/bundle.zip", headers=h).status_code != 403
+    assert client.get("/api/v1/songs/AAAAAAAAAAC/bundle.zip", headers=h).status_code == 403
+
+
+def test_a_guest_changes_nothing_and_invites_no_one(cloud):
+    client, app = cloud
+    _songs_and_playlists(client, app)
+    g = _guest(client)
+    h = bearer(g)
+    assert client.delete("/api/v1/songs/AAAAAAAAAAB", headers=h).status_code == 403
+    assert client.put("/api/v1/playlists.json", headers=h, json={"playlists": []}).status_code == 403
+    assert client.put("/api/v1/songs/AAAAAAAAAAB/files/x.json", headers={**h, "X-Sha256": "0" * 64}, content=b"{}").status_code == 403
+    assert client.post("/api/v1/songs/AAAAAAAAAAB/commit", headers=h, json={}).status_code == 403
+    assert client.post("/api/v1/members", headers=h, json={"label": "x"}).status_code == 403
+
+
+def test_a_playlist_change_reaches_the_guest(cloud):
+    client, app = cloud
+    _songs_and_playlists(client, app)
+    g = _guest(client)
+    rev, pls = app.playlists_read()
+    pls[0]["items"].append({"id": "AAAAAAAAAAC"})
+    assert app.playlists_write(pls, rev)
+    assert {s["id"] for s in client.get("/api/v1/index.json", headers=bearer(g)).json()["songs"]} == {"AAAAAAAAAAB", "AAAAAAAAAAC"}
+
+
+def test_a_guest_code_makes_a_guest_and_an_unknown_playlist_is_refused(cloud):
+    client, app = cloud
+    _songs_and_playlists(client, app)
+    code = client.post("/api/v1/members", headers=bearer(ADMIN), json={"kind": "code", "playlist": "p2"}).json()["code"]
+    got = client.post("/api/v1/redeem", json={"code": code}).json()
+    who = client.get("/api/v1/whoami", headers=bearer(got["token"])).json()
+    assert who["role"] == "guest" and who["playlist"] == "p2"
+    assert client.post("/api/v1/members", headers=bearer(ADMIN), json={"playlist": "nope"}).status_code == 404

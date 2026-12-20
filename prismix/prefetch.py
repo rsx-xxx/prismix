@@ -194,10 +194,13 @@ class Prefetcher:
         self._failed[(vid, step)] = time.time()
         _remember(vid, step)
 
-    async def _quiet(self) -> None:
-        """Heavy models wait for the song queue to be empty: a song the user asked for comes first."""
-        while any(not j.finished for j in self._jobs.listing()):
-            await asyncio.sleep(5)
+    async def _job(self, vid: str, model: str, kind: str) -> None:
+        """Run the step as a job of the processing queue, so it is listed there and waits its turn behind the songs asked for."""
+        job = self._jobs.submit(vid, model, kind)
+        while not job.finished:
+            await asyncio.sleep(2)
+        if job.error:
+            raise RuntimeError(job.error)
 
     async def _fetch(self, loop: asyncio.AbstractEventLoop, vid: str, model: str, step: str) -> None:
         if step == "chords":
@@ -213,15 +216,13 @@ class Prefetcher:
                 raise RuntimeError("chords are not ready")  # retried after RETRY_AFTER, or on the next start
             await loop.run_in_executor(None, tabdata.lookup, vid)
         elif step == "harmony":
-            await self._quiet()
             model = harmony.model_of(vid)
             if model:
-                await loop.run_in_executor(None, harmony.run, vid, model, lambda *_: None, enhance.level() == "split")
+                await self._job(vid, model, "harmony" if enhance.level() == "split" else "detect")
         elif step == "notation":
-            await self._quiet()
             if not await loop.run_in_executor(None, hflogin.logged_in):
                 raise RuntimeError("not signed in to Hugging Face")
-            await loop.run_in_executor(None, autotab.run, vid)
+            await self._job(vid, next(m for m in library.MODELS if library.read_meta(vid, m)), "notation")
         elif step == "sheet":
             if analysis.read_structure(vid) is None:
                 raise RuntimeError("chords are not ready")

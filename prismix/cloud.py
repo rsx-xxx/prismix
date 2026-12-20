@@ -214,21 +214,42 @@ class Cloud:
             raise CloudError(f"The cloud could not save the playlists ({r.status_code})", 502)
         return True
 
-    def invite_code(self, label: str = "") -> str:
-        """A one-time join code (8 letters and digits) for somebody else; valid for a week."""
-        r = self.request("POST", "/api/v1/members", json={"label": label, "kind": "code"})
+    def whoami(self) -> dict:
+        """{"name", "role", "playlist"}: role is "admin", "member" or "guest" (a guest of one playlist). An older cloud has no such call: a member."""
+        r = self.request("GET", "/api/v1/whoami")
+        if r.status_code != 200:
+            return {"role": "member", "playlist": None}
+        try:
+            return r.json()
+        except ValueError:
+            return {"role": "member", "playlist": None}
+
+    def invite_code(self, label: str = "", playlist: str | None = None) -> str:
+        """A one-time join code (8 letters and digits) for somebody else; valid for a week. With `playlist`, it opens that playlist only."""
+        body = {"label": label, "kind": "code", **({"playlist": playlist} if playlist else {})}
+        r = self.request("POST", "/api/v1/members", json=body)
+        if r.status_code == 404 and playlist:
+            raise CloudError("The playlist is not in the cloud yet", 404)
         if r.status_code in (400, 404, 405):
             raise CloudError("This cloud cannot issue codes yet", 501)
         if r.status_code != 200:
             raise CloudError(f"The cloud could not issue a code ({r.status_code})", 502)
+        if playlist and r.status_code == 200 and r.json().get("scoped") is not True:
+            raise CloudError("This cloud cannot share a single playlist yet: update the cloud server", 501)
         code = r.json().get("code")
         if not isinstance(code, str):
             raise CloudError("This cloud cannot issue codes yet", 501)  # an older server ignores the kind and returns a link
         return code
 
-    def invite(self, label: str = "") -> str:
-        """A fresh member link for somebody else; any signed-in user may ask for one."""
-        r = self.request("POST", "/api/v1/members", json={"label": label})
+    def invite(self, label: str = "", playlist: str | None = None) -> str:
+        """A fresh member link for somebody else; any signed-in user may ask for one. With `playlist`, the link opens that playlist only:
+        its songs can be played and controlled, nothing else can be seen or changed."""
+        r = self.request("POST", "/api/v1/members", json={"label": label, **({"playlist": playlist} if playlist else {})})
+        if r.status_code == 404 and playlist:
+            raise CloudError("The playlist is not in the cloud yet", 404)
+        if playlist and r.status_code == 200 and r.json().get("scoped") is not True:
+            # an older cloud ignores the playlist and would hand out a link to everything: never pass that on
+            raise CloudError("This cloud cannot share a single playlist yet: update the cloud server", 501)
         if r.status_code in (400, 404, 405):
             raise CloudError("This cloud cannot issue invites yet", 501)
         if r.status_code != 200:
@@ -552,6 +573,9 @@ def sync_playlists(cloud: Cloud) -> bool:
             return False
         rev, remote = got
         merged = playlists.absorb(remote)
+        if cloud.whoami().get("role") == "guest":
+            playlist_state = "synced"  # a guest of one playlist takes it and changes nothing in the cloud
+            return True
         if merged == playlists.merge(remote, []) or cloud.put_playlists(merged, rev):
             playlist_state = "synced"
             return True

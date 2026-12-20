@@ -105,7 +105,7 @@ export function createQueue({ $, api, notice }) {
     $('queue-head').setAttribute('aria-expanded', String(on));
   }
 
-  const WHAT = { chords: 'chords', lyrics: 'lyrics', tabs: 'tabs' };
+  const WHAT = { chords: 'chords', lyrics: 'lyrics', tabs: 'tabs', harmony: 'listening for harmony', notation: 'writing notation' };
   const box = $('prefetch');
   const list = $('prefetch-list');
   async function prefetch() {

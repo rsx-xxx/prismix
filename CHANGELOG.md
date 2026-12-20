@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.100.0
+
+Every vocal job now goes through the processing queue. Pressing Split vocals or Split harmony, checking a song for a second voice, writing notation, and the background harmony pass all appear in the queue with their own progress, wait behind songs you asked for, and can be cancelled; the button follows its job and the stems reload when it finishes.
+
+A playlist can be shared on its own. On a playlist page, Share (shown when you are signed in to the band cloud) makes a link, or a one-time code, that opens that playlist only. Songs not in the cloud yet are uploaded first. The person can play the playlist's songs and change stems, tempo and key for themselves, on the computer, the web player and the phone browser, but sees nothing else in the cloud and can upload, delete or invite no one. Songs added to the playlist later reach them; songs removed from it disappear. This needs the cloud server updated (the `server/` folder: new bandauth.py and Caddyfile): against an older cloud, Share refuses instead of handing out a link to everything. The Android app has no guest view yet.
+
 ## 0.99.0
 
 Splitting the vocals is off by default and only offered where there is something to split. Before a song is split, Prismix listens to its loudest stretches for a second voice with a melody of its own (not an octave or unison double of the lead, and not separation bleed). A song found to have one gets a highlighted "Split harmony" button above the stems; a song found to have a single voice gets no button at all; a song not checked yet keeps a plain "Split vocals" button. Settings, Stems, has a Harmony choice: Off (default), Detect (songs are checked in the background and the ones with harmony are listed) or Detect + split (those are also split). "Songs with harmony" lists the songs found and splits the ticked ones in one go, and a playlist page has a "Split harmony" button that does the same for the whole playlist, checking each song first. Writing vocal and guitar notation is its own switch now. The old "Upgrade library on start" switch is gone: with Harmony on, the background pass simply runs.

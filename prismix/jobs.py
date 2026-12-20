@@ -7,12 +7,20 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from . import align, analysis, harmony, pipeline, quality, soundslice, transcribe
+from . import align, analysis, autotab, harmony, pipeline, quality, soundslice, transcribe, voices
 from .quality import QUALITIES
 
 log = logging.getLogger(__name__)
 
 # Share of the overall progress bar each stage owns.
+# the jobs that work on an existing song's vocals: their own stages, laid over one 0..1 bar (a harmony check, then the split it may lead to)
+OWN = ("voices", "detect", "harmony", "notation")
+OWN_STAGES = {
+    "voices": {"model": (0.0, 0.05), "separate": (0.05, 0.9), "encode": (0.9, 0.99)},
+    "detect": {"harmony": (0.0, 0.98)},
+    "harmony": {"harmony": (0.0, 0.55), "model": (0.55, 0.58), "separate": (0.58, 0.95), "encode": (0.95, 0.99)},
+    "notation": {},
+}
 STAGES = {
     "queued": (0.0, 0.0),
     "download": (0.0, 0.15),
@@ -41,7 +49,7 @@ class Cancelled(BaseException):
 class Job:
     video_id: str
     model: str
-    kind: str = "split"  # "split" (separate + analyse), "stems" (separate only), "resplit" (separate an existing track again), "analyze" or "reanalyze" (existing track), "harmony" (look for a second voice and split the vocals if there is one)
+    kind: str = "split"  # "split" (separate + analyse), "stems" (separate only), "resplit" (separate an existing track again), "analyze" or "reanalyze" (existing track), "harmony" (look for a second voice and split the vocals if there is one), "detect" (only look), "voices" (split the vocals), "notation" (write parts from the stems)
     quality: str | None = None  # the quality a "resplit" runs at
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     stage: str = "queued"
@@ -81,8 +89,11 @@ class Job:
             raise Cancelled
         if self.preempt and stage != "analyze":  # analysis is short and a retry would skip it
             raise Preempted
-        lo, hi = (0.0, 1.0) if stage == "analyze" and self.kind in ("analyze", "reanalyze") else STAGES.get(
-            stage, (self.progress, self.progress))
+        if self.kind in OWN:
+            lo, hi = OWN_STAGES[self.kind].get(stage, (self.progress, self.progress))
+        else:
+            lo, hi = (0.0, 1.0) if stage == "analyze" and self.kind in ("analyze", "reanalyze") else STAGES.get(
+                stage, (self.progress, self.progress))
         self.stage = stage
         self.progress = max(self.progress, lo + (hi - lo) * frac)
         self.message = message
@@ -212,6 +223,7 @@ class JobManager:
         pipeline.release_models()
         transcribe.unload()
         align.unload()
+        autotab.unload()
 
     @staticmethod
     def _execute(job: Job) -> None:
@@ -219,6 +231,13 @@ class JobManager:
             analysis.analyze(job.video_id, job.model, job.update, force=job.kind == "reanalyze")
         elif job.kind == "harmony":
             harmony.run(job.video_id, job.model, job.update, split=True)
+        elif job.kind == "detect":
+            harmony.detect(job.video_id, job.model, job.update)
+        elif job.kind == "voices":
+            voices.split(job.video_id, job.model, job.update)
+        elif job.kind == "notation":
+            job.update("notation", 0.0, "Writing notation from the recording")
+            autotab.run(job.video_id)
         else:
             redo = QUALITIES[job.quality] if job.kind == "resplit" else None
             pipeline.process(job.video_id, job.model, job.update, analyse=job.kind == "split", redo=redo)

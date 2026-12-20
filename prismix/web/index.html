@@ -77,6 +77,7 @@
           <div class="th-text"><h1 id="pp-name"></h1><p class="muted"><span id="pp-count"></span> <span id="pp-status"></span></p></div>
           <button class="btn primary" id="pp-process" type="button" title="Split and analyse every song that is not prepared yet">Process all</button>
           <button class="btn" id="pp-harmony" type="button" data-i="mic" title="Listen for a second voice in every song of the playlist and split the vocals where there is one">Split harmony</button>
+          <button class="btn ghost" id="pp-share" type="button" data-i="link" hidden title="Give someone a link to this playlist only: they can play it and control the stems, nothing else in the cloud">Share</button>
           <button class="btn ghost" id="pp-rename" type="button">Rename</button>
           <button class="btn ghost" id="pp-cover-set" type="button" title="Choose a picture for this playlist">Cover</button>
           <button class="btn ghost" id="pp-cover-clear" type="button" title="Go back to the cover the playlist had, or the first song's" hidden>Reset cover</button>
@@ -417,6 +418,13 @@
   <dialog id="playlists" class="wide">
     <div class="pl-head"><h3>Playlists</h3><button class="icon-btn" id="pl-close" type="button" aria-label="Close">×</button></div>
     <div id="pl-body" class="pl-body"></div>
+  </dialog>
+
+  <dialog id="plshare" aria-label="Share this playlist">
+    <div class="pl-head"><h3>Share this playlist</h3><button class="icon-btn" id="plshare-close" type="button" aria-label="Close">×</button></div>
+    <p class="muted" id="plshare-note">The link opens this playlist only. They can play its songs and change the stems, tempo and key for themselves; they cannot see the rest of the cloud, upload, or delete anything.</p>
+    <div class="harmony-foot"><button class="btn" id="plshare-link" type="button" data-i="link">Copy link</button><button class="btn ghost" id="plshare-code" type="button" data-i="keyboard">Get a code</button></div>
+    <p id="plshare-msg" class="muted" role="status"></p>
   </dialog>
 
   <dialog id="addpl">

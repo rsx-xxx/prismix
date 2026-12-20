@@ -62,6 +62,7 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     let box = $('pp-cloud');
     if (!box) { box = el('span', { id: 'pp-cloud' }); $('pp-count').after(box); }
     box.replaceChildren(...[cloudChip(p)].filter(Boolean));
+    $('pp-share').hidden = !cloudOn?.(); // sharing needs the band cloud
   };
 
   async function load() {
@@ -277,6 +278,35 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
       poll();
     } catch (e) { notice(e.message); }
   });
+  // Share: a link or a code that opens this playlist only. Songs not in the cloud yet are uploaded first, then the playlist is synced.
+  const shareDlg = $('plshare');
+  async function share(kind) {
+    const p = find(current);
+    const msg = $('plshare-msg');
+    if (!p) return;
+    try {
+      const ids = uploadable(p);
+      if (ids.length) { msg.textContent = `Uploading ${ids.length} song${ids.length > 1 ? 's' : ''} to the cloud…`; await cloudUp(ids); }
+      msg.textContent = kind === 'code' ? 'Making a code…' : 'Making a link…';
+      await api('/api/cloud/playlists/sync', { method: 'POST' }).catch(() => {});
+      const r = await api('/api/cloud/invite', JSON_POST('POST', { label: p.name.slice(0, 24), kind, playlist: p.id }));
+      if (r.code) {
+        msg.textContent = 'Code: ';
+        msg.append(el('b', { textContent: r.code }), ' works once, for a week. Tell it to them; they type it in the cloud sign-in.');
+      } else {
+        try { await navigator.clipboard.writeText(r.link); msg.textContent = 'Link copied. Send it to them.'; } catch {
+          msg.textContent = 'Copy this link and send it to them:';
+          msg.append(el('input', { readOnly: true, value: r.link, onfocus: (e) => e.target.select() }));
+        }
+      }
+      const gone = missing(p).length;
+      if (gone) msg.append(el('br'), `${gone} song${gone > 1 ? 's are' : ' is'} not in the cloud yet (split it first), so they will not see ${gone > 1 ? 'them' : 'it'}.`);
+    } catch (e) { msg.textContent = e.message; }
+  }
+  $('pp-share').addEventListener('click', () => { $('plshare-msg').textContent = ''; shareDlg.showModal(); });
+  $('plshare-close').addEventListener('click', () => shareDlg.close());
+  $('plshare-link').addEventListener('click', () => share('link'));
+  $('plshare-code').addEventListener('click', () => share('code'));
   $('pp-harmony').addEventListener('click', async () => {
     const p = find(current);
     if (!p) return;

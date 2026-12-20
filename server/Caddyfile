@@ -60,6 +60,13 @@ band.deltaclans.win {
 				copy_headers X-Band-User X-Band-Role
 			}
 
+			# a guest of one playlist sees a filtered song list: the backend answers instead of the static file
+			@guest_index {
+				path /api/v1/index.json
+				header X-Band-Role guest
+			}
+			@whoami path /api/v1/whoami
+
 			@backend method PUT POST DELETE
 			@bundle path_regexp bundle ^/api/v1/songs/[A-Za-z0-9_-]{11}/bundle\.zip$
 			@index path /api/v1/index.json
@@ -78,6 +85,12 @@ band.deltaclans.win {
 				}
 			}
 			handle @playlists {
+				reverse_proxy 127.0.0.1:8787
+			}
+			handle @whoami {
+				reverse_proxy 127.0.0.1:8787
+			}
+			handle @guest_index {
 				reverse_proxy 127.0.0.1:8787
 			}
 			handle @index {

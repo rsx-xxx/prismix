@@ -636,3 +636,43 @@ def test_the_js_api_exposes_no_public_window():
     from prismix.nowplaying import NowPlaying
 
     assert not [n for n in vars(NowPlaying()) if not n.startswith("_")]
+
+
+def test_a_playlist_link_from_an_old_cloud_is_never_passed_on():
+    def handler(request):  # an older server: ignores "playlist" and answers with a plain member link
+        return httpx.Response(200, json={"name": "x", "link": "https://c.example/join?t=" + "t" * 43})
+
+    c = cloud.Cloud("https://c.example", "k" * 43, transport=httpx.MockTransport(handler))
+    with pytest.raises(cloud.CloudError):
+        c.invite("Mine", playlist="p1")
+    assert c.invite("Mine").startswith("https://")  # a normal invite still works
+
+
+def test_a_scoped_invite_asks_the_cloud_for_one_playlist():
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, json={"link": "https://c.example/join?t=" + "t" * 43, "scoped": True, "code": "ABCD-EFGH"})
+
+    c = cloud.Cloud("https://c.example", "k" * 43, transport=httpx.MockTransport(handler))
+    assert c.invite("Mine", playlist="p1").startswith("https://") and seen["playlist"] == "p1"
+    assert c.invite_code("Mine", playlist="p1") == "ABCD-EFGH"
+
+
+def test_a_guest_pulls_the_playlist_and_never_writes(monkeypatch):
+    from prismix import playlists
+
+    puts = []
+
+    def handler(request):
+        if request.method == "PUT":
+            puts.append(1)
+            return httpx.Response(403)
+        if request.url.path.endswith("whoami"):
+            return httpx.Response(200, json={"role": "guest", "playlist": "p1"})
+        return httpx.Response(200, json={"rev": "r", "playlists": []})
+
+    monkeypatch.setattr(playlists, "absorb", lambda remote: [{"id": "p1", "name": "x", "items": []}])
+    c = cloud.Cloud("https://c.example", "k" * 43, transport=httpx.MockTransport(handler))
+    assert cloud.sync_playlists(c) is True and not puts

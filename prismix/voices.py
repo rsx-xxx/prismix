@@ -75,6 +75,8 @@ def separate(vocals: np.ndarray, report: pipeline.Report) -> tuple[np.ndarray, n
     except (OSError, ImportError, RuntimeError) as e:
         raise VoicesError(f"Could not load the lead-vocal model ({e.__class__.__name__}). Check the internet connection and free disk space.") from e
     device = pipeline.pick_device()
+    base = report
+    report = lambda stage, frac, _msg: base(stage, frac, "Splitting lead and backing")  # noqa: E731
     q = pipeline.for_model("bs_roformer_sw")
     tensor = torch.from_numpy(vocals)
     try:

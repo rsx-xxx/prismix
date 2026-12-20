@@ -129,6 +129,8 @@ def parse_public_path(path):
         return "playlists", None, None
     if path == "/api/v1/members":
         return "members", None, None
+    if path == "/api/v1/whoami":
+        return "whoami", None, None
     match = re.match(r"^/api/v1/songs/([^/]+)/(manifest\.json|bundle\.zip|commit)$", path)
     if match:
         if not valid_song_id(match.group(1)):
@@ -245,10 +247,16 @@ class TokenStore:
             found = ("admin", "admin")
         for member in members:
             if hmac.compare_digest(digest, member.get("sha256", "")) and found is None:
-                found = (member["name"], "member")
+                found = (member["name"], "guest" if member.get("playlist") else "member")
         return found
 
-    def add_member(self, name, invited_by=None):
+    def scope(self, name):
+        """The playlist id a guest may open, None for anyone else."""
+        with self._lock:
+            self._load()
+            return next((m.get("playlist") for m in self._data["members"] if m["name"] == name), None)
+
+    def add_member(self, name, invited_by=None, playlist=None):
         if not NAME_RE.match(name or ""):
             raise ValueError("name must match [A-Za-z0-9_.-]{1,32}")
         token = secrets.token_urlsafe(32)
@@ -261,23 +269,25 @@ class TokenStore:
             entry = {"name": name, "sha256": sha256_hex(token), "created": int(time.time())}
             if invited_by:
                 entry["invited_by"] = invited_by
+            if playlist:
+                entry["playlist"] = playlist  # a guest: sees and plays this playlist's songs only, changes nothing
             self._data["members"].append(entry)
             self._save()
         return token
 
-    def invite(self, label, invited_by):
-        """A member token for someone the caller invites. The label is only a hint for the admin; the name stays unique."""
+    def invite(self, label, invited_by, playlist=None):
+        """A member token for someone the caller invites (a guest of one playlist when `playlist` is given). The label is only a hint for the admin; the name stays unique."""
         base = re.sub(r"[^A-Za-z0-9_.-]", "", label or "")[:24] or "guest"
         for _ in range(5):
             name = f"{base}-{secrets.token_hex(3)}"
             try:
-                return name, self.add_member(name, invited_by)
+                return name, self.add_member(name, invited_by, playlist)
             except ValueError as exc:
                 if "already exists" not in str(exc):
                     raise
         raise ValueError("could not pick a free name")
 
-    def new_code(self, label, invited_by, now=None):
+    def new_code(self, label, invited_by, now=None, playlist=None):
         """A one-time join code for someone the caller invites; the member is made only when it is redeemed."""
         now = time.time() if now is None else now
         base = re.sub(r"[^A-Za-z0-9_.-]", "", label or "")[:24] or "guest"
@@ -287,7 +297,10 @@ class TokenStore:
             live = [c for c in self._data["codes"] if c["expires"] > now]
             if len(live) >= MAX_CODES:
                 raise ValueError("too many unused codes; wait for them to expire")
-            live.append({"sha256": sha256_hex(code), "label": base, "invited_by": invited_by, "expires": int(now + CODE_TTL)})
+            entry = {"sha256": sha256_hex(code), "label": base, "invited_by": invited_by, "expires": int(now + CODE_TTL)}
+            if playlist:
+                entry["playlist"] = playlist
+            live.append(entry)
             self._data["codes"] = live
             self._save()
         return f"{code[:4]}-{code[4:]}", int(now + CODE_TTL)
@@ -315,7 +328,7 @@ class TokenStore:
                 self._save()
         if found is None:
             return None
-        return self.invite(found["label"], found["invited_by"])
+        return self.invite(found["label"], found["invited_by"], found.get("playlist"))
 
     def revoke(self, name):
         with self._lock:
@@ -330,7 +343,7 @@ class TokenStore:
     def members(self):
         with self._lock:
             self._load()
-            return [{"name": m["name"], "created": m.get("created")} for m in self._data["members"]]
+            return [{"name": m["name"], "created": m.get("created"), "playlist": m.get("playlist")} for m in self._data["members"]]
 
     def has_admin(self):
         with self._lock:
@@ -578,6 +591,12 @@ class Library:
             self.regenerate_index()
         return existed
 
+    def songs_index(self):
+        try:
+            return json.loads(self.index_path.read_text("utf-8")).get("songs", [])
+        except (OSError, ValueError):
+            return []
+
     def regenerate_index(self):
         songs = []
         for child in sorted(self.songs.iterdir()) if self.songs.exists() else []:
@@ -678,6 +697,23 @@ class App:
             return hashlib.sha256(raw).hexdigest()[:24], json.loads(raw).get("playlists", [])
         except FileNotFoundError:
             return "", []
+
+    def guest_playlist(self, playlist_id):
+        """The one playlist a guest may open, or None when it is gone."""
+        return next((p for p in self.playlists_read()[1] if p.get("id") == playlist_id), None)
+
+    def guest_songs(self, playlist_id):
+        """Song ids of the guest's playlist, as the playlist stands now: a song added later is open to the guest, a removed one is not."""
+        pl = self.guest_playlist(playlist_id)
+        return {i.get("id") for i in (pl or {}).get("items", []) if isinstance(i, dict)}
+
+    def index_for(self, who):
+        """The song list this caller may see: all of it, or a guest's playlist."""
+        songs = self.library.songs_index()
+        if who[1] != "guest":
+            return songs
+        allowed = self.guest_songs(self.tokens.scope(who[0]))
+        return [s for s in songs if s["id"] in allowed]
 
     def playlists_write(self, items, rev):
         """Stores `items` if the stored rev still equals `rev`; returns the new rev or None on a stale rev."""
@@ -808,7 +844,7 @@ def make_handler(app):
             who = app.tokens.lookup(token)
             if who is not None and who[1] == "admin":
                 return self.send_json(403, {"error": "this is the admin token, not an invite: ask for a member link"})
-            if who is None or who[1] != "member":
+            if who is None or who[1] not in ("member", "guest"):
                 app.limiter.fail(ip)
                 return self.deny(401, "GET", "/join")
             log.info("join user=%s ip=%s", who[0], ip)
@@ -901,8 +937,14 @@ def make_handler(app):
                 return self.send_json(200 if existed else 404, {"deleted": existed, "id": song_id})
             if kind == "bundle" and method in ("GET", "HEAD"):
                 return self.bundle(who, song_id)
+            if kind == "whoami" and method in ("GET", "HEAD"):
+                return self.send_json(200, {"name": who[0], "role": who[1], "playlist": app.tokens.scope(who[0]) if who[1] == "guest" else None})
+            if kind == "index" and method in ("GET", "HEAD"):
+                return self.send_json(200, {"songs": app.index_for(who)}, {"Cache-Control": "private, no-cache"})
             if kind == "playlists" and method in ("GET", "HEAD"):
                 rev, items = app.playlists_read()
+                if who[1] == "guest":
+                    items = [p for p in items if p.get("id") == app.tokens.scope(who[0])]
                 return self.send_json(200, {"rev": rev, "playlists": items}, {"ETag": f'"{rev}"'})
             if kind == "playlists" and method == "PUT":
                 return self.put_playlists(who)
@@ -949,24 +991,27 @@ def make_handler(app):
             except ValueError:
                 return self.send_json(400, {"error": "body is not valid JSON"})
             label = body.get("label") if isinstance(body, dict) else None
+            playlist = body.get("playlist") if isinstance(body, dict) else None
+            if playlist is not None and (not isinstance(playlist, str) or app.guest_playlist(playlist) is None):
+                return self.send_json(404, {"error": "that playlist is not in the cloud yet"})
             if app.invites.blocked(who[0]):
                 return self.deny(429, "POST", "/api/v1/members")
             if isinstance(body, dict) and body.get("kind") == "code":
                 try:
-                    code, expires = app.tokens.new_code(label if isinstance(label, str) else "", who[0])
+                    code, expires = app.tokens.new_code(label if isinstance(label, str) else "", who[0], playlist=playlist)
                 except ValueError as exc:
                     return self.send_json(409, {"error": str(exc)})
                 app.invites.fail(who[0])
                 log.info("code by=%s", who[0])
-                return self.send_json(200, {"code": code, "expires": expires})
+                return self.send_json(200, {"code": code, "expires": expires, "scoped": bool(playlist)})
             try:
-                name, token = app.tokens.invite(label if isinstance(label, str) else "", who[0])
+                name, token = app.tokens.invite(label if isinstance(label, str) else "", who[0], playlist)
             except ValueError as exc:
                 return self.send_json(409, {"error": str(exc)})
             app.invites.fail(who[0])
             host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host", "")
             log.info("invite by=%s name=%s", who[0], name)
-            return self.send_json(200, {"name": name, "link": f"https://{host}/join?t={token}"})
+            return self.send_json(200, {"name": name, "link": f"https://{host}/join?t={token}", "scoped": bool(playlist)})
 
         def upload(self, who, song_id, rel):
             expected = (self.headers.get("X-Sha256") or "").strip().lower()
@@ -1083,6 +1128,13 @@ def decide(app, method, path, who, auth_status):
         return (400 if auth_status == 200 else auth_status), who
     if auth_status != 200:
         return auth_status, None
+    if who[1] == "guest":
+        # A guest of one playlist: reads that playlist's songs and the web player, changes nothing, invites no one
+        if method not in ("GET", "HEAD") or kind not in ("index", "playlists", "whoami", "web", "manifest", "bundle", "file"):
+            return 403, who
+        if kind in ("manifest", "bundle", "file") and song_id not in app.guest_songs(app.tokens.scope(who[0])):
+            return 403, who
+        return 200, who
     writes = {("PUT", "upload"), ("POST", "commit"), ("DELETE", "song"), ("PUT", "playlists"), ("POST", "members")}
     if method in ("PUT", "POST", "DELETE"):
         if (method, kind) not in writes:

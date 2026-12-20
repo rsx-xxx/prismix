@@ -234,6 +234,7 @@ class AppLink(BaseModel):
 class CloudInvite(BaseModel):
     label: str = Field(default="", max_length=32)
     kind: str = Field(default="link", pattern="^(link|code)$")
+    playlist: str | None = Field(default=None, max_length=64)  # open this playlist only
 
 
 class CloudPublish(BaseModel):
@@ -580,7 +581,16 @@ def create_app() -> FastAPI:
     def cloud_invite(body: CloudInvite, request: Request):
         cl = cloud_for(request)
         try:
-            return {"code": cl.invite_code(body.label)} if body.kind == "code" else {"link": cl.invite(body.label)}
+            if body.playlist:
+                if not playlists.get(body.playlist):
+                    raise HTTPException(404, "Playlist not found")
+                if cl.whoami().get("role") == "guest":
+                    raise HTTPException(403, "A guest cannot share")
+                if not cloud.sync_playlists(cl):  # the cloud must hold the playlist before a link can be tied to it
+                    raise HTTPException(409, "The cloud does not have this playlist yet")
+            if body.kind == "code":
+                return {"code": cl.invite_code(body.label, body.playlist)}
+            return {"link": cl.invite(body.label, body.playlist)}
         except cloud.CloudError as e:
             raise HTTPException(e.status, str(e)) from None
 
@@ -1159,13 +1169,16 @@ def create_app() -> FastAPI:
 
     @app.post("/api/voices/{video_id}/{model}")
     async def voices_split(video_id: str, model: str):
-        # Lead and backing vocals as separate stems; slow (a minute or two), so the client shows a spinner
+        # Lead and backing vocals as separate stems: a job in the processing queue (a minute or two)
         try:
-            return await asyncio.to_thread(voices.split, video_id, model)
+            st = await asyncio.to_thread(voices.status, video_id, model)
         except ValueError:
             raise HTTPException(404, "Not found") from None
-        except voices.VoicesError as e:
-            raise HTTPException(422, str(e)) from e
+        if not st["hasVocals"]:
+            raise HTTPException(422, "This track has no vocal stem")
+        if st["split"]:
+            return {"job": None}
+        return {"job": jobs.submit(video_id, model, "voices", urgent=True).snapshot()}
 
     @app.get("/api/tabdata/{video_id}/auto")
     async def auto_tabdata_missing(video_id: str):
@@ -1427,15 +1440,19 @@ def create_app() -> FastAPI:
             queued += 1
         return {"queued": queued, "skipped": skipped}
 
-    @app.get("/api/voices/{video_id}/{model}/detect")
+    @app.post("/api/voices/{video_id}/{model}/detect")
     async def voices_detect(video_id: str, model: str):
-        # Listens for a second voice (a minute or so the first time); the verdict is kept with the song
+        # Listens for a second voice as a job in the processing queue; the verdict is kept with the song
         try:
-            return await asyncio.to_thread(harmony.detect, video_id, model)
+            st = await asyncio.to_thread(voices.status, video_id, model)
         except ValueError:
             raise HTTPException(404, "Not found") from None
-        except voices.VoicesError as e:
-            raise HTTPException(422, str(e)) from e
+        if not st["hasVocals"]:
+            raise HTTPException(422, "This track has no vocal stem")
+        verdict = await asyncio.to_thread(harmony.read, video_id)
+        if verdict or st["split"]:
+            return {"job": None, "harmony": verdict}
+        return {"job": jobs.submit(video_id, model, "detect").snapshot(), "harmony": None}
 
     @app.post("/api/jobs/{job_id}/promote")
     def jobs_promote(job_id: str):
