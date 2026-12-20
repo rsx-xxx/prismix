@@ -12,6 +12,7 @@ import { SCORE_KINDS, scoreLayout, paintScore, clefColumn, segmentsOf } from './
 import { openRoll } from './roll.js';
 import { toAlphaTex, timeline, transposeFrets } from './alphatex.js';
 import { createNotation } from './notation.js';
+import { audibleKinds } from './instruments.js';
 const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const BAR_MIN = 11; // rem a bar needs before a row takes one more
 const PART_KEY = 'stems:tab-part';
@@ -461,7 +462,9 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
   // same-kind parts the sounding ones carry a dot, and the dropdown lights when any of its parts sounds.
   function paintPlaying(pos) {
     if (!cur?.tab || !cur.secs.length) return;
-    const tracks = cur.tab.tracks, on = new Set(Object.keys(tracks).filter((k) => soundsAt(k, pos)));
+    const tracks = cur.tab.tracks, heard = audibleKinds(player.stems.map((s) => ({ name: s.name, audible: player.isAudible(s) })));
+    // a part is "on" when its notes sound now and its stem is audible: muting the guitar stem puts the guitar tab out
+    const on = new Set(Object.keys(tracks).filter((k) => (!heard || heard.has(tracks[k].kind)) && soundsAt(k, pos)));
     const key = [...on].sort().join();
     if (key === cur.lit) return;
     cur.lit = key;
@@ -479,6 +482,8 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
       s.classList.toggle('plays', any);
     }
   }
+
+  player.addEventListener('mix', () => { if (cur) { cur.lit = null; paintPlaying(player.position); } }); // mute or solo changed
 
   function choose(k) {
     if (!k || k === part) return;

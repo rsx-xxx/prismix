@@ -24,3 +24,19 @@ export function instrumentMarks(kinds) {
   }
   return box;
 }
+
+// Which tab kind each stem carries. A split without a stem for a kind (the 4-stem model has no guitar or piano) leaves that kind inside "other".
+const STEM_KIND = { guitar: 'guitar', bass: 'bass', piano: 'keys', drums: 'drums', other: 'other' };
+
+/** The tab kinds that can be heard: those with an audible stem of their own, or, with no stem of their own, an audible "other" stem.
+ *  `stems` is [{ name, audible }]; null when no stems are loaded (nothing to judge by, so every kind counts). */
+export function audibleKinds(stems) {
+  if (!stems?.length) return null;
+  const names = new Set(stems.map((s) => s.name));
+  const heard = new Set(stems.filter((s) => s.audible).map((s) => s.name));
+  const out = new Set();
+  for (const [stem, kind] of Object.entries(STEM_KIND)) {
+    if (names.has(stem) ? heard.has(stem) : heard.has('other')) out.add(kind);
+  }
+  return out;
+}

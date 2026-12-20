@@ -60,6 +60,7 @@ from . import (
     tabs,
     updates,
     uploads,
+    voices,
 )
 from . import band as band_mod
 from . import prefs as prefs_mod
@@ -1144,6 +1145,24 @@ def create_app() -> FastAPI:
         try:
             return await asyncio.to_thread(hflogin.start)
         except hflogin.HFLoginError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.get("/api/voices/{video_id}/{model}")
+    async def voices_status(video_id: str, model: str):
+        # Whether the vocal stem can be split into lead and backing, and whether it already is
+        try:
+            return await asyncio.to_thread(voices.status, video_id, model)
+        except ValueError:
+            raise HTTPException(404, "Not found") from None
+
+    @app.post("/api/voices/{video_id}/{model}")
+    async def voices_split(video_id: str, model: str):
+        # Lead and backing vocals as separate stems; slow (a minute or two), so the client shows a spinner
+        try:
+            return await asyncio.to_thread(voices.split, video_id, model)
+        except ValueError:
+            raise HTTPException(404, "Not found") from None
+        except voices.VoicesError as e:
             raise HTTPException(422, str(e)) from e
 
     @app.get("/api/tabdata/{video_id}/auto")

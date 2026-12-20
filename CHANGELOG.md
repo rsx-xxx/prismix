@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.95.0
+
+The vocals can be split into the lead singer and the backing voices. On a split song, press "Split lead & backing vocals" above the stems: after a minute or two the vocal stem is replaced by "vocals lead" and "vocals backing", each with its own mute, solo and volume, and two new quick mixes (No lead vocal, Lead only) for singing the melody over the harmony or learning the harmony alone. The first run downloads a ~600 MB model (anvuew's karaoke BS-RoFormer, GPL-3.0, fetched from Hugging Face and not bundled); lyrics and transcription keep using the whole vocal. A song with only one voice is left as it is and says so. Splitting the backing into single voices is not possible with any open model yet; vocal scores are the next step.
+
+The tab buttons now follow what you hear: the instrument whose notes are playing lights up only while its stem is audible, so muting the guitar stem puts the guitar tab out, and a song split without a guitar stem follows the "other" stem.
+
 ## 0.94.2
 
 The Mac build runs on macos-15 (macos-14 is no longer offered by GitHub, which left 0.94.1 without a Mac app). Nothing else changed since 0.94.1.

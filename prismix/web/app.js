@@ -904,6 +904,32 @@ function mountStudio(id, model, meta, token) {
   sources.setTrack(id);
   tabView.open(id);
   markers.open(id);
+  offerVoiceSplit(id, model);
+}
+
+/** The button that splits the vocal stem into lead and backing: only on a split track whose vocals are still one stem. */
+function offerVoiceSplit(id, model) {
+  const btn = $('voice-split');
+  btn.hidden = true;
+  if (model === 'mix') return;
+  api(`/api/voices/${id}/${model}`).then((st) => {
+    if (state.current?.id !== id || !st.hasVocals || st.split) return;
+    btn.hidden = false;
+    btn.disabled = false;
+    btn.textContent = 'Split lead & backing vocals';
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = 'Splitting voices…';
+      try {
+        await api(`/api/voices/${id}/${model}`, { method: 'POST' });
+        if (state.current?.id === id) openStudio(id, model);
+      } catch (err) {
+        notice(err.message);
+        btn.disabled = false;
+        btn.textContent = 'Split lead & backing vocals';
+      }
+    };
+  }).catch(() => { /* the split is optional */ });
 }
 
 api('/api/version').then((v) => {
@@ -1062,10 +1088,13 @@ function renderModelSwitch(id, current, available) {
   }));
 }
 
+const isVoice = (n) => n === 'vocals' || n.startsWith('vocals_'); // the whole vocal stem, or its lead and backing parts
 const PRESETS = [
   { label: 'All', mute: () => [] },
-  { label: 'No vocals', mute: () => ['vocals'] },
-  { label: 'Vocals only', mute: (names) => names.filter((n) => n !== 'vocals') },
+  { label: 'No vocals', mute: (names) => names.filter(isVoice) },
+  { label: 'Vocals only', mute: (names) => names.filter((n) => !isVoice(n)) },
+  { label: 'No lead vocal', mute: () => ['vocals_lead'] },
+  { label: 'Lead only', mute: (names) => names.filter((n) => n !== 'vocals_lead') },
   { label: 'No drums', mute: () => ['drums'] },
   { label: 'No bass', mute: () => ['bass'] },
   { label: 'Drums & bass', mute: (names) => names.filter((n) => !['drums', 'bass'].includes(n)) },
@@ -1074,7 +1103,7 @@ const PRESETS = [
 function renderMixer(meta) {
   const names = meta.stems.map((s) => s.name);
   // presets
-  $('presets').replaceChildren(...PRESETS.filter((p) => p.label === 'All' || names.includes('vocals')).map((p) => {
+  $('presets').replaceChildren(...PRESETS.filter((p) => p.label === 'All' || (p.label.includes('lead') ? names.includes('vocals_lead') : names.some(isVoice))).map((p) => {
     const b = el('button', { type: 'button', className: 'chip', textContent: p.label });
     b.dataset.preset = p.label;
     b.addEventListener('click', () => { player.clearSolo(); player.setMuteSet(p.mute(names)); });

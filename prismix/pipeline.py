@@ -378,6 +378,9 @@ def release_models() -> None:
 
     _load_model.cache_clear()
     _load_roformer.cache_clear()
+    from . import voices
+
+    voices.unload()
     gc.collect()
     try:
         import torch
@@ -407,11 +410,12 @@ def _load_roformer():
     return model, cfg
 
 
-def _run_roformer(model, cfg, wav, device: str, report: Report, q: Quality) -> tuple[list[str], np.ndarray]:
-    """Overlap-add over fixed chunks with a fade window; reflect-padded edges."""
+def _run_roformer(model, cfg, wav, device: str, report: Report, q: Quality, n_out: int | None = None) -> tuple[list[str], np.ndarray]:
+    """Overlap-add over fixed chunks with a fade window; reflect-padded edges. `n_out`: stems the model itself returns (a karaoke model
+    returns only its target, the other name in its config is the remainder)."""
     import torch
 
-    chunk = int(cfg.inference.chunk_size)
+    chunk = int(cfg.inference.get("chunk_size") or cfg.audio.chunk_size)  # karaoke configs keep it under `audio`
     step = chunk // (int(cfg.inference.num_overlap) * q.roformer)
     border = chunk - step
     n = wav.shape[-1]
@@ -426,7 +430,7 @@ def _run_roformer(model, cfg, wav, device: str, report: Report, q: Quality) -> t
     fade = fade.to(device)
     total = x.shape[-1]
     starts = list(range(0, max(total - chunk, 0) + step, step))
-    out = torch.zeros(len(cfg.training.instruments), 2, total, device=device)
+    out = torch.zeros(n_out or len(cfg.training.instruments), 2, total, device=device)
     norm = torch.zeros(total, device=device)
     model.to(device)
     with torch.inference_mode():
