@@ -24,9 +24,9 @@ def _track(tmp_path, monkeypatch, stems):
 
 def test_status(tmp_path, monkeypatch):
     vid = _track(tmp_path, monkeypatch, ["vocals", "drums"])
-    assert voices.status(vid, "bs_roformer_sw") == {"hasVocals": True, "split": False, "singers": False}
+    assert voices.status(vid, "bs_roformer_sw") == {"hasVocals": True, "split": False, "singers": False, "oneSinger": False}
     vid2 = _track(tmp_path / "b", monkeypatch, ["vocals_lead", "vocals_backing", "drums"])
-    assert voices.status(vid2, "bs_roformer_sw") == {"hasVocals": True, "split": True, "singers": False}
+    assert voices.status(vid2, "bs_roformer_sw") == {"hasVocals": True, "split": True, "singers": False, "oneSinger": False}
 
 
 def test_split_swaps_the_stem_and_keeps_the_whole_vocal_file(tmp_path, monkeypatch):

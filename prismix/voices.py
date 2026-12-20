@@ -73,6 +73,7 @@ def status(video_id: str, model: str) -> dict:
     meta = library.read_meta(video_id, model)
     names = [s["name"] for s in (meta or {}).get("stems", [])]
     return {"hasVocals": "vocals" in names or is_split(names), "split": is_split(names),
+            "oneSinger": ((meta or {}).get("voices") or {}).get("checked", 0) >= SINGERS_VERSION,
             "singers": ((meta or {}).get("voices") or {}).get("v", 1) >= SINGERS_VERSION and bool(((meta or {}).get("voices") or {}).get("singers"))}
 
 
@@ -126,8 +127,10 @@ def split(video_id: str, model: str, report: pipeline.Report = lambda *_: None, 
             parts = dict(zip(duet["names"], duet["stems"], strict=True))
             note = {"whole": "vocals.flac", "model": REPO, "singers": duet["names"], "pitch": duet["pitch"], "v": SINGERS_VERSION}
         else:
-            if is_split(names):
-                raise VoicesError("No two singers were found, so the song keeps the split it has")
+            if is_split(names):  # remember the answer, so the song is not offered the same check again
+                meta["voices"] = {**(meta.get("voices") or {}), "checked": SINGERS_VERSION}
+                (mdir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
+                raise VoicesError("Only one singer was found (the other voice would need a clearly different range and tone), so the song keeps its lead and backing split")
             if pipeline.is_empty(back, rms):
                 raise VoicesError("No backing voices were heard: this track's vocals are a single voice")
             parts = {LEAD: lead, BACK: back}

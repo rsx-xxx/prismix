@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.101.4
+
+A song checked for two singers and found to have one (a single voice with some backing, like Кухни) remembers it: "Split by singer" is no longer offered again, and the message says what was found.
+
 ## 0.101.3
 
 Fixed the Stems view of a song split by singer (or with any recorded stem): its mixer failed to build and showed no waveforms, because the quick-mix buttons for each singer were not known to the code that lights them. The waveforms are also drawn when a hidden Stems pane is opened, not only when the window is resized.

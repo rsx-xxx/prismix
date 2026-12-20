@@ -933,7 +933,7 @@ function offerVoiceSplit(id, model) {
   const label = (j) => (j.stage === 'queued' ? 'Waiting in the queue…' : `Splitting voices… ${Math.round(j.progress * 100)}%`);
   const show = (st) => {
     const again = st.split && !st.singers; // cut into lead and backing already: a duet can be cut by singer instead
-    if (!here() || !st.hasVocals || (st.split && !again) || (again && st.harmony?.duet === false) || (!st.split && st.harmony?.harmony === false)) { btn.hidden = true; return; }
+    if (!here() || !st.hasVocals || (st.split && !again) || (again && (st.harmony?.duet === false || st.oneSinger)) || (!st.split && st.harmony?.harmony === false)) { btn.hidden = true; return; }
     const duet = st.harmony?.duet === true;
     const found = st.harmony?.harmony === true;
     btn.hidden = false;
