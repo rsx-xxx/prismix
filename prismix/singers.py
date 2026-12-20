@@ -19,8 +19,10 @@ from .config import SAMPLE_RATE
 
 RATE = 22050  # analysis rate
 HOP = 512
-MIN_FRAMES = 10  # a phrase shorter than this (about 0.23 s) is a blip, not a line
-JOIN = 10  # gaps up to this many frames (about 0.23 s) inside a phrase are one breath
+MIN_FRAMES = 6  # a note shorter than this (about 0.14 s) is a blip
+JOIN = 4  # gaps up to this many frames (about 0.1 s) inside a note are one breath
+JUMP = 2.5  # semitones: a bigger step between neighbouring frames is a new note, maybe a new singer
+GATE = 0.12  # frames under this share of the signal's usual loud level are not singing (separation bleed)
 N_CEP = 10  # cepstral coefficients of the spectral envelope kept as the timbre (c1..c10)
 GRID = np.geomspace(250.0, 5000.0, 28)  # where the envelope is read, Hz
 
@@ -60,9 +62,16 @@ def _resample(x: np.ndarray, rate: int) -> np.ndarray:
     return librosa.resample(x.astype(np.float32), orig_sr=rate, target_sr=RATE)
 
 
-def phrases_of(f0: np.ndarray, cep: np.ndarray, src: int, offset: int = 0) -> list[Phrase]:
-    """Sung phrases of one signal from its pitch track (nan = not sung) and per-frame timbre (frames, N_CEP; nan where not sung)."""
+def phrases_of(f0: np.ndarray, cep: np.ndarray, src: int, offset: int = 0, level: np.ndarray | None = None) -> list[Phrase]:
+    """Sung phrases of one signal from its pitch track (nan = not sung), per-frame timbre (frames, N_CEP; nan where not sung) and
+    per-frame level. A phrase is a run of sung frames that holds one note: it ends at a silence and wherever the pitch jumps, because
+    two singers trading lines (or one taking the other's note an octave up) change pitch with no silence between them. Frames far
+    under the signal's own level are not singing: what the separation leaks into the quieter output must not become a phrase."""
     voiced = ~np.isnan(f0)
+    if level is not None and voiced.any():
+        voiced &= level >= GATE * float(np.percentile(level[voiced], 90))
+    semis = np.full(len(f0), np.nan)
+    semis[voiced] = 12 * np.log2(f0[voiced] / 440.0) + 69
     n = len(voiced)
     out: list[Phrase] = []
     i = 0
@@ -70,17 +79,21 @@ def phrases_of(f0: np.ndarray, cep: np.ndarray, src: int, offset: int = 0) -> li
         if not voiced[i]:
             i += 1
             continue
+        a = i  # one note: from here until a silence longer than JOIN or a jump of the pitch
         j, last = i, i
-        while j < n and (voiced[j] or j - last <= JOIN):
+        while j < n:
             if voiced[j]:
+                if j > last and abs(semis[j] - semis[last]) > JUMP and j - last <= 2:
+                    break
                 last = j
+            elif j - last > JOIN:
+                break
             j += 1
-        a, b = i, last + 1
+        b = last + 1
         ok = voiced[a:b] & ~np.isnan(cep[a:b]).any(axis=1)
         if b - a >= MIN_FRAMES and ok.sum() >= MIN_FRAMES // 2:
-            hz = f0[a:b][voiced[a:b]]
-            out.append(Phrase(src, a + offset, b + offset, float(np.median(12 * np.log2(hz / 440.0) + 69)), cep[a:b][ok].mean(axis=0)))
-        i = j
+            out.append(Phrase(src, a + offset, b + offset, float(np.median(semis[a:b][voiced[a:b]])), cep[a:b][ok].mean(axis=0)))
+        i = max(b, i + 1)
     return out
 
 
@@ -116,7 +129,9 @@ def describe(sig: np.ndarray, src: int, rate: int = SAMPLE_RATE, offset: int = 0
     if not len(y) or float(np.abs(y).max()) < 1e-4:
         return []
     f0, _, _ = librosa.pyin(y, fmin=65, fmax=1100, sr=RATE, frame_length=2048, hop_length=HOP)
-    return phrases_of(f0, envelope(y, f0), src, offset)
+    level = librosa.feature.rms(y=y, frame_length=2048, hop_length=HOP)[0]
+    n = min(len(f0), len(level))
+    return phrases_of(f0[:n], envelope(y, f0)[:n], src, offset, level[:n])
 
 
 def _kmeans2(x: np.ndarray, w: np.ndarray, rng: np.random.Generator, tries: int = 8) -> np.ndarray:

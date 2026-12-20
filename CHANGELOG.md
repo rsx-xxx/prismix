@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.101.2
+
+The singer split follows a duet note by note. Where the lead passes between the two voices inside one long stretch (the man and the woman trading or doubling lines an octave apart with no silence between them), 0.101.1 kept the whole stretch with one singer. A phrase now ends wherever the pitch jumps, and what the separation leaks into the quieter output (a ghost of the other voice) is no longer taken for singing. Songs split by singer with the earlier version are offered "Split by singer" again.
+
 ## 0.101.1
 
 The duet check is tuned on a real duet (Обстоятельства - Маяк), which 0.101.0 missed: the timbre test is now made on the spectral envelope's middle coefficients only (the first, the spectral tilt, is bent by the separation itself and drowned the difference between the voices), and a singer needs at least 15% of the singing to count, which keeps a few mis-tracked phrases from becoming a second voice. Маяк now splits into a male voice and a female voice.

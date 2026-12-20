@@ -28,6 +28,7 @@ REPO = "anvuew/karaoke_bs_roformer"
 REVISION = "0d4423d42e12cf2ba39ae09171028507b8a2a7be"  # pinned: a moved or replaced upstream file is never loaded unseen
 CKPT, CONF = "karaoke_bs_roformer_anvuew.ckpt", "karaoke_bs_roformer_anvuew.yaml"
 LEAD, BACK = "vocals_lead", "vocals_backing"
+SINGERS_VERSION = 2  # 1: whole phrases (a lead that changes hands inside one phrase was not told apart); 2: note by note
 _lock = threading.Lock()
 
 
@@ -72,7 +73,7 @@ def status(video_id: str, model: str) -> dict:
     meta = library.read_meta(video_id, model)
     names = [s["name"] for s in (meta or {}).get("stems", [])]
     return {"hasVocals": "vocals" in names or is_split(names), "split": is_split(names),
-            "singers": bool(((meta or {}).get("voices") or {}).get("singers"))}
+            "singers": ((meta or {}).get("voices") or {}).get("v", 1) >= SINGERS_VERSION and bool(((meta or {}).get("voices") or {}).get("singers"))}
 
 
 def separate(vocals: np.ndarray, report: pipeline.Report) -> tuple[np.ndarray, np.ndarray]:
@@ -123,10 +124,10 @@ def split(video_id: str, model: str, report: pipeline.Report = lambda *_: None, 
         rms = float(np.sqrt(np.mean(vocals ** 2))) or 1.0
         if duet:
             parts = dict(zip(duet["names"], duet["stems"], strict=True))
-            note = {"whole": "vocals.flac", "model": REPO, "singers": duet["names"], "pitch": duet["pitch"]}
+            note = {"whole": "vocals.flac", "model": REPO, "singers": duet["names"], "pitch": duet["pitch"], "v": SINGERS_VERSION}
         else:
             if is_split(names):
-                raise VoicesError("This track has one singer, so it stays split into lead and backing")
+                raise VoicesError("No two singers were found, so the song keeps the split it has")
             if pipeline.is_empty(back, rms):
                 raise VoicesError("No backing voices were heard: this track's vocals are a single voice")
             parts = {LEAD: lead, BACK: back}
