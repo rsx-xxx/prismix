@@ -105,7 +105,7 @@ const video = createVideo({ player, notice: (m, k) => notice(m, k) });
 
 const plPicker = createPlaylists({
   api, library: () => state.library, notice: (m, k) => notice(m, k),
-  startProcess: (id) => startProcess(id, $('quality').value),
+  startProcess: (id) => (cloud.has(id) ? openFrom(id) : startProcess(id, $('quality').value)),
   saveAll: (name, items, cover) => plview.save(name, items, cover),
   importUrl: (url) => plview.importUrl(url),
   openTrack: (id) => { const it = state.library.find((i) => i.id === id); if (it) location.hash = `#/v/${id}/${it.models.find((m) => m !== 'mix') || it.models[0]}`; },
@@ -119,9 +119,19 @@ const plview = createPlaylistView({
   cloudHas: (id) => cloud.has(id),
   cloudOn: () => cloud.signedIn,
 });
-function openFrom(id, plId) {
-  const it = state.library.find((i) => i.id === id);
+async function openFrom(id, plId) {
+  let it = state.library.find((i) => i.id === id);
   state.plist = plId || null;
+  if (!it && cloud.has(id)) {
+    const tag = document.querySelector(`#pp-list .pp-row[data-id="${id}"] .pl-tag`);
+    if (tag) { tag.textContent = 'Downloading…'; tag.className = 'pl-tag p'; }
+    try {
+      await cloud.fetchSong(id);
+      await loadLibrary();
+      plview.refresh();
+      it = state.library.find((i) => i.id === id);
+    } catch (e) { notice(e.message); plview.refresh(); return; }
+  }
   if (!it) {
     const tag = document.querySelector(`#pp-list .pp-row[data-id="${id}"] .pl-tag`);
     if (tag) { tag.textContent = 'Starting…'; tag.className = 'pl-tag p'; }
@@ -392,10 +402,12 @@ function showPreview(it, autoplay) {
   $('pv-title').textContent = it.title || 'YouTube video';
   $('pv-sub').textContent = it.channel ? `${it.channel}${it.duration ? ' · ' + fmt(it.duration) : ''}` : '';
   const split = $('pv-split');
-  split.textContent = inLibrary(it.id) ? 'Open in studio' : 'Split into stems';
+  split.textContent = inLibrary(it.id) ? 'Open in studio' : cloud.has(it.id) ? 'Download from cloud' : 'Split into stems';
   split.onclick = () => {
+    if (inLibrary(it.id)) { hidePreview(); $('results').hidden = true; openFrom(it.id); return; }
+    if (cloud.has(it.id)) { hidePreview(); $('results').hidden = true; openFrom(it.id); return; }
     const run = () => { hidePreview(); $('results').hidden = true; startProcess(it.id, $('quality').value); };
-    if (inLibrary(it.id)) run(); else askSplit(it.title, run);
+    askSplit(it.title, run);
   };
   $('preview').hidden = false;
 }
@@ -1867,7 +1879,23 @@ setInterval(syncMedia, 1000);
 initLinks();
 const cheats = initCheatsheet($('cheats'), () => $('export').open || $('playlists').open);
 
+// Page scale: Ctrl+/-/0 (Cmd+/-/0 on macOS) works inside the desktop webview too.
+const SCALE_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+let uiScale = Number(localStorage.getItem('prismix.uiScale')) || 1;
+const applyUiScale = (next) => {
+  uiScale = Math.min(1.6, Math.max(0.7, Math.round(next * 10) / 10));
+  document.documentElement.style.zoom = uiScale === 1 ? '' : String(uiScale);
+  try { localStorage.setItem('prismix.uiScale', String(uiScale)); } catch { /* ignore */ }
+};
+if (uiScale !== 1) applyUiScale(uiScale);
+
 window.addEventListener('keydown', (e) => {
+  const scaleMod = SCALE_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  if (scaleMod && !e.altKey) {
+    if (e.key === '+' || e.key === '=' || e.code === 'Equal' || e.code === 'NumpadAdd') { e.preventDefault(); applyUiScale(uiScale + 0.1); return; }
+    if (e.key === '-' || e.key === '_' || e.code === 'Minus' || e.code === 'NumpadSubtract') { e.preventDefault(); applyUiScale(uiScale - 0.1); return; }
+    if (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0') { e.preventDefault(); applyUiScale(1); return; }
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const tag = e.target.tagName;
   if (tag === 'INPUT' && e.target.type === 'text') return;

@@ -247,17 +247,27 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     try { st = await api(`/api/playlists/${current}/status`); } catch { st = null; }
     if (!current) return;
     let busy = false;
+    let needsSplit = false;
     if (st) {
       document.querySelectorAll('#pp-list .pp-row').forEach((row) => {
-        const s = st[row.dataset.id];
+        const id = row.dataset.id;
+        const s = st[id];
         const tag = row.querySelector('.pl-tag, .pl-dot');
         if (!s || s.ready) { tag.className = 'pl-dot'; tag.title = 'Ready'; tag.textContent = ''; return; }
-        busy = true;
+        if (!s.job && cloudHas?.(id)) {
+          tag.className = 'pl-tag cloud';
+          tag.title = 'Already split in the band cloud — click to download and open';
+          tag.textContent = 'In cloud';
+          return;
+        }
+        needsSplit = true;
+        if (s.job) busy = true;
         tag.className = 'pl-tag'; tag.title = '';
         const queued = s.job?.stage === 'queued';
         tag.classList.add(s.job ? (queued ? 'q' : 'p') : 'n');
         tag.textContent = s.job ? (s.job.stage === 'queued' ? 'Queued' : `${Math.round(s.job.progress * 100)}%`) : 'Not split yet';
       });
+      $('pp-process').hidden = !needsSplit;
       $('pp-status').textContent = busy ? 'Processing…' : '';
     }
     if (busy) timer = setTimeout(poll, 2500);

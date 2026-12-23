@@ -27,6 +27,7 @@ export const GROUPS = [
     [['L'], 'Lyrics'],
     [['T'], 'Tabs'],
     [['F'], 'Follow playback'],
+    [[MAC ? '⌘' : 'Ctrl', '−/+'], 'Scale', ['0', 'reset']],
   ]],
   ['Other', [
     [['D'], 'Download'],

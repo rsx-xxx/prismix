@@ -278,7 +278,7 @@ dialog legend { font-size: 12px; text-transform: uppercase; letter-spacing: .08e
 }
 .tog.wide { width: auto; padding: 0 10px; }
 .tog[hidden] { display: none; }
-.sing { max-width: 1180px; width: 100%; margin: 0 auto; text-align: center; font-size: clamp(17px, 2.4vw, 24px); font-weight: 700; line-height: 1.3; padding-top: 30px; max-height: 118px; overflow: hidden; text-wrap: balance; cursor: pointer; }
+.sing { max-width: 1180px; width: 100%; margin: 0 auto; text-align: center; font-size: clamp(16px, 2vw, 21px); font-weight: 700; line-height: 1.25; padding-top: 18px; max-height: 92px; overflow: hidden; text-wrap: balance; cursor: pointer; }
 .sing .sy { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; color: var(--muted); transition: color .15s; }
 .sing .sy.sung { color: var(--text); }
 .sing .w { white-space: nowrap; }
@@ -315,9 +315,9 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 
 /* ── dock ── */
 .dock {
-  position: fixed; inset: auto 0 0 0; z-index: 30; padding: 6px max(20px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom));
+  position: fixed; inset: auto 0 0 0; z-index: 30; padding: 4px max(16px, env(safe-area-inset-left)) max(5px, env(safe-area-inset-bottom));
   background: color-mix(in oklab, var(--surface) 78%, transparent); backdrop-filter: blur(24px) saturate(1.5);
-  border-top: 1px solid var(--line); display: grid; gap: 4px;
+  border-top: 1px solid var(--line); display: grid; gap: 2px;
 }
 .dock-row { row-gap: 4px; }
 .ahead small { opacity: .8; }
@@ -332,17 +332,17 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .ahead button:not(.cur):nth-child(n+4) { opacity: .6; }
 .ahead button:not(.cur):nth-child(n+7) { opacity: .4; }
 @media (max-width: 760px) { .ahead button:nth-child(n+6) { display: none; } }
-.seek { position: relative; height: 18px; cursor: pointer; touch-action: none; display: flex; align-items: center; max-width: 1180px; width: 100%; margin: 0 auto; }
+.seek { position: relative; height: 14px; cursor: pointer; touch-action: none; display: flex; align-items: center; max-width: 1180px; width: 100%; margin: 0 auto; }
 .seek::before { content: ""; position: absolute; left: 0; right: 0; height: 4px; background: var(--surface-2); border-radius: 4px; }
 .seek-fill { position: absolute; left: 0; height: 4px; width: var(--sp, 0%); background: var(--text); border-radius: 4px; }
 .seek-loop { position: absolute; height: 4px; background: var(--accent); opacity: .7; border-radius: 4px; }
 .seek-knob { position: absolute; left: var(--sp, 0%); width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--text); transform: scale(0); transition: transform .12s; }
 .seek:hover .seek-knob, .seek:focus-visible .seek-knob { transform: scale(1); }
-.dock-row { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; justify-content: center; max-width: 1180px; width: 100%; margin: 0 auto; }
-.group { display: flex; align-items: center; gap: 10px; }
-.transport { gap: 6px; }
+.dock-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; max-width: 1180px; width: 100%; margin: 0 auto; }
+.group { display: flex; align-items: center; gap: 8px; }
+.transport { gap: 4px; }
 .play {
-  width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary);
+  width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary);
   display: grid; place-items: center; transition: transform .1s; box-shadow: 0 6px 20px -6px var(--accent);
 }
 .play:active { transform: scale(.94); }
@@ -605,7 +605,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .block-head .blk[aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
 .video-head .blk { padding: 2px 8px; font-size: 11px; }
 .stems .chips { margin: 8px 0 12px; }
-.panes { --pane-h: clamp(320px, calc(100dvh - var(--dock-h) - 150px), 900px); /* fills the screen above the dock, so the line being sung never sits under it */ display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; margin-top: 10px; }
+.panes { --pane-h: clamp(320px, calc(100dvh - var(--dock-h) - 104px), 1400px); /* fills the screen above the dock, so the line being sung never sits under it */ display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin-top: 6px; }
 .panes > .block { margin-top: 0; min-width: 0; }
 .panes > .lyrics { flex: 1 1 340px; }
 .panes > .score, .panes > .tabview { flex: 2 1 520px; }
@@ -778,7 +778,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 
 /* studio: chord fingerings sit in the panes row, level with the chords */
 @media (min-width: 1180px) {
-  main:has(#studio:not([hidden])) { width: min(1480px, 100% - 40px); }
+  main:has(#studio:not([hidden])) { width: calc(100% - 20px); max-width: none; }
   .panes { grid-template-columns: minmax(300px, var(--ly, 1fr)) minmax(420px, var(--rc, 2fr)) 252px; }
   .panes.solo { grid-template-columns: minmax(0, 1fr) 252px; }
   .panes > .fing-side { grid-column: -2; grid-row: 1 / span 2; align-self: start; margin-top: 0; max-height: calc(var(--pane-h) + 64px); }
@@ -796,7 +796,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .seg-btns { display: inline-flex; gap: 4px; }
 .seg-btns[hidden] { display: none; }
 .seg-btns button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
-.tab-body { --row: 1.2rem; position: relative; height: var(--pane-h); overflow-y: auto; overscroll-behavior: contain; padding: 24px 4px; mask-image: linear-gradient(transparent, #000 10%, #000 90%, transparent); }
+.tab-body { --row: 1.2rem; position: relative; height: var(--pane-h); overflow-y: auto; overscroll-behavior: contain; padding: 8px 4px; mask-image: linear-gradient(transparent, #000 3%, #000 97%, transparent); }
 .tabview #tab-credit a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .tab-body:has(.tab.pat) { overflow: hidden; mask-image: none; padding: 10px 4px; }
 .tab.pat { display: flex; flex-direction: column; gap: 22px; }
@@ -1386,11 +1386,16 @@ canvas.roll { display: block; cursor: crosshair; }
 .at-cursor { position: absolute; left: 0; top: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--accent, #4a7); opacity: .85; pointer-events: none; display: none; z-index: 2; }
 .at-host svg { max-width: 100%; }
 
-/* the studio: less empty space above the mixer */
-#studio .trackhead { margin-bottom: 2px; gap: 10px; }
-#studio .trackhead img { width: 44px; height: 44px; }
+/* the studio: less empty space above the mixer and around tabs */
+#studio .trackhead { margin-bottom: 2px; gap: 8px; }
+#studio .trackhead img { width: 36px; height: 36px; border-radius: 8px; }
+#studio .th-text h1 { font-size: clamp(16px, 1.8vw, 20px); }
+#studio .blockbar { margin-bottom: 4px; gap: 6px; }
+#studio .block { margin-top: 6px; padding: 6px 10px; }
+#studio .score-head { gap: 8px; margin-bottom: 4px; }
 #studio .chips { margin-bottom: 4px; }
 #studio .mixer { margin-top: 0; }
+.pl-tag.cloud { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
 
 /* metronome */
 .metro { position: relative; }
