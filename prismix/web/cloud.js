@@ -280,5 +280,5 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     return sent;
   }
 
-  return { refresh, stop: () => { if (state.playing) { stop(); render(); } }, publish, publishMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; } };
+  return { refresh, stop: () => { if (state.playing) { stop(); render(); } }, publish, publishMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; }, get listening() { return !!state.playing && !audio.paused; } };
 }

@@ -121,7 +121,6 @@ const plview = createPlaylistView({
 });
 async function openFrom(id, plId) {
   let it = state.library.find((i) => i.id === id);
-  state.plist = plId || null;
   if (!it && cloud.has(id)) {
     const tag = document.querySelector(`#pp-list .pp-row[data-id="${id}"] .pl-tag`);
     if (tag) { tag.textContent = 'Downloading…'; tag.className = 'pl-tag p'; }
@@ -131,7 +130,9 @@ async function openFrom(id, plId) {
       plview.refresh();
       it = state.library.find((i) => i.id === id);
     } catch (e) { notice(e.message); plview.refresh(); return; }
+    if (it && otherSongOpen(id)) { sayReady(id); return; }
   }
+  state.plist = plId || null;
   if (!it) {
     const tag = document.querySelector(`#pp-list .pp-row[data-id="${id}"] .pl-tag`);
     if (tag) { tag.textContent = 'Starting…'; tag.className = 'pl-tag p'; }
@@ -550,6 +551,10 @@ async function startProcess(urlOrId, model, tasks = $('task').value, urgent = fa
   }
 }
 
+/** Another song is open (playing, paused or still loading), or a band cloud song is playing: a song that becomes ready must not replace it. */
+const otherSongOpen = (id) => player.playing || cloud.listening || (state.current ? state.current.id !== id : !$('studio').hidden);
+const sayReady = (id) => notice(`${state.library.find((i) => i.id === id)?.title || 'A song'} is ready in your library`, 'info');
+
 // Progress lives in the queue dock; this only reacts to the end of a job. Each job has its own stream,
 // so starting another song never drops the first one.
 function trackJob(job) {
@@ -563,8 +568,7 @@ function trackJob(job) {
     } else if (j.stage === 'done') {
       end(); queue.refresh();
       await loadLibrary();
-      // Never cut across what is playing: say it is ready, quietly, and leave it in the library.
-      if (player.playing) notice(`${state.library.find((i) => i.id === j.videoId)?.title || 'A song'} is ready in your library`, 'info');
+      if (otherSongOpen(j.videoId)) sayReady(j.videoId);
       else if (state.streams.size === 0) location.hash = `#/v/${j.videoId}/${j.model}`;
     }
   };

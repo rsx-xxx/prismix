@@ -2,6 +2,17 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.101.8
+
+A song that finishes processing, or downloading from the band cloud, no longer opens by itself while another song is open (playing, paused or loading) or a band cloud song is playing. A quiet notice says it is ready in the library.
+
+Also new since 0.101.5, as 0.101.6 and 0.101.7 were never published:
+
+- Count-in: "Count-in bar before play" in the metronome's menu counts one bar at the song's tempo before the music starts. Off by default.
+- Playlist songs that are already in the band cloud show "In cloud" and download when opened, instead of being split again.
+- Ctrl and +/− (⌘ on a Mac) change the size of the whole page; Ctrl+0 resets it.
+- The player takes less room, so lyrics, chords and tabs get more of the window.
+
 ## 0.101.5
 
 The phone page has quick mixes in Playback & stems, the same as the computer: All, No vocals, Vocals only, No lead vocal / Lead only, No drums, No bass, and a pair for each singer of a duet (No male voice, Female voice only, and so on). They shape the phone's own sound in Hear here and Solo, and the host's in Room only. The singers' stems now carry the singer icon. Stems you recorded already showed on the phone with their mute, solo and volume; recording and deleting stay on the computer, because phones on the network are read-only by design.
