@@ -17,10 +17,15 @@ import httpx
 
 from . import REPO, __version__, notify
 
+if getattr(sys, "frozen", False):
+    import prismix_bootstrap as launcher
+else:
+    launcher = None
+
 log = logging.getLogger(__name__)
 
 API = "https://api.github.com/repos/" + REPO.removeprefix("https://github.com/") + "/releases?per_page=30"
-TTL = 3600  # re-asked with If-None-Match: an unchanged answer is a 304, which GitHub does not count against the 60 calls an hour
+TTL = 300  # re-asked with If-None-Match: an unchanged answer is a 304, which GitHub does not count against the 60 calls an hour
 RETRY = 15 * 60  # after a failed check (offline, rate limited) try again sooner
 
 # The release asset that installs on this OS; the phone app is not offered here.
@@ -58,6 +63,31 @@ def _summarize(release: dict) -> dict:
     }
 
 
+def _choose(releases):
+    full = _summarize(_pick(releases))
+    if not launcher or not launcher.RUNTIME.get("key"):
+        return full
+    failed = launcher.directory() / "failed"
+    rejected = failed.read_text() if failed.is_file() else None
+    best = full
+    for release in releases:
+        tag = release.get("tag_name", "")
+        if release.get("draft") or not tag.startswith("desktop-v"):
+            continue
+        version = tag.removeprefix("desktop-v")
+        if not launcher.valid(version) or version == rejected or not newer(version, __version__):
+            continue
+        if newer(best["latest"], version):
+            continue
+        name = f"Prismix-{launcher.RUNTIME['id']}-{version}.patch"
+        url = f"{_ALLOWED[0]}{tag}/{name}"
+        if any(a.get("name") == name and a.get("browser_download_url") == url for a in release.get("assets", [])):
+            best = dict(full) if version == full["latest"] else dict(
+                latest=version, available=True, url=f"{REPO}/releases", download=None)
+            best["patch"] = url
+    return best
+
+
 def check(*, force: bool = False, client: httpx.Client | None = None) -> dict:
     """The latest published release and whether it is newer than this build. Cached; never raises."""
     now = time.monotonic()
@@ -71,7 +101,7 @@ def check(*, force: bool = False, client: httpx.Client | None = None) -> dict:
                 data = _cache["data"]
             else:
                 r.raise_for_status()
-                data = _summarize(_pick(r.json()))
+                data = _choose(r.json())
                 _cache["etag"] = r.headers.get("etag")
         ttl = TTL
     except (httpx.HTTPError, ValueError) as e:
@@ -113,6 +143,8 @@ def _download(url: str, dest: Path) -> None:
         began = last = time.monotonic()
         with dest.open("wb") as f:
             for chunk in r.iter_bytes(1 << 16):
+                if dest.suffix == ".patch" and done + len(chunk) > launcher.LIMIT:
+                    raise ValueError("Oversized desktop patch")
                 f.write(chunk)
                 done += len(chunk)
                 _job["progress"] = done / total if total else 0.0
@@ -219,29 +251,26 @@ def _reopen_after_exit() -> None:
                      start_new_session=True, close_fds=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _run(url: str, quit_app, want: str | None = None) -> None:
+def _fetch_patch(info):
+    url = info.get("patch")
+    if not launcher or not url or not url.startswith(_ALLOWED):
+        return None
     try:
-        if brew_managed():
-            _step(0.1, "Starting Homebrew", state="installing", progress=1.0, error=None)
-            if _brew_upgrade(want):
-                _step(0.95, "Restarting Prismix", state="restarting", progress=1.0)
-                _reopen_after_exit()
-                time.sleep(1.5)
-                quit_app()
-                return
-            log.warning("brew could not update Prismix; installing from the release instead")
-        _step(0.02, "Connecting to GitHub", state="downloading", progress=0.0, error=None)
-        d = Path(tempfile.mkdtemp(prefix="prismix-update-"))
-        dest = d / url.rsplit("/", 1)[-1]
-        _download(url, dest)
-        _step(0.85, "Preparing the installer", state="installing")
-        _hand_over(dest)
-        _step(0.95, "Restarting Prismix", state="restarting", progress=1.0)
-        time.sleep(1.5)  # let the page see "restarting" before the window goes away
-        quit_app()
-    except Exception as e:  # noqa: BLE001 - shown to the user; the manual download link still works
-        log.exception("update install failed")
-        _job.update(state="error", error=str(e) or e.__class__.__name__)
+        _step(0.02, "Downloading application patch", state="downloading", progress=0.0, error=None)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "app.patch"
+            _download(url, path)
+            return launcher.stage(path, info["latest"])
+    except Exception:
+        log.exception("Cannot stage desktop patch")
+        if not info.get("download"):
+            raise
+        return None
+
+
+def _run(info, quit_app):
+    if stage(info, manual=True):
+        _apply(quit_app)
 
 
 def _guard(busy) -> None:
@@ -251,35 +280,41 @@ def _guard(busy) -> None:
 
 
 def install(quit_app, busy=lambda: None) -> dict:
-    """Update the running app now: through Homebrew when brew installed it, else from the project's own releases."""
+    """Prefer a compatible patch, then Homebrew or the platform installer."""
     if not installable():
         raise RuntimeError("Updating in place works in the installed app only")
     _guard(busy)
-    if _staged["path"]:
-        return restart(quit_app, busy)
     if _job["state"] in ("downloading", "installing", "restarting"):
         return status()
+    if _staged["path"]:
+        return restart(quit_app, busy)
     info = check(force=True)
-    url = info.get("download")
+    url = info.get("patch") or info.get("download")
     if not info.get("available") or not url or not url.startswith(_ALLOWED):
         raise RuntimeError("No newer release to install")
-    threading.Thread(target=_run, args=(url, quit_app, info.get("latest")), daemon=True).start()
     _step(0.0, "Starting", state="downloading", progress=0.0, error=None)
+    threading.Thread(target=_run, args=(info, quit_app), daemon=True).start()
     return status()
 
 
-def stage(info: dict) -> bool:
+def stage(info: dict, *, manual=False) -> bool:
     """Download the newer release in the background so installing it later is instant. True when it is ready."""
-    url = info.get("download")
+    url = info.get("patch") or info.get("download")
     if not info.get("available") or not url or not url.startswith(_ALLOWED) or not installable():
         return False
     with _lock:
         if _staged["version"] == info["latest"] and _staged["path"] and Path(_staged["path"]).is_file():
             return True
-        if _job["state"] in ("downloading", "installing", "restarting"):
+        if not manual and _job["state"] in ("downloading", "installing", "restarting"):
             return False
         try:
-            if brew_managed():  # brew fetches and swaps in one step, nothing to pre-download
+            patch = _fetch_patch(info)
+            url = info.get("download")
+            if patch:
+                _staged.update(path=str(patch), version=info["latest"])
+            elif not url or not url.startswith(_ALLOWED):
+                raise ValueError("No trusted installer available")
+            elif brew_managed():  # brew fetches and swaps in one step, nothing to pre-download
                 _staged.update(path="brew", version=info["latest"])
             else:
                 _step(0.0, "Starting", state="downloading", progress=0.0, error=None)
@@ -290,7 +325,7 @@ def stage(info: dict) -> bool:
             return True
         except Exception as e:  # noqa: BLE001 - the manual install button still works
             log.warning("background update download failed: %s", e)
-            _step(0.0, "", state="idle", progress=0.0, error=None)
+            _step(0.0, "", state="error" if manual else "idle", progress=0.0, error=str(e) if manual else None)
             return False
 
 
@@ -299,14 +334,23 @@ def restart(quit_app, busy=lambda: None) -> dict:
     if not _staged["path"]:
         raise RuntimeError("No update is ready yet")
     _guard(busy)
-    threading.Thread(target=_apply, args=(quit_app,), daemon=True).start()
+    if _job["state"] in ("downloading", "installing", "restarting"):
+        return status()
     _step(0.85, "Installing the update", state="installing", progress=1.0, error=None)
+    threading.Thread(target=_apply, args=(quit_app,), daemon=True).start()
     return status()
 
 
 def _apply(quit_app) -> None:
     try:
-        if _staged["path"] == "brew":
+        if Path(_staged["path"]).suffix == ".patch":
+            launcher.activate(_staged["version"])
+            if sys.platform == "darwin":
+                _reopen_after_exit()
+            else:
+                subprocess.Popen([sys.executable], env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"},
+                                 close_fds=True, creationflags=subprocess.DETACHED_PROCESS)
+        elif _staged["path"] == "brew":
             info = check(force=True)
             if _brew_upgrade(info.get("latest")):
                 _reopen_after_exit()

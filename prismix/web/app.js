@@ -1090,7 +1090,7 @@ function wireUpdate(u) {
 
 // Look at launch, every few minutes while the window is open (the host app keeps its own fresh copy, so this is cheap), again
 // whenever the window comes back after a while (the laptop slept, the app sat in the background), and on demand.
-const UPDATE_EVERY = 10 * 60 * 1000;
+const UPDATE_EVERY = 5 * 60 * 1000;
 let updateCheckedAt = Date.now();
 const lookForUpdate = () => {
   if (updateWired || document.visibilityState !== 'visible' || Date.now() - updateCheckedAt < UPDATE_EVERY - 1000) return;

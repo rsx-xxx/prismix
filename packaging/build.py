@@ -37,6 +37,9 @@ def main() -> None:
         "--osx-bundle-identifier", "com.rsx.prismix",
         "--copy-metadata", "prismix",  # __version__ is read from the package metadata
     ]
+    runtime = ROOT / "build" / "runtime.json"
+    if runtime.exists():
+        args += ["--add-data", f"{runtime}{SEP}."]
     for pkg in COLLECT_ALL:
         args += ["--collect-all", pkg]
     for mod in HIDDEN:

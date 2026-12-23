@@ -245,6 +245,10 @@ def main() -> None:
     threading.Thread(target=server.run, daemon=True).start()
     url = f"http://127.0.0.1:{port}"
     _wait(f"{url}/api/config")
+    if getattr(sys, "prismix_version", None):
+        import prismix_bootstrap
+
+        prismix_bootstrap.ready()
     _remember_running(port)
     from . import lan
 

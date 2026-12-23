@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.102.0
+
+Desktop builds can now install signed application updates on restart without replacing the bundled audio libraries. This first release requires the full installer. Runtime changes still use the normal installer.
+
 ## 0.101.8
 
 A song that finishes processing, or downloading from the band cloud, no longer opens by itself while another song is open (playing, paused or loading) or a band cloud song is playing. A quiet notice says it is ready in the library.
