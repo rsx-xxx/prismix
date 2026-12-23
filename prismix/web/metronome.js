@@ -149,7 +149,7 @@ registerProcessor('prismix-metronome', MetronomeProcessor);
 export function createMetronome({ player: first = null, $, ui = true, onChange, onBeat }) {
   let player = first;
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-  const st = { on: !!saved.on, vol: Number.isFinite(saved.vol) ? saved.vol : 0.35, sound: SOUNDS[saved.sound] ? saved.sound : 'click', accent: saved.accent !== false, sub: !!saved.sub };
+  const st = { on: !!saved.on, vol: Number.isFinite(saved.vol) ? saved.vol : 0.35, sound: SOUNDS[saved.sound] ? saved.sound : 'click', accent: saved.accent !== false, sub: !!saved.sub, countIn: !!saved.countIn };
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage blocked */ } };
   let structure = null;
   let node = null; // the worklet node of the current audio context
@@ -158,6 +158,9 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
   let flashes = [];
   let raf = 0;
   let url = null;
+  let countNodes = [];
+  let countTimers = [];
+  let counting = false;
 
   const btn = ui ? $('metro-btn') : null;
   const level = () => st.vol * st.vol * 2.6; // perceptual taper, with headroom: the worklet soft-clips what goes past full scale
@@ -232,7 +235,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
   // whoever mirrors this state (the band hub, the phone's controls) hears only about real changes, not every player event
   let sig = '';
   function announce() {
-    const next = `${st.on}|${st.vol}|${st.sound}|${st.accent}|${st.sub}|${!!structure?.beats?.length}`;
+    const next = `${st.on}|${st.vol}|${st.sound}|${st.accent}|${st.sub}|${st.countIn}|${!!structure?.beats?.length}`;
     if (next !== sig) { sig = next; onChange?.(); }
   }
 
@@ -241,7 +244,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
     announce();
     if (!ui) return;
     btn.disabled = !ready;
-    btn.setAttribute('aria-pressed', String(st.on && ready));
+    btn.setAttribute('aria-pressed', String((st.on || st.countIn) && ready));
     btn.title = ready ? 'Metronome: clicks on the song\'s own beats' : 'Metronome: analyse the song first';
     $('metro-on').setAttribute('aria-pressed', String(st.on));
     $('metro-on').textContent = st.on ? 'On' : 'Off';
@@ -249,6 +252,8 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
     $('metro-sound').value = st.sound;
     $('metro-accent').checked = st.accent;
     $('metro-sub').checked = st.sub;
+    const ci = $('metro-countin');
+    if (ci) ci.checked = st.countIn;
     const bpm = structure?.bpm ? Math.round(structure.bpm * player.tempo) : 0;
     $('metro-info').textContent = ready ? `${bpm} BPM · ${structure.timeSig?.[0] || 4}/${structure.timeSig?.[1] || 4} · follows the song, its tempo changes and your speed` : 'Open an analysed song to use it.';
   }
@@ -261,10 +266,91 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
     $('metro-sound').addEventListener('change', (e) => change({ sound: e.target.value }));
     $('metro-accent').addEventListener('change', (e) => change({ accent: e.target.checked }));
     $('metro-sub').addEventListener('change', (e) => change({ sub: e.target.checked }));
+    $('metro-countin')?.addEventListener('change', (e) => change({ countIn: e.target.checked }));
+  }
+
+  function cancelCountIn() {
+    if (!counting && !countNodes.length && !countTimers.length) return;
+    counting = false;
+    for (const id of countTimers) clearTimeout(id);
+    countTimers = [];
+    for (const osc of countNodes) { try { osc.stop(); osc.disconnect(); } catch { /* ignore */ } }
+    countNodes = [];
+    if (ui) {
+      const pb = $('play');
+      if (pb) { pb.classList.remove('counting'); pb.removeAttribute('data-count'); }
+    }
+  }
+
+  function beatPeriod() {
+    const beats = structure?.beats || [];
+    const pos = player?.position || 0;
+    let i = beats.findIndex((b) => b >= pos);
+    if (i < 0) i = beats.length - 1;
+    let dt = i > 0 ? beats[i] - beats[i - 1] : (beats.length > 1 ? beats[1] - beats[0] : (structure?.bpm ? 60 / structure.bpm : 0.5));
+    if (!Number.isFinite(dt) || dt <= 0.1 || dt > 2.5) dt = structure?.bpm ? 60 / structure.bpm : 0.5;
+    return dt / (player?.tempo || 1);
+  }
+
+  async function playWithCountIn() {
+    if (!player?.ctx || player.playing) return;
+    if (!st.countIn || !structure?.beats?.length) { await player.play(); return; }
+    cancelCountIn();
+    const ctx = player.ctx;
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+    if (player.ctx !== ctx || player.playing) return;
+    const n = structure.timeSig?.[0] || 4;
+    const dt = beatPeriod();
+    const t0 = ctx.currentTime + 0.08;
+    const snd = SOUNDS[st.sound] || SOUNDS.click;
+    const vol = Math.min(0.85, Math.max(0.08, level()));
+    counting = true;
+    const pb = ui ? $('play') : null;
+    for (let k = 0; k < n; k++) {
+      const when = t0 + k * dt;
+      const strong = k === 0 && st.accent;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = snd.type;
+      osc.frequency.setValueAtTime(strong ? snd.hi : snd.lo, when);
+      gain.gain.setValueAtTime(vol * (strong ? 1 : 0.6), when);
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + snd.decay);
+      osc.connect(gain);
+      gain.connect(player.master || ctx.destination);
+      osc.start(when);
+      osc.stop(when + snd.decay + 0.01);
+      countNodes.push(osc);
+      const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
+      countTimers.push(setTimeout(() => {
+        if (!counting) return;
+        if (btn) { btn.classList.remove('tick', 'tick-strong'); void btn.offsetWidth; btn.classList.add(strong ? 'tick-strong' : 'tick'); }
+        if (pb) { pb.classList.add('counting'); pb.dataset.count = String(k + 1); }
+        onBeat?.(strong);
+      }, delayMs));
+    }
+    const endAt = t0 + n * dt;
+    countTimers.push(setTimeout(() => {
+      counting = false;
+      countNodes = [];
+      countTimers = [];
+      if (pb) { pb.classList.remove('counting'); pb.removeAttribute('data-count'); }
+    }, Math.max(0, (endAt - ctx.currentTime) * 1000)));
+    await player.play({ at: endAt });
+  }
+
+  function toggle() {
+    if (!player) return;
+    if (counting) { cancelCountIn(); player.pause(); return; }
+    if (player.playing) { player.pause(); return; }
+    playWithCountIn();
   }
 
   // every change of where the song is heard (play, pause, seek, speed, key, loop) is sent on, after the player has settled its anchor
-  const onPlayer = () => { paint(); if (st.on) ensure().then(push).catch(() => {}); else push(); };
+  const onPlayer = (e) => {
+    if (counting && (e?.type === 'seek' || !player.playing)) cancelCountIn();
+    paint();
+    if (st.on) ensure().then(push).catch(() => {}); else push();
+  };
   const EVENTS = ['state', 'seek', 'tune', 'loop', 'rate'];
   const listen = (p, on) => { if (p) for (const ev of EVENTS) p[on ? 'addEventListener' : 'removeEventListener'](ev, onPlayer); };
   listen(player, true);
@@ -274,6 +360,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
     /** Another player (or none): the click node belongs to the old one's audio context and is dropped. */
     attach(p) {
       if (p === player) return;
+      cancelCountIn();
       listen(player, false);
       cancelAnimationFrame(raf);
       node?.disconnect(); node = null; nodeCtx = null; flashes = [];
@@ -281,8 +368,11 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
       listen(player, true);
       sync();
     },
+    toggle,
+    play: playWithCountIn,
+    cancelCountIn,
     state: () => ({ ...st, ready: !!structure?.beats?.length }),
-    /** Change any of on, vol (0..1), sound, accent, sub; anything else or out of range is ignored. */
+    /** Change any of on, vol (0..1), sound, accent, sub, countIn; anything else or out of range is ignored. */
     set(v) {
       const patch = {};
       if (typeof v?.on === 'boolean') patch.on = v.on;
@@ -290,8 +380,9 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
       if (SOUNDS[v?.sound]) patch.sound = v.sound;
       if (typeof v?.accent === 'boolean') patch.accent = v.accent;
       if (typeof v?.sub === 'boolean') patch.sub = v.sub;
+      if (typeof v?.countIn === 'boolean') patch.countIn = v.countIn;
       if (Object.keys(patch).length) change(patch);
     },
-    dispose() { cancelAnimationFrame(raf); listen(player, false); node?.disconnect(); node = null; nodeCtx = null; },
+    dispose() { cancelCountIn(); cancelAnimationFrame(raf); listen(player, false); node?.disconnect(); node = null; nodeCtx = null; },
   };
 }

@@ -1452,7 +1452,7 @@ function syncFrame() {
 }
 
 // ── dock wiring ──
-$('play').addEventListener('click', () => player.toggle());
+$('play').addEventListener('click', () => metronome.toggle());
 $('rew').addEventListener('click', () => player.seek(player.position - 5));
 $('fwd').addEventListener('click', () => player.seek(player.position + 5));
 $('tempo-down').addEventListener('click', () => player.setTempo(Math.round(player.tempo * 20 - 1) / 20));
@@ -1797,7 +1797,7 @@ function dispatch(e) {
   const step = e.shiftKey ? 15 : 5;
   const digit = /^Digit([1-6])$/.exec(e.code);
   const handlers = {
-    Space: () => player.toggle(),
+    Space: () => metronome.toggle(),
     ArrowLeft: () => player.seek(player.position - step),
     ArrowRight: () => player.seek(player.position + step),
     BracketLeft: () => $('tempo-down').click(),
