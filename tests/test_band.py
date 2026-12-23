@@ -202,3 +202,20 @@ def test_stalled_client_does_not_block_broadcast(monkeypatch):
         band.clients[i] = band_mod.Client(ws, i, "x", "other", False)
     asyncio.run(asyncio.wait_for(band.broadcast({"t": "x"}), 2))
     assert Fine.got
+
+
+def test_stage_lock_blocks_speaker_takeover_and_playlist_writes(client, monkeypatch):
+    client.post("/api/band", json={"locked": True})
+    lan(monkeypatch)
+    assert client.post("/api/playlists", json={"name": "Set"}).status_code == 403
+    assert client.get("/api/library").status_code == 200
+    with client.websocket_connect("/ws") as phone:
+        phone.send_json({"t": "hello"})
+        assert phone.receive_json()["locked"]
+        for packet in [{"t": "speaker", "on": True}, {"t": "cmd", "op": "seek", "v": 500},
+                       {"t": "cmd", "op": "load"}, {"t": "cmd", "op": "pause"}]:
+            phone.send_json(packet)
+            while (msg := phone.receive_json())["t"] == "roster":
+                pass
+            assert msg["t"] == "locked"
+        assert client.app.state.band.speaker is None

@@ -176,6 +176,9 @@ class Band:
 
     async def _handle(self, c: Client, msg: dict, local: bool) -> None:
         kind = msg.get("t")
+        if self.locked and not c.host and kind in ("cmd", "speaker", "admin"):
+            await self._send(c, {"t": "locked"})
+            return
         if kind == "ping":
             await self._send(c, {"t": "pong", "c": msg.get("c"), "s": now_ms()})
         elif kind == "rtt":
@@ -189,9 +192,6 @@ class Band:
             self.state = msg
             await self.broadcast(msg, skip=c)
         elif kind == "cmd":
-            if self.locked and not local:
-                await self._send(c, {"t": "locked"})
-                return
             if msg.get("op") in CMD_OPS and (h := self.host) is not None:
                 await self._send(h, {"t": "cmd", "op": msg["op"], "v": msg.get("v"), "from": c.name})
                 if msg["op"] in SHARED_OPS:  # everyone sees who moved a shared setting

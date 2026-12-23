@@ -64,10 +64,10 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
           el('span', { className: 'muted', textContent: `${s.artist || ''} · ${fmt(s.duration)} · ${(s.bytes / 1048576).toFixed(1)} MB` })),
         play, get, del);
     }));
-    const { up, down } = plan();
+    const { up, down, voices } = plan();
     const sb = $('cloud-sync');
     sb.hidden = !state.signedIn;
-    if (!state.syncing) sb.querySelector('span').textContent = up.length || down.length ? `Sync${up.length ? ` ↑${up.length}` : ''}${down.length ? ` ↓${down.length}` : ''}` : 'In sync';
+    if (!state.syncing) sb.querySelector('span').textContent = up.length || down.length || voices.length ? `Sync${up.length ? ` ↑${up.length}` : ''}${down.length ? ` ↓${down.length}` : ''}${voices.length ? ` · Vocals ${voices.length}` : ''}` : 'In sync';
     onChange?.();
   }
 
@@ -129,7 +129,7 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     for (;;) {
       const j = await api(`/api/cloud/publish/${job}`);
       onStep(j.state === 'running' && j.total ? `${j.done}/${j.total}` : '…');
-      if (j.state === 'done') return;
+      if (j.state === 'done') return j.result;
       if (j.state === 'error') throw new Error(j.error);
       await new Promise((r) => setTimeout(r, every));
     }
@@ -165,16 +165,22 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
   }
 
   // ── sync everything: upload what the cloud lacks, download what this computer lacks (never a song already in the library) ──
+  const syncVoices = (s) => runJob('/api/cloud/voices', { videoId: s.id, model: s.voiceCheck }, () => {}, 250);
   function plan() {
     const up = [...state.local].filter((id) => !inCloud.has(id));
     const down = state.songs.filter((s) => !state.local.has(s.id));
-    return { up, down };
+    const voices = state.songs.filter((s) => s.voiceCheck && state.local.has(s.id));
+    return { up, down, voices };
   }
 
   async function syncAll() {
     if (state.syncing || !state.signedIn) return;
-    const { up, down } = plan();
-    const total = up.length + down.length;
+    try { state.songs = (await api('/api/cloud/index')).songs; }
+    catch (e) { notice(e.message); return; }
+    if (state.syncing || !state.signedIn) return;
+    render();
+    const { up, down, voices } = plan();
+    const total = up.length + down.length + voices.length;
     if (!total) { notice(`Everything is in sync with ${state.band.name}`, 'ok'); return; }
     state.syncing = true;
     const btn = $('cloud-sync');
@@ -187,6 +193,10 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
         const l = lookup?.(id);
         if (!l) continue;
         try { await runJob('/api/cloud/publish', { videoId: id, model: l.model }, () => {}, 700); } catch (e) { failed++; if (e.message !== 'Cancelled') notice(`${l.item.title}: ${e.message}`); }
+      }
+      for (const song of voices) {
+        step();
+        try { await syncVoices(song); } catch (e) { failed++; notice(`${song.title || song.id}: ${e.message}`); }
       }
       for (const s of down) {
         step();
@@ -277,12 +287,14 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     try {
       const { songs } = await api('/api/cloud/index');
       const available = new Set(songs.map((song) => song.id));
-      const missing = [...new Set(items.map((item) => item.id))].filter((id) => !lookup(id));
+      const selected = new Set(items.map((item) => item.id));
+      const checks = songs.filter((s) => selected.has(s.id) && s.voiceCheck && lookup(s.id));
+      const missing = [...selected].filter((id) => !lookup(id));
       const ids = missing.filter((id) => available.has(id));
       const errors = [];
       let done = 0;
       for (const [i, id] of ids.entries()) {
-        progress(i + 1, ids.length);
+        progress(i + 1, ids.length + checks.length);
         try {
           await runJob('/api/cloud/download', { videoId: id }, () => {}, 500);
           done++;
@@ -290,7 +302,13 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
           errors.push((items.find((item) => item.id === id)?.title || id) + ': ' + e.message);
         }
       }
-      return { done, unavailable: missing.length - ids.length, errors };
+      let updated = 0;
+      for (const [i, song] of checks.entries()) {
+        progress(ids.length + i + 1, ids.length + checks.length);
+        try { if ((await syncVoices(song))?.changed) updated++; }
+        catch (e) { errors.push((song.title || song.id) + ': ' + e.message); }
+      }
+      return { done, updated, unavailable: missing.length - ids.length, errors };
     } finally {
       state.syncing = false;
       $('cloud-sync').disabled = false;

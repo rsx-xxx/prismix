@@ -791,3 +791,48 @@ def test_a_downloaded_song_keeps_its_recorded_stems_marked(tmp_path, monkeypatch
     stems = {s["name"]: s for s in library.read_meta(VID, fake.committed.get("model") or "htdemucs_ft")["stems"]}
     assert stems["rec_verse_3fa9"]["recorded"] and stems["rec_verse_3fa9"]["label"] == "verse"
     assert "recorded" not in stems["vocals"]
+
+
+def test_sync_voices_only_transfers_vocal_parts_and_preserves_local_tracks(tmp_path, monkeypatch):
+    import numpy as np
+
+    from prismix import voices
+
+    fake = FakeCloud()
+    cl = cloud_for(fake)
+    model = "htdemucs_ft"
+    seed_song(tmp_path, monkeypatch)
+    cloud.publish(cl, VID, model)
+    old = dict(fake.files)
+    fake.puts.clear()
+    seed_song(tmp_path / "singer", monkeypatch, stems=("vocals_male", "vocals_female", "drums"))
+    assert cloud.sync_voices(cl, VID, model)["changed"]
+    assert fake.puts == ["stems/vocals_male.m4a", "stems/vocals_female.m4a"]
+    assert fake.committed["stems"] == ["vocals_male", "vocals_female", "drums"]
+    assert "stems/vocals.m4a" not in {f["path"] for f in fake.committed["files"]}
+    assert all(fake.files[n] == old[n] for n in ["mix.m4a", "cover.jpg", "stems/drums.m4a"])
+    monkeypatch.setattr(library, "LIBRARY_DIR", tmp_path)
+    monkeypatch.setattr(cloud.pipeline, "decode", lambda path: np.ones((2, 4410), dtype="float32"))
+
+    def index():
+        return cloud.voice_updates(cl, [{"id": VID, "models": [model], "rev": 1}])[0]
+
+    assert index()["voiceCheck"] == model
+    assert cloud.sync_voices(cl, VID, model)["changed"]
+    assert "voiceCheck" not in index()
+    assert voices.status(VID, model)["singers"]
+    assert [s["file"] for s in library.read_meta(VID, model)["stems"]] == ["vocals_male.m4a", "vocals_female.m4a", "drums.flac"]
+    assert (tmp_path / VID / model / "vocals.flac").is_file()
+    assert not cloud.sync_voices(cl, VID, model)["changed"]
+
+
+def test_damaged_cloud_vocal_part_keeps_local_mix(tmp_path, monkeypatch):
+    fake = FakeCloud()
+    seed_song(tmp_path, monkeypatch)
+    _committed(fake, stems=("vocals_lead", "vocals_backing", "drums"))
+    fake.committed["model"] = model = "htdemucs_ft"
+    fake.files["stems/vocals_lead.m4a"] = b"damaged"
+    before = library.read_meta(VID, model)
+    with pytest.raises(cloud.CloudError, match="damaged"):
+        cloud.sync_voices(cloud_for(fake), VID, model)
+    assert library.read_meta(VID, model) == before

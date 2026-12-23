@@ -1,3 +1,4 @@
+@import url("touch-lock.css");
 @import url("cyrillic.css");
 :root {
   color-scheme: dark;
@@ -321,14 +322,11 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
   border-top: 1px solid var(--line); display: grid; gap: 2px;
 }
 .dock-row { row-gap: 4px; }
-.ahead small { opacity: .8; }
 .ahead { display: flex; align-items: stretch; gap: 8px; max-width: 1180px; width: 100%; margin: 0 auto; overflow: hidden; font-variant-numeric: tabular-nums; }
 .ahead button { flex: 0 0 auto; display: grid; justify-items: center; align-content: center; min-width: 62px; padding: 4px 12px 3px; border: 0; border-radius: 12px; color: inherit; transition: opacity .15s; }
 .ahead b { font-size: 20px; line-height: 1.15; }
-.ahead small { font-size: 11px; color: var(--muted); }
 .ahead button.chord { opacity: .8; }
 .ahead button.cur { opacity: 1; background: var(--fill); box-shadow: none; color: var(--on, #14110f); }
-.ahead button.cur small { color: inherit; opacity: .65; }
 .ahead button.cur b { font-size: 28px; }
 .ahead button:not(.cur):nth-child(n+4) { opacity: .6; }
 .ahead button:not(.cur):nth-child(n+7) { opacity: .4; }
@@ -1498,3 +1496,5 @@ label.set-row.tgl input:focus-visible + i { outline: 2px solid var(--accent); ou
 #voice-split.found { background: var(--accent); color: var(--on-primary); border-color: transparent; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
 .stem .tog.drop { font-size: 15px; line-height: 1; }
 .stem .tog.drop.armed { width: auto; padding: 0 8px; font-size: 12px; background: oklch(0.55 0.2 25); border-color: transparent; color: #fff; }
+
+#stage-lock[aria-pressed=true] { color: var(--bg); background: var(--accent); }

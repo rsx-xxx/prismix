@@ -1,3 +1,4 @@
+import { touchLock } from './touch-lock.js';
 // Band mode, phone side. Follows the host's player over a WebSocket (server clock as the shared
 // timeline), shows lyrics (optionally with chords above the syllables they land on) or the bar chart,
 // and can drive the host, hear it locally, or go solo.
@@ -17,6 +18,7 @@ import { createTuner } from './tuner.js';
 import { createMetronome } from './metronome.js';
 
 const $ = (id) => document.getElementById(id);
+const touchLocked = touchLock($('touch-lock'));
 const LS = 'prismix.remote';
 // The Android app answers https://offline.prismix itself, from songs kept on the phone: no host, solo only.
 let cloudName = 'Band cloud';
@@ -229,7 +231,10 @@ function setHost(m) {
   if (S.mode === 'listen') syncLocal(before == null || wasPlaying !== !!m.playing || Math.abs(hostPos() - before) > 0.4);
 }
 
-const send = (op, v) => net.send({ t: 'cmd', op, v });
+const send = (op, v) => {
+  if (S.locked) { notice('Stage lock is on. Only the host can change playback.'); return; }
+  net.send({ t: 'cmd', op, v });
+};
 
 // Stickers go through the band socket: a phone is read-only over HTTP.
 const stickers = createNotes({ id: () => S.track?.id || null, send: (m) => net.send(m), roots: () => [$('stage')], button: $('nt-btn') });
@@ -241,7 +246,7 @@ const hostPos = () => {
   if (!h) return 0;
   let p = h.pos;
   if (h.playing) {
-    p += ((serverNow() - h.s) / 1000) * h.tempo;
+    p += Math.max(0, (serverNow() - h.s) / 1000 - (h.startIn || 0)) * h.tempo;
     if (h.loop && p >= h.loop.b) p = h.loop.a + ((p - h.loop.a) % (h.loop.b - h.loop.a));
   }
   return clamp(p, 0, S.track?.meta.duration ?? p);
@@ -252,6 +257,7 @@ const clock = { p: 0, at: 0, key: '' };
 function smoothPos() {
   const raw = hostPos(), now = performance.now(), h = S.host;
   const key = `${S.track?.id}|${h?.playing}|${h?.tempo}`;
+  if (h?.count && hostPos() === 0) { clock.at = 0; return 0; }
   const dt = Math.min((now - clock.at) / 1000, 0.25);
   let p = clock.p + (h?.playing ? dt * h.tempo : 0);
   const err = raw - p;
@@ -1141,7 +1147,7 @@ $('stage').addEventListener('click', (e) => {
   else if (bar && nodes.bars) { const j = nodes.pat ? patternBar(bar) : nodes.bars.indexOf(bar); if (j >= 0) at = S.track.barT[j]; }
   if (at == null || !Number.isFinite(at)) return;
   act.seek(Math.max(0, at - 0.05));
-  if (S.mode === 'solo' && !S.local?.playing) S.local?.play();
+  if (S.mode === 'solo' && !S.local?.playing) metro.play();
 });
 
 // ── controls ──
@@ -1149,6 +1155,7 @@ $('stage').addEventListener('click', (e) => {
 // the Android shell hands the phone's volume buttons over as master-volume steps; the popover pops open to show the level
 let volFlash = 0;
 window.prismixVolumeKey = (dir) => {
+  if (touchLocked()) return;
   act.master(Math.min(1, Math.max(0, Math.round((masterLevel() + dir * 0.06) * 100) / 100)));
   $('mvol').classList.add('show');
   clearTimeout(volFlash);
@@ -1157,8 +1164,9 @@ window.prismixVolumeKey = (dir) => {
 droid?.volumeKeys?.(true);
 
 const act = {
-  toggle: () => (S.mode === 'solo' ? S.local?.toggle() : send(playing() ? 'pause' : 'play')),
+  toggle: () => (S.mode === 'solo' ? metro.toggle() : send(playing() ? 'pause' : 'play')),
   seek: (s) => {
+    if (S.locked && S.mode !== 'solo') return;
     s = clamp(s, 0, S.track?.meta.duration ?? s);
     scrollLock.until = 0;
     if (S.mode === 'solo') S.local?.seek(s); else { if (S.host) { S.host = { ...S.host, pos: s, s: serverNow() }; clock.at = 0; } send('seek', s); }
@@ -1198,8 +1206,9 @@ const metroState = () => (metroHere() ? (S.local ? metro.state() : null) : S.hos
 let metroHold = 0; // while a finger is on the volume, the host's older value must not pull the thumb back
 function paintMetro() {
   const m = metroState(), ready = !!m?.ready;
-  for (const id of ['metro-on', 'metro-vol', 'metro-sound', 'metro-accent', 'metro-sub']) $(id).disabled = !m;
+  for (const id of ['metro-on', 'metro-countin', 'metro-vol', 'metro-sound', 'metro-accent', 'metro-sub']) $(id).disabled = !m;
   $('metro-on').checked = !!m?.on;
+  $('metro-countin').checked = !!m?.countIn;
   if (m && performance.now() > metroHold) {
     const v = Math.round(m.vol * 100);
     $('metro-vol').value = String(v); $('metro-vol').style.setProperty('--fill', `${v}%`); $('metro-out').textContent = `${v}%`;
@@ -1211,11 +1220,12 @@ function paintMetro() {
 }
 const metroAct = (patch) => {
   if (metroHere()) { metro.set(patch); return; }
-  if (!S.host?.metro) return;
+  if (S.locked || !S.host?.metro) return;
   S.host = { ...S.host, metro: { ...S.host.metro, ...patch } };
   send('metro', patch);
   paintMetro();
 };
+$('metro-countin').onchange = (e) => metroAct({ countIn: e.target.checked });
 $('metro-on').onchange = (e) => metroAct({ on: e.target.checked });
 const sendMetroVol = throttle((v) => metroAct({ vol: v }), 80);
 $('metro-vol').oninput = (e) => { metroHold = performance.now() + 900; e.target.style.setProperty('--fill', `${e.target.value}%`); $('metro-out').textContent = `${e.target.value}%`; sendMetroVol(e.target.value / 100); };
@@ -1302,18 +1312,23 @@ const root = document.documentElement;
 const ipadLike = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 root.dataset.platform ||= ipadLike ? 'ipad' : /iPhone|iPod/.test(navigator.userAgent) ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'web';
 // A wide, tall touch screen (iPad, Android tablet, unfolded foldable) keeps the song list beside the player instead of in a sheet.
-const wide = matchMedia('(min-width: 900px) and (min-height: 600px) and (pointer: coarse)');
+const wide = matchMedia(root.dataset.platform === 'android'
+  ? '(min-width: 600px) and (min-height: 600px)'
+  : '(min-width: 900px) and (min-height: 600px) and (pointer: coarse)');
 const isSplit = () => wide.matches;
 const openSongs = () => { if (isSplit()) songs.show(); else songs.showModal(); $('song-q').value = ''; loadLibrary(); loadPlaylists(); };
 const layout = () => {
   root.classList.toggle('split', wide.matches);
-  if (wide.matches) { if (!songs.open) openSongs(); } else if (songs.open && !songs.matches(':modal')) songs.close();
+  if (wide.matches) {
+    if (songs.open && songs.matches(':modal')) songs.close();
+    if (!songs.open && !$('app').hidden) openSongs();
+  } else if (songs.open && !songs.matches(':modal')) songs.close();
 };
 wide.addEventListener('change', layout);
 $('songs-btn').onclick = openSongs;
 $('who')?.addEventListener('click', openSongs);
 $('songs-close').onclick = () => songs.close();
-songs.addEventListener('click', (e) => { if (e.target === songs) songs.close(); });
+songs.addEventListener('click', (e) => { if (!isSplit() && e.target === songs) songs.close(); });
 $('song-q').oninput = () => paintLibrary();
 const SORT_KEY = 'prismix.songSort';
 let songSort = localStorage.getItem(SORT_KEY) === 'added' ? 'added' : 'alpha';
@@ -1490,7 +1505,8 @@ $('tune').onclick = () => { paintMixer(); mixer.showModal(); };
 $('sheet-close').onclick = () => sheet.close();
 // The Android back button/gesture asks the page first: an open sheet (Songs, Playback, Controls) closes before anything else.
 window.__back = () => {
-  const open = [...document.querySelectorAll('dialog[open]')].pop();
+  if (touchLocked()) return true;
+  const open = [...document.querySelectorAll('dialog[open]')].filter((d) => d !== songs || !isSplit()).pop();
   if (!open) return false;
   open.close();
   return true;
@@ -1927,9 +1943,10 @@ const MODE_NOTE = {
   solo: 'Plays only on this phone, on its own tempo and key.',
 };
 const claimSpeaker = () => { if (S.mode === 'listen' && S.local && S.speaker !== S.id) sendSpeaker(true); };
-const sendSpeaker = (on) => net.send({ t: 'speaker', on });
+const sendSpeaker = (on) => !S.locked && net.send({ t: 'speaker', on });
 function paintSpeaker() {
   $('spk-row').hidden = S.mode !== 'listen';
+  $('spk').disabled = S.locked;
   $('spk').checked = S.speaker != null && S.speaker === S.id;
 }
 $('spk').onchange = (e) => sendSpeaker(e.target.checked);
@@ -1943,6 +1960,7 @@ function modeUi(extra) {
   else if (!$('m-note').dataset.busy) $('m-note').textContent = MODE_NOTE[S.mode];
 }
 async function setMode(mode) {
+  if (S.locked && S.speaker === S.id && mode !== 'listen') { notice('Stage lock keeps this device on room sound.'); return; }
   const prev = S.mode;
   S.mode = mode;
   if (!OFFLINE) { store.mode = mode; save(); }
@@ -2042,6 +2060,15 @@ function syncLocal(force = false) {
   const want = hostPos() + S.lat / 1000 * h.tempo; // where the room is, nudged by this phone's delay
   const ahead = (0.05 + p.outLatency) * h.tempo; // a seek lands this far later and is heard later still
   if (!h.playing) { if (p.playing) p.pause(); if (force) p.seek(want); return; }
+  const remaining = (h.startIn || 0) - (serverNow() - h.s) / 1000 - p.outLatency - S.lat / 1000;
+  if (h.count && remaining > 0) {
+    if (!p.playing) {
+      p.seek(0);
+      metro.play({ ...h.count, remaining });
+      lastFix = performance.now();
+    }
+    return;
+  }
   if (!p.playing) {
     p.seek(want + ahead + 0.1 * h.tempo);
     p.play();

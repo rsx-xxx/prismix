@@ -162,7 +162,6 @@ export function createScore({ player, api, notice, onSetup }) {
     $('where').textContent = '';
     $('ahead').hidden = true;
     $('ahead').replaceChildren();
-    ahead = [];
     $('sc-body').replaceChildren();
     $('fing').replaceChildren();
     $('fing').hidden = true;
@@ -310,8 +309,7 @@ export function createScore({ player, api, notice, onSetup }) {
     if (bi !== last.bar) markBar(bi);
     if (chord !== last.chord) markChord(chord);
     if (bi === last.bar && beat === last.beat && chord === last.chord) return;
-    if (beat !== last.beat) countdown(beat);
-    last = { bar: bi, beat, chord, beatPos: beat };
+    last = { bar: bi, beat, chord };
     if (bi < 0) { $('where').textContent = ''; return; }
     const inBar = Math.floor(beat - structure.bars[bi]) + 1;
     const bar = bi + (structure.bars[0] > 0 ? 0 : 1);
@@ -350,30 +348,23 @@ export function createScore({ player, api, notice, onSetup }) {
   }
   // ── "now and next" strip in the dock: always on screen, so upcoming chords never hide below the fold ──
   const AHEAD = 8;
-  let ahead = [];
   function renderAhead(ci) {
     paintNow(ci);
     const box = $('ahead');
     const chords = cur?.data?.structure.chords;
     box.hidden = !chords?.length;
-    if (box.hidden) { ahead = []; return; }
+    if (box.hidden) { box.replaceChildren(); return; }
     const first = Math.max(0, ci);
     const items = [];
     for (let i = first; i < chords.length && items.length < AHEAD; i++) {
       if (items.length && name(chords[i]) === name(chords[i - 1])) continue; // simplified chords can repeat
       const b = el('button', { type: 'button', className: i === ci ? 'cur' : '', title: 'Jump to this chord' },
-        el('b', { textContent: name(chords[i]) }), el('small'));
+        el('b', { textContent: name(chords[i]) }));
       paint(b, chords[i]);
       b.addEventListener('click', () => player.seek(beatSec(chords[i].b)));
-      items.push({ c: chords[i], node: b, small: b.lastChild });
+      items.push(b);
     }
-    ahead = items;
-    box.replaceChildren(...items.map((x) => x.node));
-    countdown(last.beatPos ?? 0);
-  }
-  /** Beats until each upcoming chord, refreshed on every beat. */
-  function countdown(beat) {
-    ahead.forEach(({ c, small }, k) => { small.textContent = k === 0 ? '' : `in ${Math.max(1, Math.round(c.b - beat))}`; });
+    box.replaceChildren(...items);
   }
   /** Flag a chord as agreeing with, or differing from, the aligned tab. */
   function tabMark(node, ci) {

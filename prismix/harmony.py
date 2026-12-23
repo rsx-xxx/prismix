@@ -100,11 +100,7 @@ def detect(video_id: str, model: str, report: pipeline.Report = lambda *_: None,
     """Run the check and keep the verdict; a verdict made by this version is reused unless `force`."""
     if not force and (old := read(video_id)):
         return old
-    mdir = library.model_dir(video_id, model)
-    path = mdir / "vocals.flac"
-    if not path.is_file():
-        raise voices.VoicesError("This track has no vocal stem")
-    vocals = pipeline.decode(path)
+    vocals = voices.whole_vocals(video_id, model)
     mono = vocals.mean(axis=0)
     spans = pick_windows(mono, SAMPLE_RATE)
     found, phrases = [], []

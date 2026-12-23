@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-from . import analysis, export, library, pipeline, playlists, recordings, tabdata, tagging
+from . import analysis, export, library, pipeline, playlists, recordings, tabdata, tagging, voices
 from .config import DATA_DIR, DEFAULT_MODEL, LIBRARY_DIR, MODELS, SAMPLE_RATE
 
 CRED_FILE = DATA_DIR / "band_cloud.json"
@@ -375,6 +375,9 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
         if setup := library.clean_setup(manifest.get("setup")):
             (tmp / "setup.json").write_text(json.dumps(setup), "utf-8")
         (mdir / "meta.json").write_text(json.dumps({**info, "model": model, "quality": manifest.get("quality"), "sampleRate": SAMPLE_RATE, "stems": entries}, ensure_ascii=False), "utf-8")
+        if manifest.get("rev") is not None:
+            vocal_names = [n for n, _ in parts if voices.is_voice(n)]
+            (mdir / "voice-sync.json").write_text(_voice_stamp(cloud, manifest["rev"], vocal_names), "utf-8")
         if final.exists():
             # Preserve local edits and sources. Publish metadata last so an interrupted
             # repair cannot make a partially downloaded model look ready.
@@ -471,6 +474,105 @@ def publish(cloud: Cloud, video_id: str, model: str, progress=lambda step, done,
     })
 
 
+def _vocal_names(meta):
+    return [s["name"] for s in meta["stems"] if voices.is_voice(s["name"])]
+
+
+def _voice_rank(names):
+    if voices.duet_parts(names):
+        return 2
+    return int({voices.LEAD, voices.BACK} <= set(names))
+
+
+def _voice_stamp(cloud, rev, names):
+    return json.dumps([cloud.url, rev, names])
+
+
+def voice_updates(cloud: Cloud, songs: list[dict]) -> list[dict]:
+    """Only check an existing song when its cloud revision or local vocal parts changed."""
+    for song in songs:
+        vid = song.get("id", "")
+        if not library.VIDEO_ID_RE.fullmatch(vid):
+            continue
+        for model in song.get("models") or [song.get("model")]:
+            if model not in MODELS or not (meta := library.read_meta(vid, model)):
+                continue
+            names = _vocal_names(meta)
+            if not names:
+                continue
+            marker = library.model_dir(vid, model) / "voice-sync.json"
+            if song.get("rev") is not None:
+                try:
+                    if marker.read_text("utf-8") == _voice_stamp(cloud, song["rev"], names):
+                        continue
+                except OSError:
+                    pass
+            song["voiceCheck"] = model
+            break
+    return songs
+
+
+def sync_voices(cloud: Cloud, vid: str, model: str) -> dict:
+    """Prefer the more detailed split. Never replace the rest of either mix."""
+    manifest = cloud.manifest(vid)
+    meta = library.read_meta(vid, model)
+    if not manifest or not meta or manifest.get("model") != model:
+        return {"changed": False}
+    local = _vocal_names(meta)
+    remote = [n for n in manifest.get("stems", []) if voices.is_voice(n)]
+    if not local or not remote:
+        return {"changed": False}
+    folder = library.model_dir(vid, model)
+    rev = manifest.get("rev")
+    delta = _voice_rank(local) - _voice_rank(remote)
+    if delta > 0:
+        # Keep the original full mix, remote recordings, tabs and setup byte for byte.
+        files = [f for f in manifest["files"] if f["path"] not in {f"stems/{n}.m4a" for n in remote}]
+        for name in local:
+            if not PART_RE.fullmatch(name):
+                raise CloudError("Invalid vocal part")
+            rel = f"stems/{name}.m4a"
+            data = export.render(export.ExportSpec(vid, model, [name], format=STEM_FORMAT))[0]
+            digest = sha256(data)
+            cloud.put_file(vid, rel, data, digest)
+            files.append({"path": rel, "sha256": digest, "bytes": len(data)})
+        names = list(manifest["stems"])
+        at = names.index(remote[0])
+        names = [n for n in names if n not in remote]
+        names[at:at] = local
+        keep = ("id", "title", "artist", "duration", "model", "models", "quality", "setup")
+        body = {k: manifest[k] for k in keep if k in manifest}
+        rev = cloud.commit(vid, {**body, "stems": names, "files": files}).get("rev")
+    elif delta < 0:
+        files = {f["path"]: f for f in manifest["files"]}
+        waves = {}
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            for name in remote:
+                rel = f"stems/{name}.m4a"
+                if not PART_RE.fullmatch(name) or rel not in files:
+                    raise CloudError("Incomplete vocal split in the cloud")
+                dest = Path(tmp) / f"{name}.m4a"
+                _fetch(cloud, vid, files[rel], dest)
+                waves[name] = pipeline.peaks(pipeline.decode(dest))
+            scale = max(float(w.max()) for w in waves.values()) or 1.0
+            parts = [{"name": n, "file": f"{n}.m4a", "peaks": [round(float(x) * 255) for x in wave / scale]}
+                     for n, wave in waves.items()]
+            if library.read_meta(vid, model) != meta:
+                raise CloudError("The local song changed. Sync again.")
+            for part in parts:
+                _move(Path(tmp) / part["file"], folder / part["file"])
+            at = next(i for i, s in enumerate(meta["stems"]) if voices.is_voice(s["name"]))
+            meta["stems"] = [s for s in meta["stems"] if not voices.is_voice(s["name"])]
+            meta["stems"][at:at] = parts
+            meta["voices"] = {"v": voices.SINGERS_VERSION, "singers": remote if voices.duet_parts(remote) else []}
+            path = Path(tmp) / "meta.json"
+            path.write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
+            _move(path, folder / "meta.json")
+            local = remote
+    (folder / "voice-sync.json").write_text(_voice_stamp(cloud, rev, local), "utf-8")
+    return {"changed": bool(delta)}
+
+
 def push_stems(video_id: str, model: str) -> bool:
     """Make the cloud copy of the song carry the same recorded stems as this computer: new ones are rendered and uploaded, deleted ones
     are left out of the committed manifest (which is what removes them from the cloud). Nothing else is sent again. Quiet when offline,
@@ -484,6 +586,10 @@ def push_stems(video_id: str, model: str) -> bool:
         if not manifest or not meta or manifest.get("model") != model:
             return False
         names = [s["name"] for s in meta["stems"]]
+        # A recording edit must not undo a split made on another computer.
+        remote = manifest.get("stems") or []
+        if _voice_rank(remote) > _voice_rank(names):
+            names = [n for n in remote if not recordings.is_recorded(n)] + [n for n in names if recordings.is_recorded(n)]
         originals = [n for n in names if not recordings.is_recorded(n)]
         if not all(PART_RE.match(n) for n in names):
             return False
@@ -708,7 +814,9 @@ class Publisher:
             job.update(step=step, done=done, total=total)
 
         try:
-            if job["kind"] == "download":
+            if job["kind"] == "voices":
+                job["result"] = sync_voices(cloud, job["videoId"], job["model"])
+            elif job["kind"] == "download":
                 job["result"] = download(cloud, job["videoId"], progress)
             else:
                 job["result"] = publish(cloud, job["videoId"], job["model"], progress)

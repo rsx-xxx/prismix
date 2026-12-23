@@ -33,6 +33,8 @@ export function createBand({ player, metronome, current, open, onNotes, $ }) {
       id: c?.id || null,
       model: c?.model || null,
       playing: player.playing,
+      count: metronome.countGrid(),
+      startIn: player.playing && player.ctx ? Math.max(0, player.clock.t - player.ctx.currentTime + player.outLatency) : 0,
       pos: Math.max(0, player.position - player.outLatency * player.tempo), // what the room hears
       tempo: player.tempo,
       semitones: player.semitones,
@@ -51,7 +53,7 @@ export function createBand({ player, metronome, current, open, onNotes, $ }) {
   function publish() { net.send(snapshot()); }
 
   const commands = {
-    play: () => player.play(),
+    play: () => metronome.play(),
     pause: () => player.pause(),
     seek: (v) => player.seek(+v),
     tempo: (v) => player.setTempo(+v),
@@ -120,6 +122,8 @@ export function createBand({ player, metronome, current, open, onNotes, $ }) {
     document.querySelectorAll('#band-tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.kind === kind)));
     $('band-url').textContent = status.url?.replace(/\?ip=.*$/, '') || 'No LAN address found. Connect this computer to the band Wi-Fi (sharing is off with --no-share).';
     $('band-lock').checked = !!status.locked;
+    $('stage-lock').setAttribute('aria-pressed', String(!!status.locked));
+    $('stage-lock').textContent = status.locked ? 'Stage locked' : 'Stage lock';
     if (document.activeElement !== $('band-name')) $('band-name').value = status.name || '';
     const list = $('band-clients');
     list.replaceChildren(...status.clients.map((c) => {
@@ -148,10 +152,15 @@ export function createBand({ player, metronome, current, open, onNotes, $ }) {
   $('band-btn').addEventListener('click', () => { render(); $('band').showModal(); });
   $('band-close').addEventListener('click', () => $('band').close());
   $('band-out').addEventListener('change', (e) => net.send({ t: 'admin', speaker: e.target.value === '' ? null : +e.target.value }));
-  $('band-lock').addEventListener('change', (e) => {
-    localStorage.setItem(LS, JSON.stringify({ ...saved(), locked: e.target.checked }));
-    net.send({ t: 'admin', locked: e.target.checked });
-  });
+  async function lock(locked) {
+    try {
+      await post({ locked });
+      if (status.locked === locked) localStorage.setItem(LS, JSON.stringify({ ...saved(), locked }));
+    } catch { note('Could not change stage lock'); }
+    render();
+  }
+  $('band-lock').addEventListener('change', (e) => lock(e.target.checked));
+  $('stage-lock').onclick = () => lock(!status.locked);
   $('band-pin').addEventListener('change', (e) => {
     const token = e.target.value.trim();
     localStorage.setItem(LS, JSON.stringify({ ...saved(), token }));

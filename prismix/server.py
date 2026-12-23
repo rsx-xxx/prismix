@@ -297,6 +297,9 @@ def create_app() -> FastAPI:
 
     def _finished(job) -> None:
         """A song another device asked for is ready (or failed): tell whoever is at the host, quietly."""
+        if (not job.error and job.kind in ("voices", "singers", "harmony")
+                and voices.status(job.video_id, job.model)["split"] and (cl := cloud.current())):
+            app.state.publisher.start(cl, job.video_id, job.model, kind="voices")
         if not job.by:
             return
         meta = None
@@ -352,7 +355,7 @@ def create_app() -> FastAPI:
             path = request.url.path
             if path == "/" and request.method == "GET":  # a bare https://prismix.local/ is the phone page
                 return RedirectResponse("/remote", status_code=307)
-            if path.startswith("/api/band") or (request.method not in ("GET", "HEAD", "OPTIONS") and not PLAYLIST_EDIT.match(path)):
+            if path.startswith("/api/band") or (request.method not in ("GET", "HEAD", "OPTIONS") and (band.locked or not PLAYLIST_EDIT.match(path))):
                 return Response("Read-only for remote clients", status_code=403)
             if band.token and (path.startswith("/api/") or path.startswith("/media/")):
                 given = request.headers.get("x-band-token") or request.query_params.get("k")
@@ -456,8 +459,10 @@ def create_app() -> FastAPI:
         return {"url": GET_APP_URL, "qr": band_qr(GET_APP_URL)}
 
     @app.post("/api/band")
-    def band_config(body: BandConfig):
+    async def band_config(body: BandConfig):
         band.configure(token=body.token, locked=body.locked)
+        if body.locked is not None:
+            await band.roster()
         if body.name is not None:
             lan.set_display_name(body.name)
         return band_status()
@@ -627,7 +632,7 @@ def create_app() -> FastAPI:
     def cloud_index(request: Request):
         cl = cloud_for(request)
         try:
-            return {"songs": cl.index()}
+            return {"songs": cloud.voice_updates(cl, cl.index())}
         except cloud.CloudError as e:
             raise HTTPException(e.status, str(e)) from None
         finally:
@@ -674,6 +679,14 @@ def create_app() -> FastAPI:
             cl.close()
             raise HTTPException(404, "That song is not processed yet")
         return {"job": app.state.publisher.start(cl, req.video_id, req.model)}
+
+    @app.post("/api/cloud/voices")
+    def cloud_voices(req: CloudPublish, request: Request):
+        if req.model not in MODELS or not library.VIDEO_ID_RE.fullmatch(req.video_id):
+            raise HTTPException(404, "Not found")
+        if jobs.active(req.video_id):
+            raise HTTPException(409, "This song is still being processed.")
+        return {"job": app.state.publisher.start(cloud_for(request), req.video_id, req.model, kind="voices")}
 
     @app.post("/api/cloud/download")
     def cloud_download(req: CloudDownload, request: Request):

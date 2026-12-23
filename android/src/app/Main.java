@@ -148,6 +148,7 @@ public class Main extends Activity {
         web.setBackgroundColor(Color.parseColor(BG));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
+        s.setUseWideViewPort(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
@@ -158,7 +159,11 @@ public class Main extends Activity {
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER_HORIZONTAL);
-        panel.setPadding(dp(28), dp(96), dp(28), dp(28));
+        // Limit the connection form width on tablets, including after rotation or multi-window resizing.
+        panel.addOnLayoutChangeListener((v, l, t, r, bottom, ol, ot, oright, ob) -> {
+            int inset = Math.max(dp(28), (r - l - dp(520)) / 2);
+            if (v.getPaddingLeft() != inset) v.setPadding(inset, dp(96), inset, dp(28));
+        });
         panel.setBackgroundColor(Color.parseColor(BG));
 
         scroll = new ScrollView(this);

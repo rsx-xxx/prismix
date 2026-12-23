@@ -175,6 +175,7 @@
       <section class="group" id="metro-grp">
         <h3>Metronome</h3>
         <label class="row-between">Sound <select id="metro-sound" class="search" aria-label="Click sound" style="width:auto"><option value="click">Click</option><option value="wood">Wood</option><option value="beep">Beep</option></select></label>
+        <label class="switch"><input type="checkbox" id="metro-countin"><span class="track"></span><span class="lbl">One count-in bar at song start</span></label>
         <label class="switch"><input type="checkbox" id="metro-accent"><span class="track"></span><span class="lbl">Accent the first beat of each bar</span></label>
         <label class="switch"><input type="checkbox" id="metro-sub"><span class="track"></span><span class="lbl">Click the half beats too</span></label>
         <p id="metro-note" class="hint"></p>
@@ -193,6 +194,10 @@
   <dialog id="sheet">
     <div class="sheet-bar"><h2>Controls</h2><button id="sheet-close" class="icon" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
     <div class="sheet-body">
+      <section class="group">
+        <button id="touch-lock" type="button" class="btn wide">Lock this screen</button>
+        <p class="hint">Keep playing and following the song. Hold the unlock button for 1.5 seconds to use controls again.</p>
+      </section>
       <section class="group" id="setup" hidden>
         <h3>Setup</h3>
         <p class="hint" id="setup-note">Prismix needs a few things allowed on this phone.</p>

@@ -149,8 +149,8 @@ registerProcessor('prismix-metronome', MetronomeProcessor);
 export function createMetronome({ player: first = null, $, ui = true, onChange, onBeat }) {
   let player = first;
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-  const st = { on: !!saved.on, vol: Number.isFinite(saved.vol) ? saved.vol : 0.35, sound: SOUNDS[saved.sound] ? saved.sound : 'click', accent: saved.accent !== false, sub: !!saved.sub, countIn: !!saved.countIn };
-  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage blocked */ } };
+  const st = { on: !!saved.on, vol: Number.isFinite(saved.vol) ? saved.vol : 0.35, sound: SOUNDS[saved.sound] ? saved.sound : 'click', accent: saved.accent !== false, sub: !!saved.sub, countIn: saved.countInAtStart !== false };
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...st, countInAtStart: st.countIn })); } catch { /* storage blocked */ } };
   let structure = null;
   let node = null; // the worklet node of the current audio context
   let nodeCtx = null;
@@ -161,6 +161,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
   let countNodes = [];
   let countTimers = [];
   let counting = false;
+  let countGrid = null;
 
   const btn = ui ? $('metro-btn') : null;
   const level = () => st.vol * st.vol * 2.6; // perceptual taper, with headroom: the worklet soft-clips what goes past full scale
@@ -243,7 +244,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
     const ready = !!structure?.beats?.length;
     announce();
     if (!ui) return;
-    btn.disabled = !ready;
+    btn.disabled = !player?.ctx;
     btn.setAttribute('aria-pressed', String((st.on || st.countIn) && ready));
     btn.title = ready ? 'Metronome: clicks on the song\'s own beats' : 'Metronome: analyse the song first';
     $('metro-on').setAttribute('aria-pressed', String(st.on));
@@ -255,7 +256,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
     const ci = $('metro-countin');
     if (ci) ci.checked = st.countIn;
     const bpm = structure?.bpm ? Math.round(structure.bpm * player.tempo) : 0;
-    $('metro-info').textContent = ready ? `${bpm} BPM · ${structure.timeSig?.[0] || 4}/${structure.timeSig?.[1] || 4} · follows the song, its tempo changes and your speed` : 'Open an analysed song to use it.';
+    $('metro-info').textContent = ready ? `${bpm} BPM · ${structure.timeSig?.[0] || 4}/${structure.timeSig?.[1] || 4} · follows the song, its tempo changes and your speed` : 'Without a beat grid the count-in uses 4/4 at 120 BPM.';
   }
 
   const change = (patch) => { Object.assign(st, patch); store(); if ('sub' in patch) sendList(); node?.port.postMessage({ cfg: cfg() }); sync(); };
@@ -292,22 +293,27 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
     return dt / (player?.tempo || 1);
   }
 
-  async function playWithCountIn() {
+  async function playWithCountIn(shared = null) {
     if (!player?.ctx || player.playing) return;
-    if (!st.countIn || !structure?.beats?.length) { await player.play(); return; }
+    const replay = player.position >= player.duration - 0.05 && !player.loop?.a;
+    if (!shared && (!st.countIn || (player.position > 0.01 && !replay))) { await player.play(); return; }
     cancelCountIn();
     const ctx = player.ctx;
     if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
     if (player.ctx !== ctx || player.playing) return;
-    const n = structure.timeSig?.[0] || 4;
-    const dt = beatPeriod();
-    const t0 = ctx.currentTime + 0.08;
+    const meter = Number(shared?.beats ?? structure?.timeSig?.[0]);
+    const n = Number.isInteger(meter) && meter > 0 && meter <= 32 ? meter : 4;
+    const period = shared?.period ?? beatPeriod();
+    const dt = Number.isFinite(period) && period > 0 && period <= 10 ? period : 0.5;
+    const t0 = shared ? ctx.currentTime + shared.remaining - n * dt : ctx.currentTime + 0.15;
+    countGrid = { beats: n, period: dt };
     const snd = SOUNDS[st.sound] || SOUNDS.click;
     const vol = Math.min(0.85, Math.max(0.08, level()));
     counting = true;
     const pb = ui ? $('play') : null;
     for (let k = 0; k < n; k++) {
       const when = t0 + k * dt;
+      if (when < ctx.currentTime) continue;
       const strong = k === 0 && st.accent;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -335,7 +341,8 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
       countTimers = [];
       if (pb) { pb.classList.remove('counting'); pb.removeAttribute('data-count'); }
     }, Math.max(0, (endAt - ctx.currentTime) * 1000)));
-    await player.play({ at: endAt });
+    try { await player.play({ at: endAt }); }
+    finally { if (!player.playing) cancelCountIn(); }
   }
 
   function toggle() {
@@ -370,6 +377,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
     },
     toggle,
     play: playWithCountIn,
+    countGrid: () => counting ? countGrid : null,
     cancelCountIn,
     state: () => ({ ...st, ready: !!structure?.beats?.length }),
     /** Change any of on, vol (0..1), sound, accent, sub, countIn; anything else or out of range is ignored. */

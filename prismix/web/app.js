@@ -1,3 +1,4 @@
+import { touchLock } from './touch-lock.js';
 import { StemPlayer } from './player.js';
 import { createRehearse } from './rehearse.js';
 import { createPlaylists } from './playlists.js';
@@ -752,7 +753,7 @@ function paintMini() {
   $('mini-time').textContent = `${fmt(player.position)} / ${fmt(player.duration)}`;
   $('mini-bar').style.width = `${Math.min(100, (player.position / Math.max(player.duration, 1)) * 100)}%`;
 }
-$('mini-play').addEventListener('click', () => { player.toggle(); paintMini(); });
+$('mini-play').addEventListener('click', () => { metronome.toggle(); paintMini(); });
 $('mini-close').addEventListener('click', () => { player.dispose(); state.current = null; clearAccent(); endBackground(); });
 
 // Phones: drag the grip at the top of the player down to leave it (the song keeps playing in the mini player).
@@ -1843,6 +1844,7 @@ const stickers = createNotes({
   roots: () => [$('ly-body'), $('sc-body'), $('tabview')],
   button: $('nt-toggle'),
 });
+touchLock($('touch-lock'));
 const band = createBand({ player, metronome, current: () => state.current, onNotes: (m) => stickers.onMessage(m), $ });
 createOutput({ player, band, $ });
 for (const nav of [$('botnav'), $('sidebar')]) {
@@ -1868,7 +1870,7 @@ player.addEventListener('state', () => { if (player.playing) cloud.stop(); });
 const queue = createQueue({ $, api, notice: (m, k) => notice(m, k) });
 // Media keys, Now Playing and the Windows media overlay drive the studio player.
 const media = createMedia({
-  play: () => player.play(),
+  play: () => metronome.play(),
   pause: () => player.pause(),
   seek: (s) => player.seek(s),
   step: (d) => player.seek(Math.max(0, player.position + d)),

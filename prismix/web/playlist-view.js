@@ -76,11 +76,11 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
       await load();
       const p = find(id);
       if (!p) throw new Error('Playlist no longer available.');
-      const { done, unavailable, errors } = await cloudDown(p.items, (n, total) => {
+      const { done, updated, unavailable, errors } = await cloudDown(p.items, (n, total) => {
         downloading.label = `Syncing ${n}/${total}…`;
         if (current === id) paintDownload(p);
       });
-      const result = [done ? `Added ${done} song${done === 1 ? '' : 's'} from “${p.name}” to your library` : '', unavailable ? `${unavailable} unavailable in the cloud` : '',
+      const result = [updated ? `Synced vocal parts for ${updated} song${updated === 1 ? '' : 's'}` : '', done ? `Added ${done} song${done === 1 ? '' : 's'} from “${p.name}” to your library` : '', unavailable ? `${unavailable} unavailable in the cloud` : '',
         errors.length ? `${errors.length} failed. ${errors[0]}` : ''].filter(Boolean);
       notice(result.join(' · ') || 'All playlist songs are already on this computer.', errors.length ? 'error' : unavailable ? 'info' : 'ok');
     } catch (e) { notice(e.message); }

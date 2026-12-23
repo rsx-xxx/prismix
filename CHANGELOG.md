@@ -2,6 +2,14 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.104.0
+
+- Upcoming chords show their names without a bar countdown on each chord.
+- Vocal splits sync with songs already in the cloud. Use Sync with cloud to pick up the new parts on another computer.
+- Starting from the beginning now gives one bar of clicks by default. Resuming skips the count-in. Without a beat grid, the fallback is 4/4 at 120 BPM.
+- Stage lock protects playback from connected controllers. Lock this screen blocks accidental touches on an individual device. Hold for 1.5 seconds to unlock.
+- Android tablets automatically show the library beside the player when space allows and adapt on rotation or window resizing.
+
 ## 0.103.1
 
 Fingering stays beside the lyrics and chords on narrower desktop windows. Ctrl+Minus (Cmd+Minus on Mac) now goes down to 40%. Prismix includes a Cyrillic font for Russian text.

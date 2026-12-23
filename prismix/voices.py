@@ -67,6 +67,25 @@ def unload() -> None:
     _load.cache_clear()
 
 
+def duet_parts(names):
+    return any(set(pair) <= set(names) for pair in (("vocals_male", "vocals_female"), ("vocals_low", "vocals_high")))
+
+
+def whole_vocals(video_id: str, model: str):
+    """A cloud copy can carry AAC vocals or only the two separated parts."""
+    folder = library.model_dir(video_id, model)
+    for name in ("vocals.flac", "vocals.m4a"):
+        if (folder / name).is_file():
+            return pipeline.decode(folder / name)
+    meta = library.read_meta(video_id, model) or {}
+    parts = [s for s in meta.get("stems", []) if is_voice(s["name"])]
+    if len(parts) != 2:
+        raise VoicesError("This track has no vocal stem")
+    a, b = [pipeline.decode(folder / s["file"]) for s in parts]
+    n = min(a.shape[1], b.shape[1])
+    return a[:, :n] + b[:, :n]
+
+
 def status(video_id: str, model: str) -> dict:
     """{"hasVocals", "split", "singers"} of a processed track: whether there is a vocal stem to split, whether it already is, and
     whether the split is by singer (a duet) rather than lead and backing."""
@@ -74,7 +93,7 @@ def status(video_id: str, model: str) -> dict:
     names = [s["name"] for s in (meta or {}).get("stems", [])]
     return {"hasVocals": "vocals" in names or is_split(names), "split": is_split(names),
             "oneSinger": ((meta or {}).get("voices") or {}).get("checked", 0) >= SINGERS_VERSION,
-            "singers": ((meta or {}).get("voices") or {}).get("v", 1) >= SINGERS_VERSION and bool(((meta or {}).get("voices") or {}).get("singers"))}
+            "singers": duet_parts(names) or (((meta or {}).get("voices") or {}).get("v", 1) >= SINGERS_VERSION and bool(((meta or {}).get("voices") or {}).get("singers")))}
 
 
 def separate(vocals: np.ndarray, report: pipeline.Report) -> tuple[np.ndarray, np.ndarray]:
@@ -116,16 +135,18 @@ def split(video_id: str, model: str, report: pipeline.Report = lambda *_: None, 
         if is_split(names) and not force:
             return meta
         mdir = library.model_dir(video_id, model)
-        if not (mdir / "vocals.flac").is_file():
-            raise VoicesError("This track has no vocal stem")
-        vocals = pipeline.decode(mdir / "vocals.flac")
+        vocals = whole_vocals(video_id, model)
+        whole = "vocals.flac" if (mdir / "vocals.flac").is_file() else "vocals.m4a"
+        if not (mdir / whole).is_file():
+            whole = "vocals.flac"
+            pipeline.encode_flac(vocals, mdir / whole)
         lead, back = separate(vocals, report)
         report("singers", 0.0, "Listening for who sings what")
         duet = singers.split(lead, back)
         rms = float(np.sqrt(np.mean(vocals ** 2))) or 1.0
         if duet:
             parts = dict(zip(duet["names"], duet["stems"], strict=True))
-            note = {"whole": "vocals.flac", "model": REPO, "singers": duet["names"], "pitch": duet["pitch"], "v": SINGERS_VERSION}
+            note = {"whole": whole, "model": REPO, "singers": duet["names"], "pitch": duet["pitch"], "v": SINGERS_VERSION}
         else:
             if is_split(names):  # remember the answer, so the song is not offered the same check again
                 meta["voices"] = {**(meta.get("voices") or {}), "checked": SINGERS_VERSION}
@@ -134,7 +155,7 @@ def split(video_id: str, model: str, report: pipeline.Report = lambda *_: None, 
             if pipeline.is_empty(back, rms):
                 raise VoicesError("No backing voices were heard: this track's vocals are a single voice")
             parts = {LEAD: lead, BACK: back}
-            note = {"whole": "vocals.flac", "model": REPO}
+            note = {"whole": whole, "model": REPO}
         scale = max(max(float(np.abs(x).max()) for x in parts.values()), 1e-6)
         entries = []
         for name, samples in parts.items():

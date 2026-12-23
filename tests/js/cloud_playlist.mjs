@@ -31,5 +31,5 @@ const result = await cloud.downloadMany(
 );
 assert.deepEqual(downloads, ['first', 'broken', 'last']);
 assert.deepEqual(progress, [[1, 3], [2, 3], [3, 3]]);
-assert.deepEqual(result, { done: 2, unavailable: 1, errors: ['broken: offline'] });
+assert.deepEqual(result, { done: 2, updated: 0, unavailable: 1, errors: ['broken: offline'] });
 assert.equal(refreshed, 1);

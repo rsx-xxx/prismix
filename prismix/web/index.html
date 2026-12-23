@@ -266,6 +266,7 @@
         <button class="icon-btn" id="pl-next" aria-label="Next song in playlist" title="Next song" hidden>
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M18 5v14M5 5l10 7-10 7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
+        <button type="button" class="btn small" id="stage-lock" aria-pressed="false" title="Block playback changes from all connected devices">Stage lock</button>
         <div class="time"><b id="t-now">0:00</b><span id="t-total">0:00</span></div>
         <div class="where" id="where" aria-live="off"></div>
       </div>
@@ -310,7 +311,7 @@
           <label class="metro-row">Sound <select id="metro-sound" aria-label="Click sound"><option value="click">Click</option><option value="wood">Wood</option><option value="beep">Beep</option></select></label>
           <label class="metro-row"><input id="metro-accent" type="checkbox" checked> Accent the first beat of each bar</label>
           <label class="metro-row"><input id="metro-sub" type="checkbox"> Click the half beats too</label>
-          <label class="metro-row"><input id="metro-countin" type="checkbox"> Count-in bar before play</label>
+          <label class="metro-row"><input id="metro-countin" type="checkbox"> One count-in bar at song start</label>
           <p class="muted" id="metro-info"></p>
         </div>
       </div>
@@ -554,7 +555,8 @@
       <p id="band-url" class="band-url"></p>
       <label class="band-row">Sound plays on <select id="band-out"></select></label>
       <label class="band-row">Name on phones <input id="band-name" type="text" maxlength="40" placeholder="This computer"></label>
-      <label class="band-row"><input type="checkbox" id="band-lock"> Lock phones to view only</label>
+      <button type="button" class="btn small" id="touch-lock">Lock this screen</button>
+      <label class="band-row"><input type="checkbox" id="band-lock"> Performance lock · only this computer controls playback</label>
       <label class="band-row">PIN <input id="band-pin" type="text" inputmode="numeric" maxlength="12" placeholder="none"></label>
       <ul id="band-clients" class="band-clients"></ul>
     </div>
