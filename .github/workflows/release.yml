@@ -3,6 +3,7 @@ name: Build & Release
 on:
   push:
     tags:
+      - 'desktop-v*'  # signed patch only, for compatible desktop runtimes
       - 'v*'          # versioned GitHub Release: git tag v1.0.0 && git push --tags
   workflow_dispatch:   # manual build
 
@@ -11,7 +12,7 @@ permissions:
 
 # A newer tag supersedes a build that is still running: stop the old one instead of finishing a release nobody will use.
 concurrency:
-  group: build-and-release
+  group: ${{ startsWith(github.ref, 'refs/tags/desktop-v') && 'desktop-patch' || 'build-and-release' }}
   cancel-in-progress: true
 
 env:
@@ -26,9 +27,17 @@ jobs:
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run pytest -q
+      - run: node tests/js/cloud_playlist.mjs
+
+  windows-download:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --frozen pytest -q tests/test_cloud.py -k download
 
   patch:
-    needs: test
+    needs: [test, windows-download]
     runs-on: ubuntu-latest
     outputs:
       runtime: ${{ steps.package.outputs.runtime }}
@@ -47,16 +56,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          compgen -G 'build/*.patch' > /dev/null || exit 0
-          tag="desktop-$GITHUB_REF_NAME"
+          if ! compgen -G 'build/*.patch' > /dev/null; then
+            [[ "$GITHUB_REF_NAME" != desktop-v* ]] || exit 1
+            exit 0
+          fi
+          version="${GITHUB_REF_NAME#desktop-v}"
+          version="${version#v}"
+          tag="desktop-v$version"
+          awk -v v="$version" '/^## /{on=($2==v)} on&&!/^## /' CHANGELOG.md > patch-notes.md
+          echo "For a new installation use the latest full release." >> patch-notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" build/*.patch --clobber
           else
             gh release create "$tag" build/*.patch --target "$GITHUB_SHA" --prerelease --latest=false \
-              --title "Desktop patch $GITHUB_REF_NAME" --notes "For the Prismix desktop updater. For a new installation use the full release."
+              --title "Desktop patch v$version" --notes-file patch-notes.md
           fi
 
   build-windows:
+    if: "!startsWith(github.ref, 'refs/tags/desktop-v')"
     needs: patch
     runs-on: windows-latest
     permissions:
@@ -130,6 +147,7 @@ jobs:
           path: dist/Prismix-Setup.exe
 
   build-mac:
+    if: "!startsWith(github.ref, 'refs/tags/desktop-v')"
     needs: patch
     # Not macos-latest (and macos-14 is no longer offered): its Apple Silicon pool is often out of capacity and the job is cancelled after 15 minutes without ever starting.
     runs-on: macos-15   # Apple Silicon
@@ -170,6 +188,7 @@ jobs:
           path: dist/Prismix.dmg
 
   build-android:
+    if: "!startsWith(github.ref, 'refs/tags/desktop-v')"
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -196,6 +215,7 @@ jobs:
           path: android/build/Prismix.apk
 
   build-ios:
+    if: "!startsWith(github.ref, 'refs/tags/desktop-v')"
     # Unsigned IPA: AltStore / SideStore / Sideloadly sign it on the phone with the installer's free Apple ID.
     needs: test
     # Not macos-latest: the Apple Silicon pool is often out of capacity and the job then never starts. swiftc cross-builds the arm64 iOS app from an Intel runner just the same.

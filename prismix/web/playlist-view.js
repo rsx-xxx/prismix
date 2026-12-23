@@ -15,7 +15,7 @@ const SONG = 'application/x-prismix-song';
 const itemOf = (s) => ({ id: s.id, title: s.title, channel: s.channel, duration: s.duration });
 const art = (img, id, eager = false) => paintCover(img, id, { eager });
 
-export function createPlaylistView({ api, library, open, notice, quality, cloudMark, cloudUp, cloudHas, cloudOn }) {
+export function createPlaylistView({ api, library, open, notice, quality, cloudMark, cloudUp, cloudDown, cloudHas, cloudOn }) {
   let lists = [];
   let timer = null;
   let current = null; // id of the playlist page that is showing
@@ -58,7 +58,40 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     if (gone) return el('span', { className: 'pl-sync offline', textContent: `☁ ${gone} not split yet`, title: 'Split these songs first; then they can go to the band cloud.' });
     return SYNC[sync] ? el('span', { className: `pl-sync ${sync}`, textContent: SYNC[sync][0], title: SYNC[sync][1] }) : '';
   };
+  let downloading = null;
+  const download = $('pp-download');
+  const paintDownload = (p) => {
+    download.hidden = !cloudOn?.() || !p.items.length;
+    download.disabled = !!downloading;
+    const count = p.items.filter((item) => !lib(item.id) && cloudHas(item.id)).length;
+    download.textContent = downloading?.id === p.id ? downloading.label : count ? `Download playlist (${count})` : 'Download playlist';
+  };
+  download.addEventListener('click', async () => {
+    const id = current;
+    if (!id || downloading || !find(id)) return;
+    downloading = { id, label: 'Checking playlist…' };
+    paintDownload(find(id));
+    try {
+      await api('/api/cloud/playlists/sync', { method: 'POST' });
+      await load();
+      const p = find(id);
+      if (!p) throw new Error('Playlist no longer available.');
+      const { done, unavailable, errors } = await cloudDown(p.items, (n, total) => {
+        downloading.label = `Downloading ${n}/${total}…`;
+        if (current === id) paintDownload(p);
+      });
+      const result = [done ? `Downloaded ${done} from “${p.name}”` : '', unavailable ? `${unavailable} unavailable in the cloud` : '',
+        errors.length ? `${errors.length} failed. ${errors[0]}` : ''].filter(Boolean);
+      notice(result.join(' · ') || 'All playlist songs are already on this computer.', errors.length ? 'error' : unavailable ? 'info' : 'ok');
+    } catch (e) { notice(e.message); }
+    finally {
+      downloading = null;
+      if (current && find(current)) show(current);
+    }
+  });
+
   const paintCloud = (p) => {
+    paintDownload(p);
     let box = $('pp-cloud');
     if (!box) { box = el('span', { id: 'pp-cloud' }); $('pp-count').after(box); }
     box.replaceChildren(...[cloudChip(p)].filter(Boolean));

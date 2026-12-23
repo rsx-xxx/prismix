@@ -115,6 +115,7 @@ const plview = createPlaylistView({
   api, library: () => state.library, notice: (m, k) => notice(m, k), quality: () => $('quality').value,
   open: (id, plId) => openFrom(id, plId),
   cloudMark: (id) => cloud.mark(id),
+  cloudDown: (items, progress) => cloud.downloadMany(items, progress),
   cloudUp: (ids) => cloud.publishMany(ids),
   cloudHas: (id) => cloud.has(id),
   cloudOn: () => cloud.signedIn,

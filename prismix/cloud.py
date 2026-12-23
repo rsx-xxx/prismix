@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -312,6 +313,17 @@ def _fetch(cloud: Cloud, song_id: str, entry: dict, dest) -> None:
         raise CloudError(f"{entry['path']} arrived damaged, try again", 502)
 
 
+def _move(src: Path, dest: Path) -> None:
+    """Windows scanners can briefly hold a file open after a download or decode."""
+    for delay in (0.1, 0.25, 0.5, 1.0):
+        try:
+            src.replace(dest)
+            return
+        except PermissionError:
+            time.sleep(delay)
+    src.replace(dest)
+
+
 def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None) -> dict:
     """Fetch a committed song and lay it out like a locally processed one, so it opens in the full studio.
     The phone-sized AAC stems stand in for the lossless ones; nothing needs processing on this computer."""
@@ -319,8 +331,12 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
     if not manifest:
         raise CloudError("That song is not in the cloud", 404)
     model = manifest.get("model") if manifest.get("model") in MODELS else DEFAULT_MODEL
-    if library.video_dir(song_id).exists():  # already in the library under any model: never overwritten or merged
-        return {"id": song_id, "model": model}
+    final = library.video_dir(song_id)
+    local = library.read_info(song_id) or {}
+    if local.get("id") == song_id:
+        for existing in MODELS:
+            if (library.read_meta(song_id, existing) or {}).get("stems"):
+                return {"id": song_id, "model": existing}
     files = {f["path"]: f for f in manifest.get("files", []) if valid_path(f.get("path", "")) and isinstance(f.get("sha256"), str)}
     names = [n for n in manifest.get("stems", []) if PART_RE.match(n)]
     # A single-stem song has only its mix, which is then the one stem.
@@ -328,44 +344,57 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
     if any(rel not in files for _, rel in parts):
         raise CloudError("The cloud copy of this song is incomplete", 502)
 
-    tmp = LIBRARY_DIR / f"{song_id}.partial"  # not a video id, so the library list never shows it
-    shutil.rmtree(tmp, ignore_errors=True)
+    LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f"{song_id}-", suffix=".partial", dir=LIBRARY_DIR))
     try:
-        wanted = [rel for _, rel in parts] + [r for r in ("cover.jpg", "structure.json", "lyrics.json", "tab.json") if r in files]
-        for i, rel in enumerate(wanted):
-            progress(rel, i, len(wanted))
-            _fetch(cloud, song_id, files[rel], tmp / "files" / rel)
-        progress("finish", len(wanted), len(wanted))
-        src = tmp / "files"
         mdir = tmp / model
-        mdir.mkdir(parents=True)
-        samples = {}
-        for name, rel in parts:
-            (src / rel).replace(mdir / f"{name}.m4a")
-            samples[name] = pipeline.decode(mdir / f"{name}.m4a")
-        scale = max(float(abs(s).max()) for s in samples.values()) or 1.0
-        entries = [{"name": n, "file": f"{n}.m4a", "peaks": [int(round(float(v) * 255)) for v in pipeline.peaks(s) / scale],
+        wanted = [(rel, mdir / f"{name}.m4a") for name, rel in parts]
+        wanted.extend((rel, tmp / name) for rel, name in (
+            ("cover.jpg", "thumb.jpg"), ("structure.json", "structure.json"),
+            ("lyrics.json", "lyrics.json"), ("tab.json", "tabdata.json")) if rel in files)
+        for i, (rel, dest) in enumerate(wanted):
+            progress(rel, i, len(wanted))
+            _fetch(cloud, song_id, files[rel], dest)
+        progress("finish", len(wanted), len(wanted))
+        # Retain only the waveform for each stem, not six full stereo PCM buffers.
+        waves = {}
+        scale = 0.0
+        duration = float(manifest.get("duration") or 0)
+        for name, _ in parts:
+            samples = pipeline.decode(mdir / f"{name}.m4a")
+            duration = duration or len(samples[0]) / SAMPLE_RATE
+            scale = max(scale, float(abs(samples).max()))
+            waves[name] = pipeline.peaks(samples)
+            del samples
+        entries = [{"name": n, "file": f"{n}.m4a", "peaks": [int(round(float(v) * 255)) for v in wave / (scale or 1.0)],
                     **({"recorded": True, "label": recordings.label_of(n)} if recordings.is_recorded(n) else {})}
-                   for n, s in samples.items()]
-        duration = float(manifest.get("duration") or 0) or len(next(iter(samples.values()))[0]) / SAMPLE_RATE
+                   for n, wave in waves.items()]
         info = {"id": song_id, "title": library.clean_title(manifest.get("title") or song_id), "channel": library.clean_channel(manifest.get("artist") or ""),
                 "duration": duration, "added": int(time.time()), "fromCloud": True}
-        for rel, name in (("cover.jpg", "thumb.jpg"), ("structure.json", "structure.json"), ("lyrics.json", "lyrics.json"), ("tab.json", "tabdata.json")):
-            if (src / rel).is_file():
-                (src / rel).replace(tmp / name)
-        shutil.rmtree(src)
-        (tmp / "info.json").write_text(json.dumps(info, ensure_ascii=False), "utf-8")
+        (tmp / "info.json").write_text(json.dumps({**info, **local, "id": song_id}, ensure_ascii=False), "utf-8")
         if setup := library.clean_setup(manifest.get("setup")):
             (tmp / "setup.json").write_text(json.dumps(setup), "utf-8")
         (mdir / "meta.json").write_text(json.dumps({**info, "model": model, "quality": manifest.get("quality"), "sampleRate": SAMPLE_RATE, "stems": entries}, ensure_ascii=False), "utf-8")
-        final = library.video_dir(song_id)
-        if final.exists():  # the song is already here under another model: keep what it has, add this model
+        if final.exists():
+            # Preserve local edits and sources. Publish metadata last so an interrupted
+            # repair cannot make a partially downloaded model look ready.
             for item in tmp.iterdir():
-                if not (final / item.name).exists():
-                    item.replace(final / item.name)
+                if item != mdir and item.name != "info.json" and not (final / item.name).exists():
+                    _move(item, final / item.name)
+            if local.get("id") != song_id:
+                _move(tmp / "info.json", final / "info.json")
+            target = final / model
+            if not target.exists():
+                _move(mdir, target)
+            elif not (library.read_meta(song_id, model) or {}).get("stems"):
+                for entry in entries:
+                    _move(mdir / entry["file"], target / entry["file"])
+                _move(mdir / "meta.json", target / "meta.json")
             shutil.rmtree(tmp, ignore_errors=True)
         else:
-            tmp.rename(final)
+            _move(tmp, final)
+        if (library.read_info(song_id) or {}).get("id") != song_id or not (library.read_meta(song_id, model) or {}).get("stems"):
+            raise CloudError("The downloaded song is missing library files. Try again.")
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -664,6 +693,7 @@ class Publisher:
         with self.lock:
             for jid, j in self.jobs.items():
                 if j["videoId"] == video_id and j["kind"] == kind and j["state"] == "running":
+                    cloud.close()
                     return jid
             self.jobs = {k: v for k, v in self.jobs.items() if v["state"] == "running" or time.time() - v["at"] < 600}
             jid = uuid.uuid4().hex[:12]
@@ -684,10 +714,17 @@ class Publisher:
             else:
                 job["result"] = publish(cloud, job["videoId"], job["model"], progress)
             job["state"] = "done"
-        except (CloudError, export.ExportError, ValueError) as e:
+        except (CloudError, export.ExportError, pipeline.PipelineError, ValueError) as e:
             job.update(state="error", error=str(e))
-        except Exception:  # noqa: BLE001 - never leave the page polling a job that died
-            job.update(state="error", error="Publishing failed")
+        except OSError as e:
+            logging.exception("Cloud %s failed for %s at %s", job["kind"], job["videoId"], job["step"])
+            action = "Download" if job["kind"] == "download" else "Upload"
+            code = getattr(e, "winerror", None) or e.errno
+            job.update(state="error", error=f"{action} failed at {job['step'] or 'manifest'}: {e.strerror or type(e).__name__}" + (f" ({code})" if code else ""))
+        except Exception as e:  # noqa: BLE001 - never leave the page polling a job that died
+            logging.exception("Cloud %s failed for %s at %s", job["kind"], job["videoId"], job["step"])
+            job.update(state="error", error="Publishing failed" if job["kind"] == "publish" else
+                       f"Download failed at {job['step'] or 'manifest'}: {type(e).__name__} (see prismix.log)")
         finally:
             job["at"] = time.time()
             cloud.close()

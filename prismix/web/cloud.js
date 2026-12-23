@@ -268,6 +268,36 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     return true;
   }
 
+  /** Download only missing members of the selected playlist, in playlist order. */
+  async function downloadMany(items, progress) {
+    if (state.syncing) throw new Error('A cloud sync is already running.');
+    if (!state.signedIn) throw new Error('Sign in to the band cloud first.');
+    state.syncing = true;
+    $('cloud-sync').disabled = true;
+    try {
+      const { songs } = await api('/api/cloud/index');
+      const available = new Set(songs.map((song) => song.id));
+      const missing = [...new Set(items.map((item) => item.id))].filter((id) => !lookup(id));
+      const ids = missing.filter((id) => available.has(id));
+      const errors = [];
+      let done = 0;
+      for (const [i, id] of ids.entries()) {
+        progress(i + 1, ids.length);
+        try {
+          await runJob('/api/cloud/download', { videoId: id }, () => {}, 500);
+          done++;
+        } catch (e) {
+          errors.push((items.find((item) => item.id === id)?.title || id) + ': ' + e.message);
+        }
+      }
+      return { done, unavailable: missing.length - ids.length, errors };
+    } finally {
+      state.syncing = false;
+      $('cloud-sync').disabled = false;
+      await onDownloaded?.();
+    }
+  }
+
   /** Uploads these library songs that the cloud lacks, one after another; resolves with how many went up. */
   async function publishMany(ids) {
     let sent = 0;
@@ -280,5 +310,5 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     return sent;
   }
 
-  return { refresh, stop: () => { if (state.playing) { stop(); render(); } }, publish, publishMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; }, get listening() { return !!state.playing && !audio.paused; } };
+  return { refresh, stop: () => { if (state.playing) { stop(); render(); } }, publish, publishMany, downloadMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; }, get listening() { return !!state.playing && !audio.paused; } };
 }

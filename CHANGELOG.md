@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.103.0
+
+Open a playlist and choose **Download playlist** to save just its missing songs from the band cloud. Prismix skips local songs and reports unavailable tracks.
+
+Cloud downloads now repair incomplete library folders, retry temporary Windows file locks and use less memory when building waveforms. Failed downloads show the error instead of reporting a publishing failure.
+
 ## 0.102.0
 
 Desktop builds can now install signed application updates on restart without replacing the bundled audio libraries. This first release requires the full installer. Runtime changes still use the normal installer.

@@ -55,7 +55,7 @@ def main():
     if not key:
         print("Patch signing disabled. Building full installers only.")
         return
-    if os.environ.get("GITHUB_REF_TYPE") == "tag" and os.environ["GITHUB_REF_NAME"] != "v" + version:
+    if os.environ.get("GITHUB_REF_TYPE") == "tag" and os.environ["GITHUB_REF_NAME"].removeprefix("desktop-") != "v" + version:
         raise ValueError("Tag and project version disagree")
     buf = BytesIO()
     with ZipFile(buf, "w", ZIP_DEFLATED) as z:

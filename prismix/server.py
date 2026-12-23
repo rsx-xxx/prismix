@@ -7,6 +7,7 @@ import logging
 import mimetypes
 import os
 import re
+import sys
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -680,6 +681,9 @@ def create_app() -> FastAPI:
         if not library.VIDEO_ID_RE.match(req.video_id):
             cl.close()
             raise HTTPException(404, "Not found")
+        if jobs.active(req.video_id):
+            cl.close()
+            raise HTTPException(409, "This song is being processed. Try downloading it when processing finishes.")
         return {"job": app.state.publisher.start(cl, req.video_id, kind="download")}
 
     @app.get("/api/cloud/publish/{job_id}")
@@ -716,7 +720,8 @@ def create_app() -> FastAPI:
 
     @app.get("/api/version")
     def app_version():
-        return {"version": __version__, "url": f"{REPO}/releases/tag/v{__version__}"}
+        tag = "desktop-v" if getattr(sys, "prismix_version", None) else "v"
+        return {"version": __version__, "url": f"{REPO}/releases/tag/{tag}{__version__}"}
 
     @app.get("/api/update")
     def update_info():

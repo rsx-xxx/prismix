@@ -1,5 +1,6 @@
 import hashlib
 import json
+import subprocess
 import threading
 import time
 
@@ -311,6 +312,7 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, "CRED_FILE", tmp_path / "cred.json")
     monkeypatch.setattr(library, "LIBRARY_DIR", tmp_path / "lib")
     monkeypatch.setattr(server, "LIBRARY_DIR", tmp_path / "lib")
+    monkeypatch.setattr(cloud, "LIBRARY_DIR", tmp_path / "lib")
     fake = FakeCloud()
     real = cloud.Cloud
     monkeypatch.setattr(cloud, "Cloud", lambda url, token, **kw: real(url, token, transport=httpx.MockTransport(fake)))
@@ -412,21 +414,88 @@ def test_download_rejects_a_corrupt_file(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
 
 
+def test_download_endpoint_reaches_library_after_retry(api, monkeypatch):
+    import numpy as np
+
+    api.post("/api/cloud/login", json={"link": LINK})
+    _committed(api.fake)
+
+    def run():
+        job = api.post("/api/cloud/download", json={"videoId": VID}).json()["job"]
+        for _ in range(100):
+            status = api.get(f"/api/cloud/publish/{job}").json()
+            if status["state"] != "running":
+                return status
+            time.sleep(0.02)
+        pytest.fail("download did not finish")
+
+    def fail(path):
+        raise cloud.pipeline.PipelineError("Could not decode the downloaded audio")
+
+    monkeypatch.setattr(cloud.pipeline, "decode", fail)
+    assert run()["error"] == "Could not decode the downloaded audio"
+    assert not api.get("/api/library").json()
+    monkeypatch.setattr(cloud.pipeline, "decode", lambda path: np.ones((2, 4410), dtype="float32"))
+    assert run()["state"] == "done"
+    assert [item["id"] for item in api.get("/api/library").json()] == [VID]
+
+
 def test_download_endpoint_validates_id(api):
     api.post("/api/cloud/login", json={"link": LINK})
     assert api.post("/api/cloud/download", json={"video_id": "../x"}).status_code in (404, 422)
 
 
 def test_download_never_touches_a_song_already_in_the_library(tmp_path, monkeypatch):
-    monkeypatch.setattr(library, "LIBRARY_DIR", tmp_path)
+    seed_song(tmp_path, monkeypatch)
     monkeypatch.setattr(cloud, "LIBRARY_DIR", tmp_path)
-    (tmp_path / VID).mkdir()
-    (tmp_path / VID / "info.json").write_text('{"title": "mine"}')
     fake = FakeCloud()
     _committed(fake)
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
     cloud.download(cloud_for(fake), VID)
-    assert (tmp_path / VID / "info.json").read_text() == '{"title": "mine"}'
-    assert sorted(p.name for p in (tmp_path / VID).iterdir()) == ["info.json"]
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+def test_download_repairs_partial_library_with_real_aac(tmp_path, monkeypatch):
+    root = tmp_path / "Моя музыка"
+    monkeypatch.setattr(library, "LIBRARY_DIR", root)
+    monkeypatch.setattr(cloud, "LIBRARY_DIR", root)
+    folder = root / VID
+    model = folder / cloud.DEFAULT_MODEL
+    model.mkdir(parents=True)
+    (folder / "info.json").write_text('{"title":"Моя песня"}', "utf-8")
+    (folder / "source.wav").write_bytes(b"keep")
+    (model / "meta.json").write_text('{"stems":[{"file":"missing.m4a"}]}')
+    fake = FakeCloud()
+    _committed(fake)
+    audio = tmp_path / "tone.m4a"
+    subprocess.run([cloud.pipeline.ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i",
+                    "sine=frequency=440:duration=0.1", "-c:a", "aac", str(audio)], check=True)
+    for entry in fake.committed["files"]:
+        fake.files[entry["path"]] = audio.read_bytes()
+        entry["sha256"] = cloud.sha256(audio.read_bytes())
+    cloud.download(cloud_for(fake), VID)
+    song, = library.list_library()
+    assert song["id"] == VID and song["title"] == "Моя песня"
+    assert (folder / "source.wav").read_bytes() == b"keep"
+    assert max(library.read_meta(VID, cloud.DEFAULT_MODEL)["stems"][0]["peaks"]) > 0
+
+
+def test_download_retries_windows_sharing_violation(tmp_path, monkeypatch):
+    src = tmp_path / "new"
+    src.mkdir()
+    original = type(src).replace
+    attempts = []
+
+    def locked(path, dest):
+        attempts.append(path)
+        if len(attempts) < 3:
+            raise PermissionError("sharing violation")
+        return original(path, dest)
+
+    monkeypatch.setattr(type(src), "replace", locked)
+    monkeypatch.setattr(cloud.time, "sleep", lambda seconds: None)
+    cloud._move(src, tmp_path / "final")
+    assert len(attempts) == 3 and (tmp_path / "final").is_dir()
 
 
 def test_delete_song():
