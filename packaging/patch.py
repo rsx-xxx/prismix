@@ -42,6 +42,13 @@ def runtime_id(paths):
     return digest.hexdigest()[:24]
 
 
+# Full installers keep their exact runtime identity. Only sign for an older
+# bundle when this exact pair has been tested with the same application code.
+COMPATIBLE = {
+    "8965d7007da93c73e3a5d8b0": ("e075cd4ab5c4b8303cac4b02",),  # FastAPI 0.168.0 / Uvicorn 0.56.0
+}
+
+
 def main():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     paths = files()
@@ -62,12 +69,13 @@ def main():
         for path in paths:
             z.write(ROOT / path, path)
     payload = buf.getvalue()
-    signed = key.sign(header(version, runtime) + payload) + payload
-    if len(signed) > LIMIT:
-        raise ValueError("Application patch exceeds launcher limit")
-    dest = out / f"Prismix-{runtime}-{version}.patch"
-    dest.write_bytes(signed)
-    print(dest.name, len(signed))
+    for target in (runtime, *COMPATIBLE.get(runtime, ())):
+        signed = key.sign(header(version, target) + payload) + payload
+        if len(signed) > LIMIT:
+            raise ValueError("Application patch exceeds launcher limit")
+        dest = out / f"Prismix-{target}-{version}.patch"
+        dest.write_bytes(signed)
+        print(dest.name, len(signed))
 
 
 if __name__ == "__main__":

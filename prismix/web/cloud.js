@@ -1,5 +1,5 @@
 // The band cloud on the desktop: sign in with an invite link, publish processed songs, and download the band's songs into the library.
-export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, onSignedIn, onListen, lookup }) {
+export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, onVocals, onSignedIn, onListen, lookup }) {
   const state = { signedIn: false, host: '', defaultHost: '', band: { name: 'Band cloud', logo: '' }, songs: [], playing: null, local: new Set(), syncing: false };
   const audio = $('cloud-audio');
 
@@ -173,6 +173,34 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     return { up, down, voices };
   }
 
+  // Only reconcile songs already on both sides. Never publish a new song here.
+  let checkingVocals = false;
+  async function syncSharedVocals(recheck = false) {
+    if (checkingVocals || state.syncing || !state.signedIn) return;
+    checkingVocals = true;
+    const host = state.host;
+    const active = () => state.signedIn && state.host === host && !state.syncing;
+    try {
+      const songs = recheck ? (await api('/api/cloud/index')).songs : state.songs;
+      for (const song of songs) {
+        if (!active()) return;
+        if (!song.voiceCheck) continue; // the server checked local metadata and the cloud revision
+        try {
+          const result = await syncVoices(song);
+          if (result?.downloaded) onVocals?.(song.id);
+          if (result?.checked) delete song.voiceCheck;
+        } catch (e) {
+          console.warn('Vocal sync will retry', song.id, e.message);
+        }
+      }
+      if (active()) { state.songs = songs; render(); }
+    } catch (e) {
+      console.warn('Cloud index unavailable, will retry', e.message);
+    } finally {
+      checkingVocals = false;
+    }
+  }
+
   async function syncAll() {
     if (state.syncing || !state.signedIn) return;
     try { state.songs = (await api('/api/cloud/index')).songs; }
@@ -328,5 +356,5 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     return sent;
   }
 
-  return { refresh, stop: () => { if (state.playing) { stop(); render(); } }, publish, publishMany, downloadMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; }, get listening() { return !!state.playing && !audio.paused; } };
+  return { refresh, syncSharedVocals, stop: () => { if (state.playing) { stop(); render(); } }, publish, publishMany, downloadMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; }, get listening() { return !!state.playing && !audio.paused; } };
 }

@@ -1093,7 +1093,7 @@ function wireUpdate(u) {
 
 // Look at launch, every few minutes while the window is open (the host app keeps its own fresh copy, so this is cheap), again
 // whenever the window comes back after a while (the laptop slept, the app sat in the background), and on demand.
-const UPDATE_EVERY = 5 * 60 * 1000;
+const UPDATE_EVERY = 2 * 60 * 1000;
 let updateCheckedAt = Date.now();
 const lookForUpdate = () => {
   if (updateWired || document.visibilityState !== 'visible' || Date.now() - updateCheckedAt < UPDATE_EVERY - 1000) return;
@@ -1861,10 +1861,18 @@ const cloud = createCloud({
   $, el, api, notice, fmt, onChange: () => { renderLibrary(); plview.rerender(); },
   lookup: (id) => { const item = state.library.find((i) => i.id === id); return item && { item, model: item.models.includes(state.defaultModel) ? state.defaultModel : item.models[0] }; },
   onDownloaded: async () => { await loadLibrary(); await cloud.refresh(); },
-  onSignedIn: () => plview.load(),
+  onSignedIn: () => { cloud.syncSharedVocals(); return plview.load(); },
+  onVocals: (id) => {
+    if (state.current?.id === id) notice('Vocal parts updated. Reopen this song to load them.', 'info');
+  },
   onListen: () => player.pause() });
 // A signed-in computer takes the band's playlists on start, not on the load after: a phone's changes are here at once.
-cloud.refresh().then(() => cloud.signedIn && api('/api/cloud/playlists/sync', { method: 'POST' }).then(() => plview.load())).catch(() => {});
+cloud.refresh().then(() => {
+  if (!cloud.signedIn) return;
+  cloud.syncSharedVocals();
+  return api('/api/cloud/playlists/sync', { method: 'POST' }).then(() => plview.load());
+}).catch(() => {});
+setInterval(() => cloud.syncSharedVocals(true), 2 * 60 * 1000);
 // A library song starting stops a cloud song that is still playing.
 player.addEventListener('state', () => { if (player.playing) cloud.stop(); });
 const queue = createQueue({ $, api, notice: (m, k) => notice(m, k) });

@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv run --frozen pytest -q tests/test_cloud.py -k download
+      - run: uv run --frozen pytest -q tests/test_cloud.py tests/test_patches.py -k "download or sync_voices or patch"
 
   patch:
     needs: [test, windows-download]

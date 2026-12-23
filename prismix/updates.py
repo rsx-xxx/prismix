@@ -25,8 +25,8 @@ else:
 log = logging.getLogger(__name__)
 
 API = "https://api.github.com/repos/" + REPO.removeprefix("https://github.com/") + "/releases?per_page=30"
-TTL = 300  # re-asked with If-None-Match: an unchanged answer is a 304, which GitHub does not count against the 60 calls an hour
-RETRY = 15 * 60  # after a failed check (offline, rate limited) try again sooner
+TTL = 120  # re-asked with If-None-Match: an unchanged answer is a 304, which GitHub does not count against the 60 calls an hour
+RETRY = 5 * 60  # back off when offline or rate limited
 
 # The release asset that installs on this OS; the phone app is not offered here.
 CASK = "prismix"
@@ -256,6 +256,14 @@ def _fetch_patch(info):
     if not launcher or not url or not url.startswith(_ALLOWED):
         return None
     try:
+        # A normal quit before accepting the restart should not cost another download.
+        cached = launcher.directory() / (info["latest"] + ".patch")
+        if cached.is_file():
+            try:
+                with launcher.verify(cached.read_bytes(), info["latest"]):
+                    return cached
+            except Exception:
+                log.warning("Invalid cached patch, downloading a fresh copy", exc_info=True)
         _step(0.02, "Downloading application patch", state="downloading", progress=0.0, error=None)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "app.patch"
@@ -386,7 +394,7 @@ def auto(busy, quit_app, interval: float = TTL) -> None:
     def loop() -> None:
         while True:
             try:
-                info = check(force=True)
+                info = check()
                 if stage(info):
                     version = info["latest"]
                     while busy():

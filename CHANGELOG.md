@@ -2,6 +2,11 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.104.2
+
+- Signed-in desktops check shared songs for more detailed vocal splits at startup and every two minutes. Reopen an already playing song to hear the new parts.
+- Compatible Windows and Mac installations can download signed application patches before full installers finish. A verified download survives an ordinary quit.
+
 ## 0.104.1
 
 - Removed Chart PDF export and its bundled PDF library.

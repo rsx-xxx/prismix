@@ -836,3 +836,19 @@ def test_damaged_cloud_vocal_part_keeps_local_mix(tmp_path, monkeypatch):
     with pytest.raises(cloud.CloudError, match="damaged"):
         cloud.sync_voices(cloud_for(fake), VID, model)
     assert library.read_meta(VID, model) == before
+
+
+def test_download_upgrades_existing_vocals_without_replacing_mix(tmp_path, monkeypatch):
+    import numpy as np
+
+    cl = cloud_for(FakeCloud())
+    model = "htdemucs_ft"
+    seed_song(tmp_path / "mac", monkeypatch, stems=("vocals_lead", "vocals_backing", "drums"))
+    cloud.publish(cl, VID, model)
+    seed_song(tmp_path / "windows", monkeypatch)
+    folder = library.model_dir(VID, model)
+    monkeypatch.setattr(cloud.pipeline, "decode", lambda path: np.ones((2, 4410), dtype="float32"))
+    cloud.download(cl, VID)
+    assert cloud._vocal_names(library.read_meta(VID, model)) == ["vocals_lead", "vocals_backing"]
+    assert (folder / "drums.flac").read_bytes() == b"x"
+    assert (folder / "vocals.flac").read_bytes() == b"x"

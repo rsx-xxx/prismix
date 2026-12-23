@@ -335,7 +335,9 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
     local = library.read_info(song_id) or {}
     if local.get("id") == song_id:
         for existing in MODELS:
-            if (library.read_meta(song_id, existing) or {}).get("stems"):
+            if (meta := library.read_meta(song_id, existing)) and meta.get("stems"):
+                if existing == model and _voice_rank(manifest.get("stems", [])) > _voice_rank(_vocal_names(meta)):
+                    sync_voices(cloud, song_id, existing, manifest=manifest)
                 return {"id": song_id, "model": existing}
     files = {f["path"]: f for f in manifest.get("files", []) if valid_path(f.get("path", "")) and isinstance(f.get("sha256"), str)}
     names = [n for n in manifest.get("stems", []) if PART_RE.match(n)]
@@ -512,9 +514,9 @@ def voice_updates(cloud: Cloud, songs: list[dict]) -> list[dict]:
     return songs
 
 
-def sync_voices(cloud: Cloud, vid: str, model: str) -> dict:
+def sync_voices(cloud: Cloud, vid: str, model: str, *, manifest=None) -> dict:
     """Prefer the more detailed split. Never replace the rest of either mix."""
-    manifest = cloud.manifest(vid)
+    manifest = manifest or cloud.manifest(vid)
     meta = library.read_meta(vid, model)
     if not manifest or not meta or manifest.get("model") != model:
         return {"changed": False}
@@ -570,7 +572,7 @@ def sync_voices(cloud: Cloud, vid: str, model: str) -> dict:
             _move(path, folder / "meta.json")
             local = remote
     (folder / "voice-sync.json").write_text(_voice_stamp(cloud, rev, local), "utf-8")
-    return {"changed": bool(delta)}
+    return {"changed": bool(delta), "checked": True, "downloaded": delta < 0}
 
 
 def push_stems(video_id: str, model: str) -> bool:

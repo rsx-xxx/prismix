@@ -95,3 +95,22 @@ def test_full_fallback(patch, monkeypatch):
     assert "patch" not in updates._choose([release("1.1.0"), full])
     assert updates.stage(updates._choose([release(), full]))
     assert updates._staged["path"] == "brew"
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_patch_before_full_release_survives_quit(patch, monkeypatch, platform):
+    monkeypatch.setattr(updates.sys, "platform", platform)
+    cached = boot.stage(patch(), "1.2.0")
+    monkeypatch.setattr(updates, "_download", lambda *_: pytest.fail("downloaded twice"))
+    info = updates._choose([release(), dict(tag_name="v1.1.0")])
+    assert updates.stage(info)
+    assert updates._staged["path"] == str(cached)
+
+
+def test_invalid_cached_patch_is_replaced(patch, monkeypatch):
+    source = patch()
+    cached = boot.stage(source, "1.2.0")
+    cached.write_bytes(b"partial")
+    monkeypatch.setattr(updates, "_download", lambda url, dest: dest.write_bytes(source.read_bytes()))
+    assert updates.stage(updates._choose([release()]))
+    assert cached.read_bytes() == source.read_bytes()
