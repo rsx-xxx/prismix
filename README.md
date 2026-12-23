@@ -42,7 +42,7 @@ Your library lives in `~/Library/Application Support/Prismix` (macOS) or `%LOCAL
 
 - **Stems:** splits a track into vocals, drums, bass, guitar, piano and the rest (Demucs v4 or BS-RoFormer, on CUDA, Apple Silicon or CPU). Mute or solo each one. The vocals can be split again into the lead singer and the backing voices, and the tab of each instrument lights up while its stem is audible. Vocal scores (lead line and up to three backing voices) and lead and rhythm guitar parts are written from the recording.
 - **Tempo and key:** 50–150 % tempo and ±12 semitones without the robotic sound, A-B loop, export of the mix or single stems (mp3, m4a, flac, wav, ogg, opus).
-- **Chords and tab:** beats, bars, key and chords are detected once per track. Chord chart, fingering diagrams for guitar or piano (a Settings choice), capo suggestions, PDF export, and Songsterr chord sheets and tab matched to the recording, in its key. A Notes setting picks flats or sharps. A metronome in the player clicks on the song's own beats, locked to the stems at any speed. Your own Soundslice account (API key) finds the slices that match a song, and a MIDI keyboard or MIDI guitar records a part you can edit (piano roll for keys, fret editor for guitar and bass).
+- **Chords and tab:** beats, bars, key and chords are detected once per track. Chord chart, fingering diagrams for guitar or piano (a Settings choice), capo suggestions, and Songsterr chord sheets and tab matched to the recording, in its key. A Notes setting picks flats or sharps. A metronome in the player clicks on the song's own beats, locked to the stems at any speed. Your own Soundslice account (API key) finds the slices that match a song, and a MIDI keyboard or MIDI guitar records a part you can edit (piano roll for keys, fret editor for guitar and bass).
 - **Lyrics:** synced lyrics from Genius and LRCLIB, timed to the vocals word by word.
 - **Band mode:** phones follow the host's player and show each musician their own part. No outside server.
 - **Sources:** YouTube or Spotify links (track, album, playlist, artist), a search, a playlist, or a local audio or video file (up to 500 MB). Every split is cached, so nothing is processed twice.
@@ -101,4 +101,4 @@ For education and personal use. Process only content you own or have permission 
 
 ## Licences
 
-MIT. Bundled: Rubber Band (GPL) for export, jsPDF (MIT) and Signalsmith Stretch (MIT) and [alphaTab](https://alphatab.net) (MPL-2.0, with the Bravura font, SIL OFL; it draws the notation and shows its "♪ alphaTab.net" credit, which must stay visible) in `prismix/web/vendor/`.
+MIT. Bundled: Rubber Band (GPL) for export, Signalsmith Stretch (MIT) and [alphaTab](https://alphatab.net) (MPL-2.0, with the Bravura font, SIL OFL; it draws the notation and shows its "♪ alphaTab.net" credit, which must stay visible) in `prismix/web/vendor/`.

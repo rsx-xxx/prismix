@@ -423,7 +423,7 @@ kbd { font: 12px var(--font); background: var(--surface-2); border: 1px solid va
 .diagrams { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
 .diagrams figure { margin: 0; display: grid; justify-items: center; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 6px; }
 .diagrams figcaption { font-weight: 650; font-size: 14px; }
-.chart { position: relative; height: var(--pane-h); max-height: var(--pane-h); overflow-y: auto; padding: 2px; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.chart { position: relative; height: var(--pane-h); max-height: var(--pane-h); overflow-y: auto; padding: 2px; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 8px; }
 .cell { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 58px; padding: 18px 12px 8px; text-align: left;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font: inherit; font-size: 17px; font-weight: 650; cursor: pointer; }
 .cell small { position: absolute; top: 5px; left: 9px; font-size: 10px; font-weight: 600; color: var(--muted); }
@@ -551,20 +551,20 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 /* lyrics */
 .lyrics { margin-top: 0; }
 .ly-body { position: relative; overscroll-behavior: contain; height: var(--pane-h); overflow-y: auto; padding: 8px 8px 24px; scroll-behavior: auto; mask-image: linear-gradient(transparent, #000 4%, #000 86%, transparent); }
-.ly-lines { display: grid; gap: 6px; justify-items: start; padding: 0 0 120px; }
-.ly-line { box-sizing: border-box; cursor: pointer; outline-offset: 4px; font-size: clamp(20px, 3.2vw, 30px); font-weight: 750; line-height: 1.25; color: var(--muted); opacity: .55; transition: color .25s, opacity .25s, transform .25s; transform-origin: left center; }
+.ly-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: start; padding: 0 0 120px; }
+.ly-line { max-width: 100%; overflow-wrap: anywhere; box-sizing: border-box; cursor: pointer; outline-offset: 4px; font-size: clamp(20px, 3.2vw, 30px); font-weight: 750; line-height: 1.25; color: var(--muted); opacity: .55; transition: color .25s, opacity .25s; }
 .ly-line.gap { font-size: 18px; }
 .ly-line.past { opacity: .4; }
-.ly-line.now { color: var(--text); opacity: 1; transform: scale(1.04); }
+.ly-line.now { color: var(--text); opacity: 1; }
 .ly-line:hover:not(.dis) { opacity: .9; }
 .ly-line.dis { cursor: default; }
-.ly-line .sy { position: relative; display: inline-block; }
+.ly-line .sy { max-width: 100%; position: relative; display: inline-block; }
 .ly-line.now .sy:not(.sung) { color: color-mix(in srgb, var(--text) 55%, transparent); }
 .ly-line.now .sy.sung { color: var(--text); }
 .sy.sounding .tx { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(90deg, var(--text) calc(var(--p) * 1%), var(--dim, color-mix(in srgb, var(--text) 55%, transparent)) calc(var(--p) * 1%)); }
 .sing .sy.sounding .tx { --dim: var(--muted); }
-.ly-line .w { white-space: nowrap; }
-.ly-line .chs { display: none; white-space: nowrap; margin-bottom: 2px; font-size: 14px; line-height: 1; gap: 4px; }
+.ly-line .w { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.ly-line .chs { display: none; max-width: 100%; flex-wrap: wrap; margin-bottom: 2px; font-size: 14px; line-height: 1; gap: 4px; }
 .lyrics.merged .ly-line .sy { display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; }
 .ly-instr:empty { display: none; }
 .ly-brk { padding: 4px 0; font-size: 22px; line-height: 1; color: var(--muted); opacity: .5; transition: color .25s, opacity .25s; }
@@ -664,9 +664,8 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .sec[data-kind=bridge] { background: rgba(244,114,182,.2); color: var(--sec-bridge); }
 .sec[data-kind=intro], .sec[data-kind=outro], .sec[data-kind=inst] { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--sec-quiet); }
 .sec.cur { box-shadow: inset 0 0 0 1px currentColor; font-weight: 800; }
-.cell { position: relative; }
 .cell.pre { opacity: .7; }
-.cell[data-sec]::after { content: attr(data-sym); position: absolute; top: -7px; left: 6px; padding: 0 5px; border-radius: 6px; font: 700 8px/12px var(--font); letter-spacing: .05em; text-transform: uppercase; background: #1d2230; color: rgba(255,255,255,.7); box-shadow: 0 0 0 1px rgba(255,255,255,.08); pointer-events: none; }
+.cell[data-sec]::after { content: attr(data-sym); position: absolute; top: 4px; left: 40px; padding: 0 5px; border-radius: 6px; font: 700 8px/12px var(--font); letter-spacing: .05em; text-transform: uppercase; background: #1d2230; color: rgba(255,255,255,.7); box-shadow: 0 0 0 1px rgba(255,255,255,.08); pointer-events: none; }
 .cell[data-kind=chorus]::after, .cell[data-kind=refrain]::after { color: #fde68a; }
 .cell[data-kind=verse]::after { color: #bae6fd; }
 .cell[data-kind=bridge]::after { color: #fbcfe8; }

@@ -2,6 +2,13 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.104.1
+
+- Removed Chart PDF export and its bundled PDF library.
+- Long lyrics and chord groups wrap in narrow panes. Active lines keep their size, and section markers stay inside chart cells.
+- Reduced layout work when aligning chords with lyrics.
+- Updated FastAPI to 0.168.4 and Uvicorn to 0.58.0.
+
 ## 0.104.0
 
 - Upcoming chords show their names without a bar countdown on each chord.

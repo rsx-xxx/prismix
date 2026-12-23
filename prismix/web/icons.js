@@ -21,7 +21,7 @@ const RULES = [
   [/^save|^apply|^allow|in sync|^done|^ok$/i, 'check'],
   [/^add|^create|^new/i, 'plus'],
   [/^search|^find/i, 'search'],
-  [/pdf|export/i, 'file'],
+  [/export/i, 'file'],
   [/^record/i, 'record'],
   [/playlists?/i, 'list'],
   [/^band/i, 'users'],

@@ -1,6 +1,5 @@
-// Bars and chords for the open track: ruler, chart, fingering diagrams, capo, chart PDF.
+// Bars and chords for the open track: ruler, chart, fingering diagrams, and capo.
 import { GUITAR_TUNINGS, bestCapo, capoSavings, chordName, chordPaint, getFingInstrument, keyName, pianoInversions, pianoSequence, pianoVoicing, setFingInstrument, shapeChoiceKey, shapeTuning, tuningById, tuningFromPitches, tuningSavings, useFlats, simplify, voicing, voicingCount } from './theory.js';
-import { chartPdf } from './score.js';
 import { createChoices, guitarDiagram, pianoDiagram, pickFingering } from './fingerings.js';
 import { cancelGlide, glide, offsetIn, lockstep, anchorAt } from './scroll.js';
 
@@ -26,7 +25,6 @@ export function createScore({ player, api, notice, onSetup }) {
   /** @type {null | {id:string, model:string, meta:object, data:null|{structure:object, raw:object}, bars:number[], beats:number[]}} */
   let cur = null;
   let busy = null; // analysis job in flight
-  let renderToken = 0;
   let last = { bar: -2, beat: -2, chord: -2 };
   const flag = (k, dflt) => { try { const v = localStorage.getItem(`stems:sc-${k}`); return v === null ? dflt : v === '1'; } catch { return dflt; } };
   const opts = { easy: flag('easy', false), simple: flag('simple', false), useTab: flag('useTab', true), hover: flag('hover', true), smooth: flag('smooth', true), tabCapo: flag('tabCapo', false) };
@@ -152,7 +150,6 @@ export function createScore({ player, api, notice, onSetup }) {
   }
 
   function close() {
-    renderToken++;
     cur = null;
     last = { bar: -2, beat: -2, chord: -2 };
     $('score').hidden = true;
@@ -380,23 +377,15 @@ export function createScore({ player, api, notice, onSetup }) {
   // ── panel ──
   function renderAll() {
     if (!cur) return;
-    renderTabs();
     renderRuler();
     renderBody();
     refresh();
     document.dispatchEvent(new Event('chords:change'));
   }
 
-  function renderTabs() {
-    const has = !!cur.data;
-    $('sc-pdf').hidden = !has;
-  }
-
-  let metaText = '';
   function renderBody() {
     if (!cur) return;
     const body = $('sc-body');
-    renderToken++;
     if (!cur.data) {
       $('sc-meta').textContent = '';
       const go = el('button', { className: 'btn primary', type: 'button', textContent: 'Analyze this track' });
@@ -414,7 +403,6 @@ export function createScore({ player, api, notice, onSetup }) {
       capoFret() > 0 && !piano() && `Capo ${capoFret()}`,
       `${Math.round(structure.bpm * player.tempo)} BPM`, `${structure.timeSig[0]}/${structure.timeSig[1]}`,
     ].filter(Boolean);
-    metaText = parts.join(' · ');
     $('sc-meta').replaceChildren(...parts.map((t, i) => el('span', { className: i === 0 && k ? 'pill key' : 'pill', textContent: t })))
     const src = cur.tabs;
     // say where the chord names come from: the online sheet, with the page itself, or the app's own detection
@@ -427,7 +415,6 @@ export function createScore({ player, api, notice, onSetup }) {
     renderChart(body);
   }
 
-  const title = () => cur.meta.title;
 
   // chord chart: one cell per bar
   function chartRows() {
@@ -453,13 +440,13 @@ export function createScore({ player, api, notice, onSetup }) {
   const alignedMode = () => !!lyricLines?.synced && wideLayout() && lyricKids().length >= lyricLines.lines.length + 2;
 
   /** Row index per bar: the last row (intro, sung line, ♪ break, outro) that has started by the middle of the bar. */
-  function rowOfBar(i) {
+  function rowOfBar(i, kids) {
     const bars = cur.bars;
     const a = bars[i], b = bars[i + 1] ?? a + 2;
     if (a == null) return 0;
     const mid = (a + b) / 2;
     let row = 0; // intro
-    lyricKids().forEach((k, r) => { if (k.dataset.t != null && Number(k.dataset.t) <= mid) row = r; });
+    kids.forEach((k, r) => { if (k.dataset.t != null && Number(k.dataset.t) <= mid) row = r; });
     return row;
   }
 
@@ -468,16 +455,19 @@ export function createScore({ player, api, notice, onSetup }) {
     if (!chart || chart.offsetParent === null) return; // swapped out for the tab, which lays the lyric rows out itself
     const kids = lyricKids(), rows = [...chart.children];
     kids.forEach((k, i) => { k.style.minHeight = ''; k.style.paddingBlock = ''; if (rows[i]) rows[i].style.minHeight = ''; });
-    kids.forEach((k, i) => {
-      const r = rows[i];
-      if (!r) return;
-      r.hidden = k.offsetParent === null;
-      if (r.hidden || !k.classList.contains('ly-line') || k.classList.contains('gap')) return; // intro, ♪ breaks and outro keep their own height
-      // a line whose bars run far longer than its words (a long instrumental) is not stretched: the chords scroll on alone
-      r.dataset.free = r.offsetHeight > Math.max(k.offsetHeight * 2.5, 150) ? '1' : '';
-      if (r.dataset.free) return;
-      const h = Math.max(k.offsetHeight, r.offsetHeight);
-      k.style.minHeight = r.style.minHeight = `${h}px`;
+    // Batch visibility, measurements and style writes to avoid reflow per line.
+    const visible = kids.map((k) => k.offsetParent !== null);
+    rows.forEach((r, i) => { r.hidden = !visible[i]; });
+    const sizes = kids.map((k, i) => {
+      if (!rows[i] || !visible[i] || !k.classList.contains('ly-line') || k.classList.contains('gap')) return;
+      const words = k.offsetHeight, bars = rows[i].offsetHeight;
+      // Long instrumental passages scroll independently.
+      return bars > Math.max(words * 2.5, 150) ? 0 : Math.max(words, bars);
+    });
+    sizes.forEach((h, i) => {
+      if (h === undefined) return;
+      rows[i].dataset.free = h ? '' : '1';
+      if (h) kids[i].style.minHeight = rows[i].style.minHeight = `${h}px`;
     });
   }
   let alignQueued = false;
@@ -503,13 +493,14 @@ export function createScore({ player, api, notice, onSetup }) {
     });
     let grid;
     if (aligned) {
-      const rows = lyricKids().map((k) => {
+      const kids = lyricKids();
+      const rows = kids.map((k) => {
         const r = el('div', { className: 'arow' });
         if (k.dataset.t != null) r.dataset.t = k.dataset.t;
         if (!k.classList.contains('ly-line') || k.classList.contains('gap')) r.dataset.free = '1';
         return r;
       });
-      cells.forEach((c, i) => rows[rowOfBar(i)].append(c));
+      cells.forEach((c, i) => rows[rowOfBar(i, kids)].append(c));
       grid = el('div', { className: 'chart aligned' }, ...rows);
     } else grid = el('div', { className: 'chart' }, ...cells);
     body.replaceChildren(grid);
@@ -771,36 +762,6 @@ export function createScore({ player, api, notice, onSetup }) {
     const n = e.target.closest?.(CHORD_NODE);
     if (n) showTip(n); else tip.hidden = true;
   }, true);
-
-  // ── PDF ──
-  const save = (blob, filename) => {
-    const url = URL.createObjectURL(blob);
-    el('a', { href: url, download: filename }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  };
-  const fileBase = () => `${title().replace(/[\\/:*?"<>|]+/g, ' ').trim()}${shift() ? ` (${shift() > 0 ? '+' : ''}${shift()})` : ''}`;
-
-  async function pdf() {
-    if (!cur?.data) return;
-    const btn = $('sc-pdf');
-    const text = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = 'Preparing…';
-    try {
-      const { structure } = cur.data;
-      save(await chartPdf({
-        title: title(), sub: metaText,
-        bars: chartRows().map((l) => l.map(({ c }) => name(c))), first: structure.bars[0] > 0 ? 0 : 1,
-      }), `${fileBase()} - chords.pdf`);
-    } catch (err) {
-      notice(err.message);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = text;
-    }
-  }
-
-  $('sc-pdf').addEventListener('click', pdf);
 
   // re-render when the key changes (debounced: dragging the slider fires many)
   let tuneTimer, lastShift = 0, lastTempo = 1, lastLock = true;
