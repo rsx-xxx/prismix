@@ -64,7 +64,7 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     download.hidden = !cloudOn?.() || !p.items.length;
     download.disabled = !!downloading;
     const count = p.items.filter((item) => !lib(item.id) && cloudHas(item.id)).length;
-    download.textContent = downloading?.id === p.id ? downloading.label : count ? `Download playlist (${count})` : 'Download playlist';
+    download.textContent = downloading?.id === p.id ? downloading.label : count ? `Sync with cloud (${count})` : 'Sync with cloud';
   };
   download.addEventListener('click', async () => {
     const id = current;
@@ -77,10 +77,10 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
       const p = find(id);
       if (!p) throw new Error('Playlist no longer available.');
       const { done, unavailable, errors } = await cloudDown(p.items, (n, total) => {
-        downloading.label = `Downloading ${n}/${total}…`;
+        downloading.label = `Syncing ${n}/${total}…`;
         if (current === id) paintDownload(p);
       });
-      const result = [done ? `Downloaded ${done} from “${p.name}”` : '', unavailable ? `${unavailable} unavailable in the cloud` : '',
+      const result = [done ? `Added ${done} song${done === 1 ? '' : 's'} from “${p.name}” to your library` : '', unavailable ? `${unavailable} unavailable in the cloud` : '',
         errors.length ? `${errors.length} failed. ${errors[0]}` : ''].filter(Boolean);
       notice(result.join(' · ') || 'All playlist songs are already on this computer.', errors.length ? 'error' : unavailable ? 'info' : 'ok');
     } catch (e) { notice(e.message); }

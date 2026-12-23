@@ -457,7 +457,7 @@ export function createScore({ player, api, notice, onSetup }) {
 
   // lyric lines by time, so each bar can sit in the row of the line being sung
   let lyricLines = null;
-  const wideLayout = () => matchMedia('(min-width: 900px)').matches && !$('lyrics').hidden && !$('lyrics').classList.contains('off');
+  const wideLayout = () => getComputedStyle($('panes')).display === 'grid' && !$('lyrics').hidden && !$('lyrics').classList.contains('off');
   const lyricKids = () => [...document.querySelectorAll('#lyrics .ly-lines > *')];
   const alignedMode = () => !!lyricLines?.synced && wideLayout() && lyricKids().length >= lyricLines.lines.length + 2;
 

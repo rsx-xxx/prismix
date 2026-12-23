@@ -64,6 +64,9 @@ def _remember(video_id: str, step: str) -> None:
 
 def missing(video_id: str) -> list[str]:
     """Which of the steps have nothing cached for this song, or a result made by an older schema."""
+    # A band download is a finished copy. Optional files may be absent by design.
+    if (library.read_info(video_id) or {}).get("fromCloud"):
+        return []
     out = []
     if analysis.read_structure(video_id) is None:
         out.append("chords")

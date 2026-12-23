@@ -11,8 +11,9 @@ export function createSplit() {
 
   const two = () => !panes.classList.contains('solo') && !ly.hidden && !ly.classList.contains('off') && getComputedStyle(panes).display === 'grid';
   const avail = () => {
-    const f = $('fing'), fw = f.hidden || getComputedStyle(f).display === 'none' || getComputedStyle(f).gridColumnStart === '1' ? 0 : f.offsetWidth + 16;
-    return panes.clientWidth - fw - 16;
+    const gap = parseFloat(getComputedStyle(panes).columnGap);
+    const f = $('fing');
+    return panes.clientWidth - gap - (f.hidden ? 0 : f.offsetWidth + gap);
   };
 
   function wanted() {
@@ -32,7 +33,7 @@ export function createSplit() {
     const p = Math.min(manual ? MAX : AUTO_MAX, Math.max(MIN, raw));
     panes.style.setProperty('--ly', `${p}fr`);
     panes.style.setProperty('--rc', `${1 - p}fr`);
-    grip.style.left = `${ly.offsetLeft + ly.offsetWidth + 8}px`;
+    grip.style.left = `${ly.offsetLeft + ly.offsetWidth + parseFloat(getComputedStyle(panes).columnGap) / 2}px`;
   }
   const soon = () => requestAnimationFrame(layout);
 
@@ -42,7 +43,7 @@ export function createSplit() {
     grip.classList.add('on');
     const move = (ev) => {
       const r = panes.getBoundingClientRect();
-      manual = Math.min(MAX, Math.max(MIN, (ev.clientX - r.left) / avail()));
+      manual = Math.min(MAX, Math.max(MIN, (ev.clientX - r.left) * panes.offsetWidth / r.width / avail()));
       layout();
     };
     const up = () => {

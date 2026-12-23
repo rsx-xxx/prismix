@@ -17,6 +17,14 @@ def test_missing_lists_everything_for_a_bare_song(tmp_path, monkeypatch):
     assert prefetch.missing(_song(tmp_path, monkeypatch)) == ["chords", "lyrics", "tabs", "sheet"]
 
 
+def test_cloud_copy_never_schedules_background_processing(tmp_path, monkeypatch):
+    vid = _song(tmp_path, monkeypatch)
+    (library.video_dir(vid) / "info.json").write_text(json.dumps({"id": vid, "fromCloud": True}))
+    monkeypatch.setattr(prefetch.enhance, "level", lambda: "split")
+    monkeypatch.setattr(prefetch.enhance, "notation", lambda: True)
+    assert prefetch.missing(vid) == []
+
+
 def test_missing_skips_what_is_cached(tmp_path, monkeypatch):
     vid = _song(tmp_path, monkeypatch)
     monkeypatch.setattr(analysis, "read_structure", lambda v: {"version": analysis.SCHEMA})

@@ -937,6 +937,8 @@ def create_app() -> FastAPI:
 
     def _start(video_id: str, model: str, tasks: str):
         """Queue a song unless it is already prepared; returns the job or None when cached."""
+        if (library.read_info(video_id) or {}).get("fromCloud") and any(library.read_meta(video_id, m) for m in MODELS):
+            return None
         if library.read_meta(video_id, model):
             if tasks != "all" or analysis.read_structure(video_id):
                 return None

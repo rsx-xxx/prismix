@@ -130,6 +130,7 @@ async function openFrom(id, plId) {
       await loadLibrary();
       plview.refresh();
       it = state.library.find((i) => i.id === id);
+      if (!it) throw new Error('This song did not download. Try syncing the playlist again.');
     } catch (e) { notice(e.message); plview.refresh(); return; }
     if (it && otherSongOpen(id)) { sayReady(id); return; }
   }
@@ -977,7 +978,7 @@ function offerVoiceSplit(id, model) {
   };
   api(`/api/voices/${id}/${model}`).then(async (st) => {
     show(st);
-    if (st.harmony || st.split || !st.hasVocals) return;
+    if (!here() || state.current.meta.fromCloud || st.harmony || st.split || !st.hasVocals) return;
     const e = await api('/api/enhance').catch(() => null);
     if (!e || e.level === 'off') return; // detection is opt-in: it runs a 600 MB model over the song
     const r = await api(`/api/voices/${id}/${model}/detect`, { method: 'POST' }).catch(() => null);
@@ -1888,8 +1889,9 @@ const cheats = initCheatsheet($('cheats'), () => $('export').open || $('playlist
 const SCALE_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 let uiScale = Number(localStorage.getItem('prismix.uiScale')) || 1;
 const applyUiScale = (next) => {
-  uiScale = Math.min(1.6, Math.max(0.7, Math.round(next * 10) / 10));
+  uiScale = Math.min(1.6, Math.max(0.4, Math.round(next * 10) / 10));
   document.documentElement.style.zoom = uiScale === 1 ? '' : String(uiScale);
+  document.dispatchEvent(new Event('layout:change'));
   try { localStorage.setItem('prismix.uiScale', String(uiScale)); } catch { /* ignore */ }
 };
 if (uiScale !== 1) applyUiScale(uiScale);

@@ -1,0 +1,8 @@
+/* Inter from @fontsource-variable/inter 5.3.2, SIL OFL (vendor/Inter-OFL.txt). */
+@font-face {
+  font-family: "Prismix Cyrillic";
+  src: url("vendor/inter-cyrillic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}

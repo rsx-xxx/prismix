@@ -15,10 +15,12 @@ export function fitPanes() {
   // would pull the scroll position up with it): a block's height minus its pane's height.
   const body = (b) => b.querySelector('.ly-body, .chart, .tab-body');
   const chrome = Math.max(...blocks.map((b) => (body(b) && body(b).offsetParent ? b.offsetHeight - body(b).offsetHeight : 0)), 0);
-  const top = document.querySelector('.topbar')?.getBoundingClientRect().height || 0;
+  // offsetHeight and CSS grid tracks are in unzoomed layout pixels.
+  const zoom = parseFloat(document.documentElement.style.zoom) || 1;
+  const top = document.querySelector('.topbar')?.offsetHeight || 0;
   const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || $('dock')?.offsetHeight || 0; // the space kept for the dock, which does not shrink
-  const room = innerHeight - top - dock - chrome - GAP;
-  const h = Math.round(Math.min(MAX, Math.max(MIN, room)));
+  const room = innerHeight / zoom - top - dock - chrome - GAP;
+  const h = Math.round(Math.min(MAX / Math.min(1, zoom), Math.max(MIN, room)));
   if (was === `${h}px` || Math.abs(parseFloat(was) - h) < 2) return; // already right: leave the page alone
   panes.style.setProperty('--pane-h', `${h}px`);
   document.dispatchEvent(new Event('panes:fit'));

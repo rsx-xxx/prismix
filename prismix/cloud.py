@@ -371,7 +371,7 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
                    for n, wave in waves.items()]
         info = {"id": song_id, "title": library.clean_title(manifest.get("title") or song_id), "channel": library.clean_channel(manifest.get("artist") or ""),
                 "duration": duration, "added": int(time.time()), "fromCloud": True}
-        (tmp / "info.json").write_text(json.dumps({**info, **local, "id": song_id}, ensure_ascii=False), "utf-8")
+        (tmp / "info.json").write_text(json.dumps({**info, **local, "id": song_id, "fromCloud": True}, ensure_ascii=False), "utf-8")
         if setup := library.clean_setup(manifest.get("setup")):
             (tmp / "setup.json").write_text(json.dumps(setup), "utf-8")
         (mdir / "meta.json").write_text(json.dumps({**info, "model": model, "quality": manifest.get("quality"), "sampleRate": SAMPLE_RATE, "stems": entries}, ensure_ascii=False), "utf-8")
@@ -381,8 +381,6 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
             for item in tmp.iterdir():
                 if item != mdir and item.name != "info.json" and not (final / item.name).exists():
                     _move(item, final / item.name)
-            if local.get("id") != song_id:
-                _move(tmp / "info.json", final / "info.json")
             target = final / model
             if not target.exists():
                 _move(mdir, target)
@@ -390,6 +388,7 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
                 for entry in entries:
                     _move(mdir / entry["file"], target / entry["file"])
                 _move(mdir / "meta.json", target / "meta.json")
+            _move(tmp / "info.json", final / "info.json")
             shutil.rmtree(tmp, ignore_errors=True)
         else:
             _move(tmp, final)

@@ -1,7 +1,8 @@
+@import url("cyrillic.css");
 /* Menu-bar mini player: compact, follows the system theme. */
 :root { color-scheme: light dark; --bg: light-dark(#f6f3ec, #1c1a18); --ink: light-dark(#1b1915, #f3f0e9); --ink-2: light-dark(#6c675c, #a39e92); --line: light-dark(#e0dacb, #2f2c28); --surface: light-dark(#ece7dc, #272421); --accent: light-dark(oklch(.6 .19 38), oklch(.76 .16 55)); }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.35 system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.35 "Prismix Cyrillic", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
 [hidden] { display: none !important; }
 main, .off { padding: 14px; display: grid; gap: 12px; }
 .off { color: var(--ink-2); text-align: center; padding-top: 40px; }

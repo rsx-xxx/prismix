@@ -102,6 +102,16 @@ def test_playlists_crud(tmp_path, monkeypatch):
         assert c.patch("/api/playlists/nope", json={"name": "x"}).status_code == 404
 
 
+def test_playlist_process_skips_cloud_copy_with_another_model(tmp_path, monkeypatch):
+    seed(tmp_path)
+    (tmp_path / VID / "info.json").write_text(json.dumps({"id": VID, "title": "Synced", "fromCloud": True}))
+    with make_client(tmp_path, monkeypatch) as c:
+        pl = c.post("/api/playlists", json={"name": "Set", "items": [{"id": VID}]}).json()
+        for model in ("htdemucs_ft", "htdemucs_6s"):
+            assert c.post(f"/api/playlists/{pl['id']}/process?model={model}").json() == {"queued": 0}
+        assert c.get("/api/jobs").json() == []
+
+
 def test_queue_listing_endpoint(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         r = c.get("/api/jobs")

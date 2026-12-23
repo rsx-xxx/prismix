@@ -177,7 +177,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
   // With synced lyrics beside it, every bar sits in the row of the lyric line being sung: one line, one row.
   let lyricLines = null;
   const lyricKids = () => [...document.querySelectorAll('#lyrics .ly-lines > *')];
-  const alignedMode = () => !!lyricLines?.synced && matchMedia('(min-width: 900px)').matches && !$('lyrics').hidden
+  const alignedMode = () => !!lyricLines?.synced && getComputedStyle($('panes')).display === 'grid' && !$('lyrics').hidden
     && !$('lyrics').classList.contains('off') && lyricKids().length >= lyricLines.lines.length + 2;
 
   function alignRows() {

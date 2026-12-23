@@ -1,3 +1,4 @@
+@import url("cyrillic.css");
 /* Prismix phone and tablet client. Warm neutrals, one accent, chords keep their circle-of-fifths hue. */
 :root {
   color-scheme: light dark;
@@ -23,7 +24,7 @@ html[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
 /* One stack that has Cyrillic in every weight used below (400, 600, 700, 800 only: a phone font without 720 or 750 falls back to another family for Russian and looks broken). */
-body { font: 400 1rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Droid Sans", "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-kerning: normal; }
+body { font: 400 1rem/1.4 "Prismix Cyrillic", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Droid Sans", "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-kerning: normal; }
 :lang(ru), :lang(uk), :lang(bg), :lang(be) { letter-spacing: 0 !important; } /* tight tracking squeezes Cyrillic letters together */
 [hidden] { display: none !important; }
 svg { width: 1.5rem; height: 1.5rem; display: block; }

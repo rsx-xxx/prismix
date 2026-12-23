@@ -476,6 +476,7 @@ def test_download_repairs_partial_library_with_real_aac(tmp_path, monkeypatch):
     cloud.download(cloud_for(fake), VID)
     song, = library.list_library()
     assert song["id"] == VID and song["title"] == "Моя песня"
+    assert song["fromCloud"] is True
     assert (folder / "source.wav").read_bytes() == b"keep"
     assert max(library.read_meta(VID, cloud.DEFAULT_MODEL)["stems"][0]["peaks"]) > 0
 

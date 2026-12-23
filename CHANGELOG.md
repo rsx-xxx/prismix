@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.103.1
+
+Fingering stays beside the lyrics and chords on narrower desktop windows. Ctrl+Minus (Cmd+Minus on Mac) now goes down to 40%. Prismix includes a Cyrillic font for Russian text.
+
+**Sync with cloud** adds missing playlist songs to your library. Synced songs skip automatic analysis, harmony detection and playlist processing. You can still run analysis or split vocals manually.
+
 ## 0.103.0
 
 Open a playlist and choose **Download playlist** to save just its missing songs from the band cloud. Prismix skips local songs and reports unavailable tracks.
