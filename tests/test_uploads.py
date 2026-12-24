@@ -121,6 +121,9 @@ def test_song_setup_roundtrip(client, tmp_path):
     assert r.json() == {"semitones": -2, "chordKey": 3, "tuning": "dropd"}
     assert client.get("/api/library/dQw4w9WgXcQ/setup").json()["semitones"] == -2
     assert client.put("/api/library/dQw4w9WgXcQ/setup", json={"semitones": 99}).status_code == 422
+    r = client.put("/api/library/dQw4w9WgXcQ/setup", json={"skips": [{"s": 20, "e": 30}, {"s": 10, "e": 25}, {"s": 5, "e": 5.1}]})
+    assert r.json() == {"skips": [{"s": 10.0, "e": 30.0}]}
+    assert client.get("/api/library/dQw4w9WgXcQ/setup").json() == r.json()
 
 
 def test_clean_title_drops_karaoke_tag():

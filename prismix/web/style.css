@@ -699,6 +699,18 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .btn.ic[data-ico]::before { margin: 0; width: 18px; height: 18px; vertical-align: middle; }
 .loopctl { display: flex; align-items: center; gap: 8px; }
 .loopctl span { flex: 1; font-size: 13px; color: var(--muted); }
+.skipctl { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.skipctl > span { flex: 1; font-size: 13px; color: var(--muted); }
+.skip-list, .skip-sections { flex-basis: 100%; display: grid; gap: 4px; }
+.skip-sections[hidden], .skip-list:empty { display: none; }
+.skip-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.skip-times { flex: 1; font-variant-numeric: tabular-nums; }
+.skip-x { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.skip-x:hover { color: var(--text); background: var(--surface-2); }
+#skip-note { flex-basis: 100%; margin: 2px 0 0; }
+.sk-range { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, oklch(0.62 0.18 25 / .55) 0 4px, oklch(0.62 0.18 25 / .18) 4px 9px); border-left: 1px solid oklch(0.62 0.18 25 / .8); border-right: 1px solid oklch(0.62 0.18 25 / .8); }
+.sk-range.preview { background: repeating-linear-gradient(135deg, oklch(0.62 0.18 25 / .35) 0 4px, transparent 4px 9px); }
+.sk-seek { z-index: 1; }
 
 .pill.redo { cursor: pointer; border: 0; font: inherit; color: var(--muted); }
 .pill.redo:hover { color: var(--text); }

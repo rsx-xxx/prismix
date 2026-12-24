@@ -3,6 +3,7 @@
 // Stretch node per stem (WASM phase-vocoder with formant handling) takes over so the two move independently without
 // the "robot" artefacts of naive resampling. Its copy of the audio is only made while it is needed.
 import SignalsmithStretch from './vendor/SignalsmithStretch.mjs';
+import { normalizeSkips, skipRangeAt } from './skips.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -19,6 +20,7 @@ export class StemPlayer extends EventTarget {
     this.cents = 0;
     this.formants = false;
     this.loop = null; // {a, b} seconds
+    this.skips = []; // [{s, e}] stretches playback jumps over, in song seconds
     this.following = false; // rehearsal follow: the stretch engine stays on so the rate can track a live drummer
     this.playing = false;
     this._anchor = { pos: 0, t: 0 }; // input position `pos` is heard at context time `t`
@@ -419,6 +421,14 @@ export class StemPlayer extends EventTarget {
     this._emit('loop');
   }
 
+  /** Replace the stretches playback jumps over; ranges are cleaned against the song's length. */
+  setSkips(ranges) {
+    const next = normalizeSkips(ranges, this.duration);
+    if (JSON.stringify(next) === JSON.stringify(this.skips)) return;
+    this.skips = next;
+    this._emit('skips');
+  }
+
   // ── mixing ──
   _applyGains() {
     if (!this.ctx) return;
@@ -473,10 +483,15 @@ export class StemPlayer extends EventTarget {
 
   _tick = () => {
     this._raf = requestAnimationFrame(this._tick);
-    if (this.playing && !this.loop && this.position >= this.duration - 0.03) {
-      this.pause();
-      this._anchor = { pos: 0, t: this.ctx.currentTime };
-      this._emit('ended');
+    if (this.playing) {
+      const pos = this.position;
+      const hit = this.skips.length ? skipRangeAt(this.skips, pos) : null;
+      if (hit) this.seek(hit.e); // jump over the marked stretch; the duck keeps it click-free
+      else if (!this.loop && pos >= this.duration - 0.03) {
+        this.pause();
+        this._anchor = { pos: 0, t: this.ctx.currentTime };
+        this._emit('ended');
+      }
     }
     this._emit('frame');
   };
@@ -491,6 +506,7 @@ export class StemPlayer extends EventTarget {
     this.stems = [];
     this.playing = false;
     this.loop = null;
+    this.skips = [];
     if (this._wakeUp) { document.removeEventListener('visibilitychange', this._wakeUp); this._wakeUp = null; }
     if (this.ctx) { this.ctx.close().catch(() => {}); this.ctx = null; }
   }

@@ -16,6 +16,7 @@ import { createSources } from './sources.js';
 import { wireEggs } from './eggs.js';
 import { linkScroll, linkFollow } from './scroll.js';
 import { createMarkers } from './markers.js';
+import { createSkips } from './skips.js';
 import { createSplit } from './split.js';
 import { initCheatsheet } from './cheatsheet.js';
 import { keyName, getAccidentals, setAccidentals, getFingInstrument, setFingInstrument } from './theory.js';
@@ -93,6 +94,7 @@ watchPanes();
 watchSnap();
 createSplit();
 const markers = createMarkers({ player, api, bars: () => score.barChords() });
+const skips = createSkips({ player, getSections: () => markers.state()?.sections ?? [], onChange: () => { syncDock(); saveSetup(); } });
 // The box beside the lyrics is either Chords or Tabs; one proxy follows whichever is showing.
 const sidePane = () => (blocks.side() === 'tabs' && !$('tabview').hidden ? tabView.pane() : score.pane());
 const right = {
@@ -755,6 +757,7 @@ function showHome(inPlaylist = false) {
   tabView.close();
   lyrics.close();
   markers.close();
+  skips.close();
   video.hide();
   $('studio').hidden = true;
   $('dock').hidden = true;
@@ -784,7 +787,7 @@ function endBackground() {
 function paintMini() {
   $('mini-play').innerHTML = player.playing ? ICON.pause : ICON.play;
   $('mini-play').setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
-  $('mini-time').textContent = `${fmt(player.position)} / ${fmt(player.duration)}`;
+  $('mini-time').textContent = `${fmt(skips.editedPosition(player.position))} / ${fmt(skips.editedDuration())}`;
   $('mini-bar').style.width = `${Math.min(100, (player.position / Math.max(player.duration, 1)) * 100)}%`;
 }
 $('mini-play').addEventListener('click', () => { metronome.toggle(); paintMini(); });
@@ -804,7 +807,7 @@ $('mini-close').addEventListener('click', () => { player.dispose(); state.curren
 
 // ── studio ──
 /** What is shared about how the song is played: audio key, chords-only shift, guitar tuning. */
-const currentSetup = () => ({ semitones: player.semitones, chordKey: player.chordKey, chordLock: player.chordLock, tuning: score.tuning.get() });
+const currentSetup = () => ({ semitones: player.semitones, chordKey: player.chordKey, chordLock: player.chordLock, tuning: score.tuning.get(), skips: skips.ranges() });
 let setupTimer;
 /** Saves the setup on this computer and, for cloud songs, for everybody; waits for the sliders to settle. */
 function saveSetup() {
@@ -876,6 +879,7 @@ async function openStudio(id, model) {
   tabView.close();
   lyrics.close();
   markers.close();
+  skips.close();
   video.hide();
   $('home').hidden = true;
   $('studio').hidden = false;
@@ -936,6 +940,7 @@ async function openStudio(id, model) {
     player.setChordKey(legacy ? player.semitones + setup.chordKey : setup.chordKey ?? 0);
   }
   score.tuning.set(setup.tuning ?? 'std');
+  skips.open(id, setup.skips);
   state.current.setup = currentSetup();
   band.publish();
   $('loading').hidden = true;
@@ -959,6 +964,7 @@ function mountStudio(id, model, meta, token) {
   sources.setTrack(id);
   tabView.open(id);
   markers.open(id);
+  skips.open(id);
   offerVoiceSplit(id, model);
 }
 
@@ -1404,7 +1410,9 @@ player.addEventListener('rate', () => syncDock());
 function syncDock() {
   $('play').innerHTML = player.playing ? ICON.pause : ICON.play;
   $('play').setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
-  $('t-total').textContent = fmt(player.duration);
+  const edited = skips.editedDuration();
+  $('t-total').textContent = fmt(edited);
+  $('t-total').title = edited < player.duration ? `${fmt(player.duration)} without the skipped stretches` : '';
   $('tempo-l').textContent = state.baseBpm ? `${Math.round(state.baseBpm * player.tempo)} BPM` : 'Tempo';
   $('tempo-out').textContent = `${Math.round(player.tempo * 100)}%`;
   $('tempo-out').classList.toggle('changed', Math.round(player.tempo * 100) !== 100);
@@ -1429,6 +1437,7 @@ function syncDock() {
   }
 }
 ['state', 'tune', 'loop'].forEach((t) => player.addEventListener(t, () => { syncDock(); if (t !== 'state') savePrefs(); }));
+player.addEventListener('skips', () => syncDock());
 player.addEventListener('frame', syncFrame);
 player.addEventListener('tune', () => { score.tuned(); saveSetup(); });
 
@@ -1482,7 +1491,8 @@ function syncFrame() {
   $('seek').style.setProperty('--sp', pct);
   $('seek').setAttribute('aria-valuenow', String(Math.floor(pos)));
   $('seek').setAttribute('aria-valuemax', String(Math.floor(player.duration)));
-  $('t-now').textContent = fmt(pos);
+  $('t-now').textContent = fmt(skips.editedPosition(pos));
+  $('seek').setAttribute('aria-valuetext', fmt(skips.editedPosition(pos)));
   const heard = Math.max(0, pos - player.outLatency * player.tempo); // what is audible now, not what was just handed to the speakers
   score.frame(heard);
   lyrics.frame(heard);
@@ -1602,7 +1612,7 @@ $('loop-b').addEventListener('click', () => {
 });
 $('loop-clear').addEventListener('click', () => { loopA = null; player.setLoop(null, null); });
 
-// seek bar
+// seek bar: click seeks, Shift-drag marks a stretch to skip
 function pointerSeek(el_, e) {
   const r = el_.getBoundingClientRect();
   player.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * player.duration);
@@ -1610,6 +1620,20 @@ function pointerSeek(el_, e) {
 const seek = $('seek');
 seek.addEventListener('pointerdown', (e) => {
   seek.setPointerCapture(e.pointerId);
+  if (e.shiftKey && player.duration) {
+    const r = seek.getBoundingClientRect();
+    const at = (ev) => clamp((ev.clientX - r.left) / r.width, 0, 1) * player.duration;
+    const start = at(e);
+    let cur = start;
+    const move = (ev) => { cur = at(ev); skips.preview({ s: Math.min(start, cur), e: Math.max(start, cur) }); };
+    seek.addEventListener('pointermove', move);
+    seek.addEventListener('pointerup', () => {
+      seek.removeEventListener('pointermove', move);
+      skips.preview(null);
+      skips.addRange(start, cur);
+    }, { once: true });
+    return;
+  }
   pointerSeek(seek, e);
   const move = (ev) => pointerSeek(seek, ev);
   seek.addEventListener('pointermove', move);

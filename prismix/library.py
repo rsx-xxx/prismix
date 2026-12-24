@@ -121,8 +121,31 @@ def rename(video_id: str, title: str) -> dict | None:
 SETUP_INTS = {"semitones": (-12, 12), "chordKey": (-12, 12), "capo": (0, 11)}
 
 
+def clean_skips(raw: object) -> list[dict]:
+    """Skipped stretches of the song ({s, e} in seconds): valid pairs inside a day-long song, sorted, overlaps merged."""
+    spans: list[list[float]] = []
+    if isinstance(raw, list):
+        for item in raw[:64]:
+            if not isinstance(item, dict):
+                continue
+            s, e = item.get("s"), item.get("e")
+            if isinstance(s, bool) or isinstance(e, bool) or not isinstance(s, (int, float)) or not isinstance(e, (int, float)):
+                continue
+            s, e = max(0.0, float(s)), max(0.0, float(e))
+            if e - s >= 0.2:
+                spans.append([s, e])
+    spans.sort()
+    merged: list[dict] = []
+    for s, e in spans:
+        if merged and s <= merged[-1]["e"]:
+            merged[-1]["e"] = max(merged[-1]["e"], e)
+        else:
+            merged.append({"s": s, "e": e})
+    return merged[:64]
+
+
 def clean_setup(raw: object) -> dict:
-    """The part of a song's playing setup worth sharing: the audio key, the chords-only shift, capo and guitar tuning."""
+    """The part of a song's playing setup worth sharing: the audio key, the chords-only shift, capo, guitar tuning, and the stretches playback skips."""
     out: dict = {}
     if not isinstance(raw, dict):
         return out
@@ -135,6 +158,8 @@ def clean_setup(raw: object) -> dict:
     t = raw.get("tuning")
     if isinstance(t, str) and re.fullmatch(r"[a-z0-9:,]{1,40}", t):
         out["tuning"] = t
+    if skips := clean_skips(raw.get("skips")):
+        out["skips"] = skips
     return out
 
 

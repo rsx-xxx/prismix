@@ -222,12 +222,18 @@ class UploadRename(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
 
+class SkipRange(BaseModel):
+    s: float = Field(ge=0, le=86400)
+    e: float = Field(ge=0, le=86400)
+
+
 class SongSetup(BaseModel):
     semitones: int | None = Field(default=None, ge=-12, le=12)
     chord_key: int | None = Field(default=None, alias="chordKey", ge=-12, le=12)
     chord_lock: bool | None = Field(default=None, alias="chordLock")
     capo: int | None = Field(default=None, ge=0, le=11)
     tuning: str | None = Field(default=None, max_length=40)
+    skips: list[SkipRange] | None = Field(default=None, max_length=64)
 
 
 class CloudLogin(BaseModel):
