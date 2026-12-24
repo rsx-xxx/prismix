@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.2
+
+- A song can be put into a playlist from more places: the + button on a Recently opened tile, an "Add to playlist" button on the song page, and a right-click menu on the main page (open, add to playlist, remove from library) for both library cards and recent tiles.
+
 ## 0.105.1
 
 Re-release of 0.105.0, whose build stopped at a JavaScript test after the cloud button gained its symbol. Nothing else changed.
