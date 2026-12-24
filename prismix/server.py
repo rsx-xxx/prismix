@@ -830,7 +830,8 @@ def create_app() -> FastAPI:
     @app.get("/api/library/{video_id}/setup")
     def get_setup(video_id: str):
         try:
-            return library.read_setup(video_id)
+            pulled = cloud.pull_setup(video_id)
+            return pulled if pulled is not None else library.read_setup(video_id)
         except ValueError:
             raise HTTPException(404, "Not found") from None
 

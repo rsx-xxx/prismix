@@ -224,3 +224,20 @@ def test_a_guest_code_makes_a_guest_and_an_unknown_playlist_is_refused(cloud):
     who = client.get("/api/v1/whoami", headers=bearer(got["token"])).json()
     assert who["role"] == "guest" and who["playlist"] == "p2"
     assert client.post("/api/v1/members", headers=bearer(ADMIN), json={"playlist": "nope"}).status_code == 404
+
+
+def test_the_committed_manifest_keeps_the_playing_setup(cloud):
+    client, app = cloud
+    data = b"{}"
+    digest = hashlib.sha256(data).hexdigest()
+    h = bearer(ADMIN)
+    assert client.put("/api/v1/songs/AAAAAAAAAAA/files/x.json", headers={**h, "X-Sha256": digest}, content=data).status_code == 200
+    r = client.post("/api/v1/songs/AAAAAAAAAAA/commit", headers=h, json={
+        "id": "AAAAAAAAAAA", "title": "T", "duration": 100,
+        "files": [{"path": "x.json", "sha256": digest, "bytes": len(data)}],
+        "setup": {"semitones": -2, "junk": 1, "skips": [{"s": 20, "e": 30}, {"s": 10, "e": 25}, {"s": 5, "e": 5.1}, {"s": "x", "e": 9}]},
+    })
+    assert r.status_code == 200
+    assert r.json()["setup"] == {"semitones": -2, "skips": [{"s": 10.0, "e": 30.0}]}
+    stored = app.library.live_manifest("AAAAAAAAAAA")
+    assert stored["setup"] == {"semitones": -2, "skips": [{"s": 10.0, "e": 30.0}]}

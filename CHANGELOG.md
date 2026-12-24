@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.4
+
+- Skipped stretches (and the rest of a song's playing setup) now really travel through the band cloud. The cloud server rebuilt every song manifest from a whitelist and dropped the setup field, so nothing a song was played with — key, tuning, or the new skips — survived the trip. The server now validates and keeps it, already-downloaded songs take the cloud copy when opening (a locally changed copy wins and is shared back instead), and the deployed `server/bandauth.py` must be updated to get this.
+
 ## 0.105.3
 
 - Stretches of a song can be marked to be skipped during playback: with From / To here at the playhead (in the ⋯ popover next to Loop), by Shift-dragging on the seek bar, or by skipping a whole section — each chorus, verse or bridge — from the list there. Skipped stretches are hatched on the seek bar and over the stems, any number of them, and can be removed one by one. The transport and mini-player clocks show the edited timeline (total and position with the skipped stretches subtracted; the full length stays in the tooltip).

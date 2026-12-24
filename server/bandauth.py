@@ -101,6 +101,47 @@ def validate_rel_path(rel):
     return parts
 
 
+def clean_setup(raw):
+    """The part of a song's playing setup worth keeping in its manifest: audio key, chords-only shift, capo,
+    guitar tuning and the stretches playback skips. Anything else a client sends is dropped, never stored."""
+    out = {}
+    if not isinstance(raw, dict):
+        return out
+    for key in ("semitones", "chordKey"):
+        v = raw.get(key)
+        if isinstance(v, int) and not isinstance(v, bool) and -12 <= v <= 12:
+            out[key] = v
+    capo = raw.get("capo")
+    if isinstance(capo, int) and not isinstance(capo, bool) and 0 <= capo <= 11:
+        out["capo"] = capo
+    if isinstance(raw.get("chordLock"), bool):
+        out["chordLock"] = raw["chordLock"]
+    t = raw.get("tuning")
+    if isinstance(t, str) and re.fullmatch(r"[a-z0-9:,]{1,40}", t):
+        out["tuning"] = t
+    spans = []
+    if isinstance(raw.get("skips"), list):
+        for item in raw["skips"][:64]:
+            if not isinstance(item, dict):
+                continue
+            s, e = item.get("s"), item.get("e")
+            if isinstance(s, bool) or isinstance(e, bool) or not isinstance(s, (int, float)) or not isinstance(e, (int, float)):
+                continue
+            s, e = max(0.0, float(s)), max(0.0, float(e))
+            if e - s >= 0.2:
+                spans.append([s, e])
+    spans.sort()
+    skips = []
+    for s, e in spans:
+        if skips and s <= skips[-1]["e"]:
+            skips[-1]["e"] = max(skips[-1]["e"], e)
+        else:
+            skips.append({"s": s, "e": e})
+    if skips:
+        out["skips"] = skips[:64]
+    return out
+
+
 def safe_join(base, parts):
     """Join under base, refusing any existing symlink on the way down."""
     base = Path(base)
@@ -502,6 +543,7 @@ class Library:
             "title": str(body.get("title") or song_id)[:300],
             "artist": str(body.get("artist") or "")[:300],
             "duration": duration,
+            "setup": clean_setup(body.get("setup")),
         }
 
     def commit(self, song_id, body, now=None):
@@ -547,6 +589,7 @@ class Library:
                 "models": parsed["models"],
                 "stems": parsed["stems"],
                 "files": parsed["files"],
+                **({"setup": parsed["setup"]} if parsed["setup"] else {}),
             }
             build = Path(tempfile.mkdtemp(prefix=f".{song_id}.new.", dir=self.songs))
             try:

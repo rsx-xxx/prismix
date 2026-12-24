@@ -6,6 +6,7 @@ talks to the API with it, and proxies reads so the desktop page never needs the 
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -399,6 +400,8 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
             _move(tmp, final)
         if (library.read_info(song_id) or {}).get("id") != song_id or not (library.read_meta(song_id, model) or {}).get("stems"):
             raise CloudError("The downloaded song is missing library files. Try again.")
+        if manifest.get("rev") is not None:
+            _write_setup_stamp(song_id, manifest["rev"], library.read_setup(song_id))
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -619,6 +622,19 @@ def push_stems(video_id: str, model: str) -> bool:
         cloud.close()
 
 
+def _setup_stamp(video_id: str) -> dict:
+    try:
+        raw = json.loads((library.video_dir(video_id) / "setup-sync.json").read_text("utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_setup_stamp(video_id: str, rev, setup: dict) -> None:
+    with contextlib.suppress(OSError):
+        (library.video_dir(video_id) / "setup-sync.json").write_text(json.dumps({"rev": rev, "setup": setup}), "utf-8")
+
+
 def push_setup(video_id: str, setup: dict) -> bool:
     """Share a changed playing setup with the cloud copy of the song, if there is one. Nothing is rendered or uploaded:
     the committed manifest is sent again with the new setup. Quiet when offline or not signed in."""
@@ -630,10 +646,43 @@ def push_setup(video_id: str, setup: dict) -> bool:
         if not manifest:
             return False
         keep = ("id", "title", "artist", "duration", "model", "quality", "stems", "files")
-        cloud.commit(video_id, {**{k: manifest[k] for k in keep if k in manifest}, "setup": setup})
+        committed = cloud.commit(video_id, {**{k: manifest[k] for k in keep if k in manifest}, "setup": setup})
+        _write_setup_stamp(video_id, committed.get("rev"), library.clean_setup(setup))
         return True
     except (CloudError, httpx.HTTPError):
         return False
+    finally:
+        cloud.close()
+
+
+def pull_setup(video_id: str) -> dict | None:
+    """The cloud copy of a song's playing setup (key, tuning, skips, …), taken when this copy has not changed since
+    the last sync. A diverged local copy wins and is pushed instead, so offline edits are never overwritten. None
+    means: keep what is here. Quiet when offline or not signed in."""
+    cloud = current()
+    if not cloud:
+        return None
+    try:
+        manifest = cloud.manifest(video_id)
+        if not manifest or manifest.get("rev") is None:
+            return None
+        rev = manifest["rev"]
+        stamp = _setup_stamp(video_id)
+        local = library.read_setup(video_id)
+        if stamp.get("rev") == rev and stamp.get("setup") == local:
+            return None  # already synced at this revision and unchanged here since; edits travel by push_setup
+        shared = library.clean_setup(manifest.get("setup"))
+        if local == stamp.get("setup") or (not stamp and not local):
+            if local != shared:
+                library.write_setup(video_id, shared)
+            _write_setup_stamp(video_id, rev, shared)
+            return shared
+        cloud.close()
+        if push_setup(video_id, local):  # diverged: this copy is newer than the last sync, share it
+            return local
+        return None
+    except (CloudError, httpx.HTTPError, OSError, ValueError):
+        return None
     finally:
         cloud.close()
 

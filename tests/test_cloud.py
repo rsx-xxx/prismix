@@ -25,6 +25,7 @@ class FakeCloud:
         self.deleted = ""
         self.pl: list[dict] | None = None  # None: an older cloud that has no playlist endpoint
         self.pl_rev = 0
+        self.rev = 0
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         if req.headers.get("authorization") != f"Bearer {TOKEN}":
@@ -65,11 +66,12 @@ class FakeCloud:
             if any(self.files.get(f["path"]) is None for f in body["files"]):
                 return httpx.Response(409, json={"missing": []})
             self.committed = body
-            return httpx.Response(200, json={"id": VID, "rev": 1})
+            self.rev += 1
+            return httpx.Response(200, json={"id": VID, "rev": self.rev})
         if path.endswith("manifest.json"):
             if not self.committed:
                 return httpx.Response(404)
-            return httpx.Response(200, json={**self.committed, "rev": 1})
+            return httpx.Response(200, json={**self.committed, "rev": self.rev})
         if path.startswith("/files/"):
             data = self.files.get(path.split("/", 3)[3], b"0123456789")
             rng = req.headers.get("range")
@@ -175,6 +177,16 @@ def test_setup_travels_with_the_song(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud.pipeline, "peaks", lambda s: np.ones(8, dtype="float32"))
     cloud.download(cloud_for(fake), VID)
     assert library.read_setup(VID) == {"semitones": 2}
+    # Another device adds skips to the shared setup: the next pull takes them, this copy being unchanged since sync.
+    other_setup = {"semitones": 2, "skips": [{"s": 10.0, "e": 30.0}]}
+    cloud_for(fake).commit(VID, {**fake.committed, "setup": other_setup})
+    assert cloud.pull_setup(VID) == other_setup
+    assert library.read_setup(VID) == other_setup
+    assert cloud.pull_setup(VID) is None  # already synced at this revision
+    # A diverged local copy wins over the cloud's and is pushed back instead of overwritten.
+    library.write_setup(VID, {"semitones": 5})
+    assert cloud.pull_setup(VID) == {"semitones": 5}
+    assert fake.committed["setup"] == {"semitones": 5}
 
 
 def test_push_tab_sends_only_the_tab_and_keeps_the_rest(tmp_path, monkeypatch):
@@ -815,7 +827,7 @@ def test_sync_voices_only_transfers_vocal_parts_and_preserves_local_tracks(tmp_p
     monkeypatch.setattr(cloud.pipeline, "decode", lambda path: np.ones((2, 4410), dtype="float32"))
 
     def index():
-        return cloud.voice_updates(cl, [{"id": VID, "models": [model], "rev": 1}])[0]
+        return cloud.voice_updates(cl, [{"id": VID, "models": [model], "rev": fake.rev}])[0]
 
     assert index()["voiceCheck"] == model
     assert cloud.sync_voices(cl, VID, model)["changed"]
