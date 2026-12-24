@@ -510,6 +510,7 @@ kbd { font: 12px var(--font); background: var(--surface-2); border: 1px solid va
 .pl-list { display: grid; gap: 6px; }
 .pl-row { display: flex; align-items: center; gap: 12px; text-align: left; padding: 6px; border-radius: 12px; border: 1px solid transparent; background: none; color: inherit; }
 .pl-row img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; flex: none; }
+#addpl .pl-row img, #addpl .pl-row .pl-ph { width: 44px; height: 44px; aspect-ratio: 1; border-radius: 8px; flex: none; background: var(--surface-2); }
 .pl-meta { display: grid; min-width: 0; flex: 1; }
 .pl-meta b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--accent); }

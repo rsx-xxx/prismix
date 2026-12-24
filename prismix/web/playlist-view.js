@@ -401,7 +401,9 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     body.replaceChildren(
       ...lists.map((p) => {
         const has = p.items.some((i) => i.id === song.id);
+        const pic = p.cover || p.items[0] ? paintPlaylistCover(el('img', { alt: '' }), p, { eager: true }) : el('span', { className: 'pl-ph' });
         const b = el('button', { type: 'button', className: 'pl-row', disabled: has },
+          pic,
           el('span', { className: 'pl-meta' }, el('b', { textContent: p.name }), el('small', { className: 'muted', textContent: `${p.items.length} songs` })),
           has ? el('span', { className: 'pl-tag', textContent: 'Added' }) : '');
         b.addEventListener('click', () => done(() => api(`/api/playlists/${p.id}/items`, JSON_POST('POST', [item]))));

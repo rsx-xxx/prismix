@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.6
+
+- The "Add to playlist" picker now displays each playlist's cover image alongside its name.
+
 ## 0.105.5
 
 - Right-clicking any section block (Chorus, Verse, Bridge, …) above the seek bar opens a menu to loop or skip that section, and any number of sections can be skipped. Skipped sections and stretches are greyed out, and the long section list was removed from the ⋯ popover.
