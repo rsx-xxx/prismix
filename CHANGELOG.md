@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.0
+
+- Pasting a band cloud invite link or join code into "I join a computer" signs in to the band cloud; pasting a local rehearsal host or link into the band cloud sign-in connects to that computer instead. The Android app routes the same way.
+- Main menu buttons carry symbols (upload, playlists, band cloud, band). In the player, the previous song sits at the top left and the next song at the top right, with a compact playlist in the middle that opens as a floating list.
+- The current lyrics line stays in the middle of the visible pane on every platform, including Windows: the pane keeps half a screen of space at both ends, and the line re-centers after a resize or page scroll.
+
 ## 0.104.2
 
 - Signed-in desktops check shared songs for more detailed vocal splits at startup and every two minutes. Reopen an already playing song to hear the new parts.
