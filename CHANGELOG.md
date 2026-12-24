@@ -2,7 +2,9 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
-## 0.105.0
+## 0.105.1
+
+Re-release of 0.105.0, whose build stopped at a JavaScript test after the cloud button gained its symbol. Nothing else changed.
 
 - Pasting a band cloud invite link or join code into "I join a computer" signs in to the band cloud; pasting a local rehearsal host or link into the band cloud sign-in connects to that computer instead. The Android app routes the same way.
 - Main menu buttons carry symbols (upload, playlists, band cloud, band). In the player, the previous song sits at the top left and the next song at the top right, with a compact playlist in the middle that opens as a floating list.

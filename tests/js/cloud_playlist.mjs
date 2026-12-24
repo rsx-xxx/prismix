@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createCloud } from '../../prismix/web/cloud.js';
 
-const element = () => ({ addEventListener() {}, replaceChildren() {}, querySelector: () => ({}) });
+const element = () => ({ addEventListener() {}, replaceChildren() {}, dataset: {}, querySelector: () => ({}) });
 globalThis.document = { createTextNode: String };
 const songs = ['local', 'outside', 'first', 'broken', 'last'].map(id => ({ id }));
 const downloads = [];
