@@ -2,6 +2,11 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.3
+
+- Stretches of a song can be marked to be skipped during playback: with From / To here at the playhead (in the ⋯ popover next to Loop), by Shift-dragging on the seek bar, or by skipping a whole section — each chorus, verse or bridge — from the list there. Skipped stretches are hatched on the seek bar and over the stems, any number of them, and can be removed one by one. The transport and mini-player clocks show the edited timeline (total and position with the skipped stretches subtracted; the full length stays in the tooltip).
+- Skips are part of the song's playing setup, so they travel with the song to the band cloud, like key and tuning.
+
 ## 0.105.2
 
 - A song can be put into a playlist from more places: the + button on a Recently opened tile, an "Add to playlist" button on the song page, and a right-click menu on the main page (open, add to playlist, remove from library) for both library cards and recent tiles.
