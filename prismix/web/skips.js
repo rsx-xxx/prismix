@@ -97,23 +97,9 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
         el('span', { className: 'muted' }, fmt(r.e - r.s)),
         b);
     }));
-    const secs = $('skip-sections');
-    const sections = getSections();
-    secs.replaceChildren(...sections.map((s) => {
-      const hit = ranges.find((r) => Math.abs(r.s - s.start) < 0.05 && Math.abs(r.e - s.end) < 0.05);
-      const b = el('button', { type: 'button', className: hit ? 'btn small active' : 'btn small ghost', textContent: hit ? 'Skipped' : 'Skip', title: hit ? `Play ${s.label} again` : `Skip the whole ${s.label.toLowerCase()}` });
-      b.addEventListener('click', () => hit
-        ? setRanges(ranges.filter((r) => r !== hit))
-        : setRanges([...ranges, { s: s.start, e: s.end }]));
-      return el('div', { className: 'skip-row' },
-        el('span', { className: 'skip-times' }, s.label),
-        el('span', { className: 'muted' }, `${fmt(s.start)}–${fmt(s.end)}`),
-        b);
-    }));
-    secs.hidden = !sections.length;
     const cut = totalCut(ranges);
     $('skip-note').textContent = !ranges.length
-      ? 'Mark a stretch with From / To here, Shift-drag on the seek bar, or skip a whole section above.'
+      ? 'Right-click any section above the seek bar to skip or loop it, or Shift-drag on the seek bar.'
       : `Skips cut ${fmt(cut)} — the clock shows ${fmt(editedDuration(ranges, player.duration))} of ${fmt(player.duration)}.`;
   }
 
@@ -167,6 +153,26 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
     addRange(s, e) {
       if (!id) return;
       setRanges([...player.skips, { s: Math.min(s, e), e: Math.max(s, e) }]);
+    },
+    /** True when `[s, e]` is covered by a skipped stretch. */
+    isSkipped(s, e) {
+      return player.skips.some((r) => r.s <= s + 0.05 && r.e >= e - 0.05);
+    },
+    /** Toggle skipping `[s, e]`: remove any skip covering it (splitting if needed), or add it. */
+    toggleRange(s, e) {
+      if (!id) return;
+      const a = Math.min(s, e), b = Math.max(s, e);
+      if (player.skips.some((r) => r.s <= a + 0.05 && r.e >= b - 0.05)) {
+        const next = [];
+        for (const r of player.skips) {
+          if (r.e <= a + 0.05 || r.s >= b - 0.05) { next.push(r); continue; }
+          if (r.s < a - 0.05) next.push({ s: r.s, e: a });
+          if (r.e > b + 0.05) next.push({ s: b, e: r.e });
+        }
+        setRanges(next);
+      } else {
+        setRanges([...player.skips, { s: a, e: b }]);
+      }
     },
     /** Show the stretch being dragged on the scale, or clear it with null. */
     preview(range) {

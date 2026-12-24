@@ -664,6 +664,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .sec[data-kind=bridge] { background: rgba(244,114,182,.2); color: var(--sec-bridge); }
 .sec[data-kind=intro], .sec[data-kind=outro], .sec[data-kind=inst] { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--sec-quiet); }
 .sec.cur { box-shadow: inset 0 0 0 1px currentColor; font-weight: 800; }
+.sec.skipped { background: color-mix(in srgb, var(--text) 6%, transparent) !important; color: var(--muted) !important; opacity: .45; text-decoration: line-through; }
 .cell.pre { opacity: .7; }
 .cell[data-sec]::after { content: attr(data-sym); position: absolute; top: 4px; left: 40px; padding: 0 5px; border-radius: 6px; font: 700 8px/12px var(--font); letter-spacing: .05em; text-transform: uppercase; background: #1d2230; color: rgba(255,255,255,.7); box-shadow: 0 0 0 1px rgba(255,255,255,.08); pointer-events: none; }
 .cell[data-kind=chorus]::after, .cell[data-kind=refrain]::after { color: #fde68a; }
@@ -708,8 +709,8 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .skip-x { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
 .skip-x:hover { color: var(--text); background: var(--surface-2); }
 #skip-note { flex-basis: 100%; margin: 2px 0 0; }
-.sk-range { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, oklch(0.62 0.18 25 / .55) 0 4px, oklch(0.62 0.18 25 / .18) 4px 9px); border-left: 1px solid oklch(0.62 0.18 25 / .8); border-right: 1px solid oklch(0.62 0.18 25 / .8); }
-.sk-range.preview { background: repeating-linear-gradient(135deg, oklch(0.62 0.18 25 / .35) 0 4px, transparent 4px 9px); }
+.sk-range { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 24%, transparent) 0 4px, color-mix(in srgb, var(--text) 8%, transparent) 4px 9px); border-left: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-right: 1px solid color-mix(in srgb, var(--text) 30%, transparent); }
+.sk-range.preview { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 16%, transparent) 0 4px, transparent 4px 9px); }
 .sk-seek { z-index: 1; }
 
 .pill.redo { cursor: pointer; border: 0; font: inherit; color: var(--muted); }

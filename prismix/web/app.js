@@ -93,8 +93,41 @@ const blocks = createBlocks();
 watchPanes();
 watchSnap();
 createSplit();
-const markers = createMarkers({ player, api, bars: () => score.barChords() });
+const markers = createMarkers({ player, api, bars: () => score.barChords(), onSectionMenu: (e, s) => openSecMenu(e, s) });
 const skips = createSkips({ player, getSections: () => markers.state()?.sections ?? [], onChange: () => { syncDock(); saveSetup(); } });
+
+// Right-click menu on a section block above the seek bar: loop it or skip it.
+const secMenu = $('sec-menu');
+let menuSec = null;
+function closeSecMenu() { secMenu.hidden = true; menuSec = null; }
+function openSecMenu(e, s) {
+  e.preventDefault();
+  menuSec = s;
+  const isLooped = !!player.loop && Math.abs(player.loop.a - s.start) < 0.05 && Math.abs(player.loop.b - s.end) < 0.05;
+  const isSkipped = skips.isSkipped(s.start, s.end);
+  secMenu.querySelector('[data-act="loop"]').textContent = isLooped ? `Unloop ${s.label}` : `Loop ${s.label}`;
+  secMenu.querySelector('[data-act="skip"]').textContent = isSkipped ? `Unskip ${s.label}` : `Skip ${s.label}`;
+  secMenu.hidden = false;
+  const r = secMenu.getBoundingClientRect();
+  secMenu.style.left = `${Math.max(8, Math.min(e.clientX, innerWidth - r.width - 8))}px`;
+  secMenu.style.top = `${Math.max(8, Math.min(e.clientY - r.height - 4, innerHeight - r.height - 8))}px`;
+}
+secMenu.addEventListener('click', (e) => {
+  const act = e.target.closest('button')?.dataset.act;
+  const s = menuSec;
+  closeSecMenu();
+  if (!act || !s) return;
+  if (act === 'loop') {
+    const isLooped = !!player.loop && Math.abs(player.loop.a - s.start) < 0.05 && Math.abs(player.loop.b - s.end) < 0.05;
+    player.setLoop(isLooped ? null : s.start, isLooped ? null : s.end);
+  } else if (act === 'skip') {
+    skips.toggleRange(s.start, s.end);
+  }
+});
+document.addEventListener('click', (e) => { if (!secMenu.hidden && !e.target.closest('#sec-menu')) closeSecMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSecMenu(); });
+window.addEventListener('resize', closeSecMenu);
+document.addEventListener('scroll', () => { if (!secMenu.hidden) closeSecMenu(); }, true);
 // The box beside the lyrics is either Chords or Tabs; one proxy follows whichever is showing.
 const sidePane = () => (blocks.side() === 'tabs' && !$('tabview').hidden ? tabView.pane() : score.pane());
 const right = {

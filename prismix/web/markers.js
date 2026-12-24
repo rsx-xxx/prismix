@@ -12,7 +12,7 @@ const el = (tag, props = {}, ...kids) => {
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const MIN = 2.5; // a start this close to 0:00 is not worth a marker
 
-export function createMarkers({ player, api, bars = () => [] }) {
+export function createMarkers({ player, api, bars = () => [], onSectionMenu }) {
   let st = null; // { id, start, bad: [{s, e}], lyricsStart, sections, lines }
   let token = 0;
   const pct = (t) => `${Math.min(100, Math.max(0, (t / player.duration) * 100))}%`;
@@ -52,14 +52,28 @@ export function createMarkers({ player, api, bars = () => [] }) {
       laneLayer.append(flag('lyrics', st.lyricsStart, 'Lyrics start'));
     }
     st.sections.forEach((s) => {
-      band.append(place(el('button', { type: 'button', className: 'sec', title: `${s.label} · ${fmt(s.start)}` }, el('span')), span(s.start, s.end)));
-      band.lastChild.dataset.kind = s.kind;
-      band.lastChild.addEventListener('click', () => player.seek(s.start));
+      const btn = place(el('button', { type: 'button', className: 'sec', title: `${s.label} · ${fmt(s.start)} (right-click to loop or skip)` }, el('span')), span(s.start, s.end));
+      btn.dataset.kind = s.kind;
+      btn.addEventListener('click', () => player.seek(s.start));
+      if (onSectionMenu) btn.addEventListener('contextmenu', (e) => onSectionMenu(e, s));
+      band.append(btn);
     });
+    paintSkips();
     fit();
     cur = -2;
     frame(player.position);
   }
+
+  /** Grey out every section whose span is covered by a skipped stretch. */
+  function paintSkips() {
+    if (!st?.sections.length) return;
+    const skips = player.skips || [];
+    [...$('secband').children].forEach((node, i) => {
+      const s = st.sections[i];
+      node.classList.toggle('skipped', !!s && skips.some((r) => r.s <= s.start + 0.05 && r.e >= s.end - 0.05));
+    });
+  }
+  player.addEventListener('skips', paintSkips);
 
   /** Each part names itself as far as its width allows: full word, abbreviation, letter, symbol, or just its colour. */
   function fit() {

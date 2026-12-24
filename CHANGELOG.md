@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.5
+
+- Right-clicking any section block (Chorus, Verse, Bridge, …) above the seek bar opens a menu to loop or skip that section, and any number of sections can be skipped. Skipped sections and stretches are greyed out, and the long section list was removed from the ⋯ popover.
+
 ## 0.105.4
 
 - Skipped stretches (and the rest of a song's playing setup) now really travel through the band cloud. The cloud server rebuilt every song manifest from a whitelist and dropped the setup field, so nothing a song was played with — key, tuning, or the new skips — survived the trip. The server now validates and keeps it, already-downloaded songs take the cloud copy when opening (a locally changed copy wins and is shared back instead), and the deployed `server/bandauth.py` must be updated to get this.

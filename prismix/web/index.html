@@ -363,7 +363,6 @@
             <button class="btn small" id="skip-b" title="Skip from the marked place to the playhead" disabled>To here</button>
             <button class="btn small ghost ic" id="skip-clear" title="Remove every skipped stretch" aria-label="Remove every skipped stretch" data-ico="clear" hidden>Clear</button>
             <div class="skip-list" id="skip-list"></div>
-            <div class="skip-sections" id="skip-sections"></div>
             <p class="muted small" id="skip-note"></p>
           </div>
           <label class="switch"><input type="checkbox" id="formants"><span></span>Keep voices natural when transposing</label>
@@ -686,6 +685,10 @@
     <button type="button" role="menuitem" data-act="open">Open</button>
     <button type="button" role="menuitem" data-act="add" data-i="list">Add to playlist…</button>
     <button type="button" role="menuitem" data-act="remove" data-i="trash">Remove from library</button>
+  </div>
+  <div class="song-menu" id="sec-menu" role="menu" hidden>
+    <button type="button" role="menuitem" data-act="loop" data-i="refresh">Loop</button>
+    <button type="button" role="menuitem" data-act="skip" data-i="x">Skip</button>
   </div>
 </body>
 </html>
