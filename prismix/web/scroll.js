@@ -23,11 +23,12 @@ export function glide(box, top) {
   running.set(box, requestAnimationFrame(step));
 }
 
-/** The part of `box` actually on screen (the page may be scrolled, the dock covers the bottom): { top, height } in box pixels. */
+/** The part of `box` actually on screen (the page may be scrolled, topbar/dock cover edges): { top, height } in box pixels. */
 export function visible(box) {
-  const r = box.getBoundingClientRect(), dock = document.getElementById('dock');
+  const r = box.getBoundingClientRect(), dock = document.getElementById('dock'), bar = document.querySelector('.topbar');
+  const ceil = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
   const floor = Math.min(innerHeight, dock && !dock.hidden ? dock.getBoundingClientRect().top : innerHeight);
-  const top = Math.max(r.top, 0), bottom = Math.min(r.bottom, floor);
+  const top = Math.max(r.top, ceil), bottom = Math.min(r.bottom, floor);
   if (bottom - top < 120) return { top: 0, height: box.clientHeight };
   return { top: top - r.top, height: bottom - top };
 }
@@ -73,15 +74,15 @@ const aimed = new WeakMap();
 /** Teleprompter move: the current line owns one fixed spot and the box stays put; when the next line's time comes it
  *  eases (~0.4 s) up into that spot. A box not aimed yet (first frame, after a seek or a manual scroll) jumps. */
 export function settle(box, want) {
-  want = Math.max(0, Math.min(want, box.scrollHeight - box.clientHeight));
+  want = Math.round(Math.max(0, Math.min(want, box.scrollHeight - box.clientHeight)));
   const was = aimed.get(box);
-  if (was != null && Math.abs(want - was) <= 2) return;
+  if (was != null && Math.abs(want - was) <= 2 && (running.has(box) || Math.abs(want - box.scrollTop) <= 2)) return;
   aimed.set(box, want);
   const d = Math.abs(want - box.scrollTop);
   if (was == null && d > 40 || d > 900 || matchMedia('(prefers-reduced-motion: reduce)').matches) { cancelGlide(box); box.scrollTop = want; return; }
   if (d < 1) return;
   cancelGlide(box);
-  const from = box.scrollTop, t0 = performance.now(), ms = 420;
+  const from = box.scrollTop, t0 = performance.now(), ms = 360;
   const step = (now) => {
     const p = Math.min(1, (now - t0) / ms);
     box.scrollTop = from + (want - from) * (1 - (1 - p) ** 3);
@@ -89,6 +90,8 @@ export function settle(box, want) {
   };
   running.set(box, requestAnimationFrame(step));
 }
+/** True while `box` is mid-glide. */
+export const gliding = (box) => running.has(box);
 /** Forget the aim (manual scroll, pane hidden) so the next settle() re-seats the box. */
 export const unaim = (box) => aimed.delete(box);
 

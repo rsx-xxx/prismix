@@ -2,7 +2,7 @@
 // Lines come from LRCLIB or Genius through the server (first open of a track only); Genius text is timed against the audio, and when nothing is published the words are recognised from the audio.
 
 import { smoothBeats } from './metronome.js';
-import { glide, cancelGlide, offsetIn, lockstep, anchorAt, visible, settle, unaim } from './scroll.js';
+import { glide, gliding, cancelGlide, offsetIn, lockstep, anchorAt, visible, settle, unaim } from './scroll.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -297,7 +297,10 @@ export function createLyrics({ player, api, chords = () => [] }) {
     }
     const resting = !!rest && !rest.own;
     const lit = resting ? -1 : i;
-    if (lit === cur.active && resting === cur.resting) return;
+    if (lit === cur.active && resting === cur.resting) {
+      if (!resting && lit >= 0) keepCentered(cur.nodes[lit]);
+      return;
+    }
     cur.active = lit;
     cur.resting = resting;
     cur.nodes.forEach((n, k) => {
@@ -351,13 +354,19 @@ export function createLyrics({ player, api, chords = () => [] }) {
     document.dispatchEvent(new Event('lyrics:line'));
   }
 
-  /** Teleprompter: the lit line always sits at the same spot (40% of the pane) with the next lines below it;
+  /** Teleprompter: the lit line always sits in the middle (50% of the visible pane);
    *  when the next line is lit the text eases up so that line takes the spot. */
   const center = (i) => lift(cur.nodes[i]);
   function lift(n) {
     if (!n || lockstep.on || Date.now() < manualUntil || Date.now() < holdUntil || body.offsetParent === null) return;
-    settle(body, body.scrollTop + offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.4));
+    settle(body, body.scrollTop + offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.5));
   }
+  function keepCentered(n) {
+    if (!n || lockstep.on || gliding(body) || Date.now() < manualUntil || Date.now() < holdUntil || body.offsetParent === null) return;
+    const delta = offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.5);
+    if (Math.abs(delta) > 24) settle(body, body.scrollTop + delta);
+  }
+  window.addEventListener('resize', () => { if (cur && !cur.resting && cur.active >= 0) { unaim(body); lift(cur.nodes[cur.active]); } }, { passive: true });
 
   ['wheel', 'touchmove'].forEach((t) => body.addEventListener(t, () => { manualUntil = Date.now() + PAUSE_MS; cancelGlide(body); unaim(body); }, { passive: true }));
   player.addEventListener('seek', () => { manualUntil = 0; unaim(body); });
@@ -408,7 +417,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
     close,
     frame,
     pane: () => ({
-      root: $('lyrics'), anchor: 0.4,
+      root: $('lyrics'), anchor: 0.5,
       box: () => body,
       active: () => !!cur?.data.synced && !$('lyrics').hidden && !$('lyrics').classList.contains('off') && body.offsetParent !== null,
       hold: () => { holdUntil = Date.now() + 4000; cancelGlide(body); unaim(body); },
@@ -416,7 +425,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
       resume: () => {
         manualUntil = 0; holdUntil = 0;
         const n = cur?.nodes[cur.active];
-        if (n) glide(body, body.scrollTop + offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.4));
+        if (n) glide(body, body.scrollTop + offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.5));
       },
       away: () => {
         const n = cur?.nodes[cur.active];

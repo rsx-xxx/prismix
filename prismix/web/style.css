@@ -550,7 +550,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 
 /* lyrics */
 .lyrics { margin-top: 0; }
-.ly-body { position: relative; overscroll-behavior: contain; height: var(--pane-h); overflow-y: auto; padding: 8px 8px 24px; scroll-behavior: auto; mask-image: linear-gradient(transparent, #000 4%, #000 86%, transparent); }
+.ly-body { position: relative; overscroll-behavior: contain; height: var(--pane-h); overflow-y: auto; padding: calc(var(--pane-h) * 0.45) 8px; scroll-behavior: auto; mask-image: linear-gradient(transparent, #000 4%, #000 86%, transparent); }
 .ly-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: start; padding: 0 0 120px; }
 .ly-line { max-width: 100%; overflow-wrap: anywhere; box-sizing: border-box; cursor: pointer; outline-offset: 4px; font-size: clamp(20px, 3.2vw, 30px); font-weight: 750; line-height: 1.25; color: var(--muted); opacity: .55; transition: color .25s, opacity .25s; }
 .ly-line.gap { font-size: 18px; }
