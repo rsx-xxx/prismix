@@ -1,5 +1,7 @@
 // Join another desktop's band: pick a host found on the network (or type one) and open its library in this window.
-export function createJoin({ $ }) {
+import { isCloudInput } from './cloud.js';
+
+export function createJoin({ $, onCloudJoin }) {
   const err = (m) => { $('join-err').textContent = m || ''; };
 
   let busy = false;
@@ -9,17 +11,33 @@ export function createJoin({ $ }) {
     $('pane-join').setAttribute('aria-busy', String(on));
   };
 
+  async function connectLocal(address) {
+    const r = await fetch('/api/client/connect', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ host: address }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `Error ${r.status}`);
+    location.href = '/remote';
+  }
+
   async function join(address) {
     if (busy) return;
     if (!address.trim()) { err('Type the host\'s name or address.'); return; }
     lock(true);
+    if (onCloudJoin && isCloudInput(address)) {
+      err('Signing in to band cloud…');
+      try {
+        await onCloudJoin(address.trim());
+        $('join-addr').value = '';
+        $('band').close();
+        err('');
+      } catch (e) {
+        err(e.message);
+      } finally { lock(false); }
+      return;
+    }
     err('Connecting…');
     try {
-      const r = await fetch('/api/client/connect', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ host: address }),
-      });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `Error ${r.status}`);
-      location.href = '/remote';
+      await connectLocal(address);
     } catch (e) {
       err(e instanceof TypeError ? 'This computer\'s Prismix is not answering.' : e.message);
       lock(false);
@@ -61,4 +79,5 @@ export function createJoin({ $ }) {
   });
   $('join-rescan').addEventListener('click', scan);
   $('join-form').addEventListener('submit', (e) => { e.preventDefault(); join($('join-addr').value); });
+  return { connectLocal };
 }

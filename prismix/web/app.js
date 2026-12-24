@@ -1854,7 +1854,7 @@ for (const nav of [$('botnav'), $('sidebar')]) {
   });
 }
 
-createJoin({ $ });
+const joiner = createJoin({ $, onCloudJoin: (link) => cloud.signIn(link) });
 const tuner = createTuner({ onOpen: () => player.pause(), guitarTuning: () => score.tuning.get() });
 for (const id of ['side-tuner', 'bot-tuner']) $(id).addEventListener('click', tuner.open);
 const cloud = createCloud({
@@ -1862,6 +1862,7 @@ const cloud = createCloud({
   lookup: (id) => { const item = state.library.find((i) => i.id === id); return item && { item, model: item.models.includes(state.defaultModel) ? state.defaultModel : item.models[0] }; },
   onDownloaded: async () => { await loadLibrary(); await cloud.refresh(); },
   onSignedIn: () => { cloud.syncSharedVocals(); return plview.load(); },
+  onLocalJoin: (addr) => joiner.connectLocal(addr),
   onVocals: (id) => {
     if (state.current?.id === id) notice('Vocal parts updated. Reopen this song to load them.', 'info');
   },

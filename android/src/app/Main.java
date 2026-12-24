@@ -1103,7 +1103,22 @@ public class Main extends Activity {
         return lp;
     }
 
+    /** True when pasted text is a band cloud invite link or 8-character join code, not a local rehearsal host. */
+    private static boolean isCloudInput(String raw) {
+        if (raw == null) return false;
+        String s = raw.trim();
+        if (Cloud.code(s) != null) return true;
+        try { Cloud.parse(s, ""); return true; } catch (Cloud.Failure ignored) { return false; }
+    }
+
     private void signInCloud(final String text, final String address, final TextView err, final Button in) {
+        String trimmed = text == null ? "" : text.trim();
+        if (!trimmed.isEmpty() && (address == null || address.trim().isEmpty()) && !isCloudInput(trimmed)
+                && !trimmed.contains("/join") && !trimmed.contains("?t=") && !trimmed.contains("&t=")
+                && (trimmed.contains("://") || trimmed.contains(".") || trimmed.contains(":"))) {
+            connect(trimmed);
+            return;
+        }
         final int g;
         if (err == null) { // a tapped link: say so at once instead of leaving the old screen up while the cloud is asked
             stopSearch();
@@ -1285,6 +1300,7 @@ public class Main extends Activity {
 
     /** An address, or a name that is looked up on the local network first. */
     private void connect(String raw) {
+        if (isCloudInput(raw)) { signInCloud(raw, "", null, null); return; }
         String a = raw.trim().replaceFirst("^[a-zA-Z]+://", "");
         a = a.replaceFirst("[/?#].*$", "").replaceFirst(":\\d+$", "").toLowerCase();
         if (a.isEmpty()) return;

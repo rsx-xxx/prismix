@@ -1,5 +1,21 @@
 // The band cloud on the desktop: sign in with an invite link, publish processed songs, and download the band's songs into the library.
-export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, onVocals, onSignedIn, onListen, lookup }) {
+/** True when pasted text is a band cloud invite link or 8-character join code, not a local rehearsal host. */
+export function isCloudInput(text) {
+  const v = (text || '').trim();
+  if (!v) return false;
+  if (/^[A-Za-z0-9\s-]{8,12}$/.test(v) && !v.includes('/') && !v.includes('.')) return true;
+  return /^(?:https?|prismix):\/\//i.test(v) && /[?&]t=[A-Za-z0-9_-]{16,128}(?:&|$)/.test(v);
+}
+
+/** True when pasted text looks like a local rehearsal host/link rather than a cloud invite or code. */
+function looksLocal(text) {
+  const v = (text || '').trim();
+  if (!v || isCloudInput(v)) return false;
+  if (/\/join(?:[?#]|$)/i.test(v) || /[?&]t=/i.test(v)) return false;
+  return v.includes('://') || v.includes('.') || v.includes(':');
+}
+
+export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, onVocals, onSignedIn, onListen, onLocalJoin, lookup }) {
   const state = { signedIn: false, host: '', defaultHost: '', band: { name: 'Band cloud', logo: '' }, songs: [], playing: null, local: new Set(), syncing: false };
   const audio = $('cloud-audio');
 
@@ -258,16 +274,29 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
   // A typed code needs to know which cloud it is for; a link already carries the address.
   const isCode = (v) => /^[A-Za-z0-9\s-]{8,12}$/.test(v.trim()) && !v.includes('/') && !v.includes('.');
   $('cloud-link').addEventListener('input', (e) => { $('cloud-host-row').hidden = !isCode(e.target.value); });
+  async function signIn(link, host = '') {
+    await post('/api/cloud/login', { link, host: isCode(link) ? host : '' });
+    await refresh();
+    await onSignedIn?.(); // the band's playlists came with the sign-in
+  }
   $('cloud-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = $('cloud-err');
+    const raw = $('cloud-link').value.trim();
+    if (onLocalJoin && looksLocal(raw)) {
+      err.textContent = 'Connecting to local rehearsal…';
+      try {
+        await onLocalJoin(raw);
+        $('cloud-link').value = '';
+        $('cloud-dialog').close();
+      } catch (x) { err.textContent = x.message; }
+      return;
+    }
     err.textContent = 'Checking…';
     try {
-      await post('/api/cloud/login', { link: $('cloud-link').value, host: isCode($('cloud-link').value) ? $('cloud-host').value : '' });
+      await signIn(raw, $('cloud-host').value);
       $('cloud-link').value = '';
       $('cloud-dialog').close();
-      await refresh();
-      await onSignedIn?.(); // the band's playlists came with the sign-in
     } catch (x) { err.textContent = x.message; }
   });
   $('cloud-invite').addEventListener('click', async () => {
@@ -356,5 +385,5 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     return sent;
   }
 
-  return { refresh, syncSharedVocals, stop: () => { if (state.playing) { stop(); render(); } }, publish, publishMany, downloadMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; }, get listening() { return !!state.playing && !audio.paused; } };
+  return { refresh, signIn, syncSharedVocals, stop: () => { if (state.playing) { stop(); render(); } }, publish, publishMany, downloadMany, badge, mark, setLocal, fetchSong, has: (id) => inCloud.has(id), get signedIn() { return state.signedIn; }, get listening() { return !!state.playing && !audio.paused; } };
 }
