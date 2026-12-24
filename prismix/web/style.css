@@ -762,13 +762,13 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .pp-go img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; flex: none; }
 .pp-n { width: 22px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 #home.inpl > .section-head, #home.inpl > #library, #home.inpl > #cloud-section, #home.inpl > #empty, #home.inpl > #pl-sec { display: none; }
-.card .add {
+.card .add, .tile .add {
   position: absolute; left: 8px; top: 8px; width: 28px; height: 28px; border-radius: 50%; border: 0;
-  background: #000a; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; opacity: 0;
+  background: #000a; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; opacity: 0; z-index: 2;
 }
-.card:hover .add, .card .add:focus-visible { opacity: 1; }
-.card .add:hover { background: var(--accent); }
-@media (hover: none) { .card .add { opacity: 1; } }
+.card:hover .add, .card .add:focus-visible, .tile:hover .add, .tile .add:focus-visible { opacity: 1; }
+.card .add:hover, .tile .add:hover { background: var(--accent); }
+@media (hover: none) { .card .add, .tile .add { opacity: 1; } }
 
 /* lyrics credit: a quiet gray link, not the accent colour */
 #ly-credit a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
@@ -1185,7 +1185,7 @@ svg.piano { display: block; color: var(--text); }
 .sidebar, .view-btn { display: none; }
 .view-btn { margin-left: auto; }
 .shelf { display: flex; gap: 16px; overflow-x: auto; padding: 4px 2px 14px; scroll-snap-type: x proximity; scrollbar-width: thin; }
-.tile { flex: none; width: 152px; display: grid; gap: 2px; color: var(--text); text-decoration: none; scroll-snap-align: start; transition: transform .18s; }
+.tile { position: relative; flex: none; width: 152px; display: grid; gap: 2px; color: var(--text); text-decoration: none; scroll-snap-align: start; transition: transform .18s; }
 .tile:hover { transform: translateY(-3px); }
 .tile img { width: 152px; height: 152px; object-fit: cover; border-radius: 14px; background: var(--surface-2); box-shadow: 0 10px 28px -16px #000; margin-bottom: 8px; }
 .tile b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1529,3 +1529,10 @@ label.set-row.tgl input:focus-visible + i { outline: 2px solid var(--accent); ou
   .sn-label small { display: none; }
   .sn-btn { padding: 5px 7px; }
 }
+
+/* Right-click menu for a song on the main page: open, add to a playlist, remove */
+.song-menu { position: fixed; z-index: 90; min-width: 190px; padding: 4px; display: grid; gap: 2px; background: var(--glass, var(--surface)); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 14px 36px rgba(0, 0, 0, .38); }
+.song-menu[hidden] { display: none; }
+.song-menu button { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.song-menu button:hover, .song-menu button:focus-visible { background: var(--surface-2); }
+.song-menu button[data-act="remove"] { color: oklch(0.62 0.18 25); }

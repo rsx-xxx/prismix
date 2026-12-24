@@ -605,6 +605,39 @@ function paintView() {
 $('lib-view').addEventListener('click', () => { keep('prismix:lib-view', store('prismix:lib-view') === 'list' ? 'grid' : 'list'); paintView(); });
 paintView();
 
+async function addToPlaylist(it) { await plview.load(); plview.pick(it); }
+async function removeSong(it) {
+  if (!confirm(`Remove "${it.title}" and its cached stems?`)) return;
+  try { await api(`/api/library/${it.id}`, { method: 'DELETE' }); await loadLibrary(); } catch (err) { notice(err.message); }
+}
+
+// Right-click menu for a song on the main page: open it, put it in a playlist, or remove it from the library.
+const songMenu = $('song-menu');
+let menuSong = null;
+function closeSongMenu() { songMenu.hidden = true; menuSong = null; }
+function openSongMenu(e, it, canRemove) {
+  e.preventDefault();
+  menuSong = it;
+  songMenu.querySelector('[data-act="remove"]').hidden = !canRemove;
+  songMenu.hidden = false;
+  const r = songMenu.getBoundingClientRect();
+  songMenu.style.left = `${Math.max(8, Math.min(e.clientX, innerWidth - r.width - 8))}px`;
+  songMenu.style.top = `${Math.max(8, Math.min(e.clientY, innerHeight - r.height - 8))}px`;
+}
+songMenu.addEventListener('click', async (e) => {
+  const act = e.target.closest('button')?.dataset.act;
+  const it = menuSong;
+  closeSongMenu();
+  if (!act || !it) return;
+  if (act === 'open') { state.plist = null; location.hash = `#/v/${it.id}/${it.models.includes(state.defaultModel) ? state.defaultModel : it.models[0]}`; }
+  else if (act === 'add') await addToPlaylist(it);
+  else if (act === 'remove') await removeSong(it);
+});
+document.addEventListener('click', (e) => { if (!songMenu.hidden && !e.target.closest('#song-menu')) closeSongMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSongMenu(); });
+window.addEventListener('resize', closeSongMenu);
+document.addEventListener('scroll', () => { if (!songMenu.hidden) closeSongMenu(); }, true);
+
 function renderRecent() {
   const items = recentIds().map((id) => state.library.find((i) => i.id === id)).filter(Boolean);
   $('recent-sec').hidden = items.length === 0;
@@ -615,6 +648,10 @@ function renderRecent() {
       el('b', { textContent: it.title }),
       el('small', { className: 'muted', textContent: it.channel }));
     a.addEventListener('click', () => { state.plist = null; });
+    const add = el('button', { className: 'add', type: 'button', textContent: '+', title: 'Add to playlist', ariaLabel: 'Add to playlist' });
+    add.addEventListener('click', async (e) => { e.preventDefault(); e.stopPropagation(); await addToPlaylist(it); });
+    a.append(add);
+    a.addEventListener('contextmenu', (e) => openSongMenu(e, it, false));
     return a;
   }));
 }
@@ -634,19 +671,16 @@ function renderLibrary() {
         el('div', { className: 'sub', textContent: it.channel }),
         el('div', { className: 'badges' }, ...it.models.map((m) => modelBadge(m, it.quality?.[m])), ...[instrumentMarks(it.tabs)].filter(Boolean))));
     const del = el('button', { className: 'del', type: 'button', innerHTML: ICON.trash, title: 'Remove from library', ariaLabel: 'Remove from library' });
-    del.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (!confirm(`Remove "${it.title}" and its cached stems?`)) return;
-      try { await api(`/api/library/${it.id}`, { method: 'DELETE' }); await loadLibrary(); } catch (err) { notice(err.message); }
-    });
+    del.addEventListener('click', async (e) => { e.stopPropagation(); await removeSong(it); });
     const add = el('button', { className: 'add', type: 'button', textContent: '+', title: 'Add to playlist', ariaLabel: 'Add to playlist' });
-    add.addEventListener('click', async (e) => { e.stopPropagation(); await plview.load(); plview.pick(it); });
+    add.addEventListener('click', async (e) => { e.stopPropagation(); await addToPlaylist(it); });
     const pub = cloud.badge(it, open);
     card.append(add, del, pub);
     dragSong(card, it.id);
     const go = () => { state.plist = null; location.hash = `#/v/${it.id}/${open}`; };
     card.addEventListener('click', go);
     card.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    card.addEventListener('contextmenu', (e) => openSongMenu(e, it, true));
     return card;
   }));
 }
@@ -1772,6 +1806,11 @@ $('share-btn').addEventListener('click', () => {
   document.querySelector('input[name="share-at"][value="song"]').checked = true;
   refreshShare();
   $('share').showModal();
+});
+$('pl-add-btn').addEventListener('click', async () => {
+  if (!state.current) return;
+  const it = state.library.find((i) => i.id === state.current.id) || { id: state.current.id, ...state.current.meta };
+  await addToPlaylist(it);
 });
 document.querySelectorAll('input[name="share-at"]').forEach((r) => r.addEventListener('change', refreshShare));
 $('share-link').addEventListener('focus', (e) => e.target.select());

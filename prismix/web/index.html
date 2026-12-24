@@ -151,6 +151,7 @@
           <p id="th-sub" class="muted"></p>
         </div>
         <div id="th-models" class="seg" role="group" aria-label="Separation model"></div>
+        <button class="btn" id="pl-add-btn" type="button" data-i="list" title="Add this song to a playlist">Add to playlist</button>
         <button class="btn" id="export-btn" type="button" title="Download audio with the current tempo and key (D)">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           Download
@@ -671,6 +672,11 @@
       <div class="cheats-head"><h3>Keyboard shortcuts</h3><span class="cheats-tip">Tap <kbd>⌘</kbd> to show or hide</span><button class="icon-btn" id="cheats-close" type="button" aria-label="Close">×</button></div>
       <div class="cheats-grid" id="cheats-grid"></div>
     </div>
+  </div>
+  <div class="song-menu" id="song-menu" role="menu" hidden>
+    <button type="button" role="menuitem" data-act="open">Open</button>
+    <button type="button" role="menuitem" data-act="add" data-i="list">Add to playlist…</button>
+    <button type="button" role="menuitem" data-act="remove" data-i="trash">Remove from library</button>
   </div>
 </body>
 </html>
