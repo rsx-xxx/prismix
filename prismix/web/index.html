@@ -38,12 +38,12 @@
       <button class="btn primary" type="submit" data-ico="split">Split</button>
       <div id="results" class="results" role="listbox" aria-label="Search results" hidden></div>
     </form>
-    <button class="btn ghost" id="up-btn" type="button" data-ico="upload" title="Upload an audio or video file from this computer">Upload</button>
+    <button class="btn ghost" id="up-btn" type="button" data-i="upload" title="Upload an audio or video file from this computer">Upload</button>
     <input id="up-file" type="file" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma,.aif,.aiff,.mkv,.m4b" hidden>
-    <button class="btn ghost" id="pl-btn" type="button" data-ico="list" title="Pick from YouTube or Spotify playlists">Playlists</button>
-    <button class="btn ghost" id="cloud-btn" type="button" title="Your band's cloud: songs shared between everyone's devices, processed once">Band cloud sign-in</button>
+    <button class="btn ghost" id="pl-btn" type="button" data-i="list" title="Pick from YouTube or Spotify playlists">Playlists</button>
+    <button class="btn ghost" id="cloud-btn" type="button" data-i="cloud" title="Your band's cloud: songs shared between everyone's devices, processed once">Band cloud sign-in</button>
     <button class="icon-btn" id="out-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Play on a device" title="Play on: this computer, speakers or a phone on this Wi-Fi"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 17V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11M2 20h20M9 14.5a4 4 0 0 1 6 0M12 17.5h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <button class="btn ghost" id="band-btn" type="button" title="Play with phones or another Prismix computer on this Wi-Fi">Band</button>
+    <button class="btn ghost" id="band-btn" type="button" data-i="users" title="Play with phones or another Prismix computer on this Wi-Fi">Band</button>
     <button class="btn ghost bg-btn" id="bg-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Songs being processed and prepared" hidden><i class="bg-ring" id="bg-ring"></i><span id="bg-txt"></span></button>
     <button class="icon-btn" id="settings-btn" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
   </header>
@@ -75,7 +75,7 @@
           <button class="icon-btn" id="pp-back" type="button" aria-label="Back to library"><svg viewBox="0 0 24 24" width="20" height="20"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <img id="pp-cover" class="pp-cover" alt="" hidden>
           <div class="th-text"><h1 id="pp-name"></h1><p class="muted"><span id="pp-count"></span> <span id="pp-status"></span></p></div>
-          <button class="btn" id="pp-download" type="button" hidden title="Add missing songs from this playlist to your Prismix library. Only songs in the band cloud are included.">Sync with cloud</button>
+          <button class="btn" id="pp-download" type="button" data-i="cloud" hidden title="Add missing songs from this playlist to your Prismix library. Only songs in the band cloud are included.">Sync with cloud</button>
           <button class="btn primary" id="pp-process" type="button" title="Split and analyse every song that is not prepared yet">Process all</button>
           <button class="btn" id="pp-harmony" type="button" data-i="mic" title="Listen for a second voice in every song of the playlist and split the vocals where there is one">Split harmony</button>
           <button class="btn ghost" id="pp-share" type="button" data-i="link" hidden title="Give someone a link to this playlist only: they can play it and control the stems, nothing else in the cloud">Share</button>
@@ -119,6 +119,28 @@
 
     <section id="studio" hidden>
       <button class="grip" id="grip" type="button" aria-label="Close the player"><i></i></button>
+      <div id="studio-nav" class="studio-nav" hidden>
+        <button type="button" id="sn-prev" class="sn-btn sn-prev" title="Previous song">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="sn-label"><small>Previous</small><b id="sn-prev-title"></b></span>
+        </button>
+        <div class="sn-pl-wrap">
+          <button type="button" id="sn-pl-btn" class="sn-pl-btn" aria-haspopup="true" aria-expanded="false" title="Open compact playlist">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="sn-pl-name"></span>
+            <span id="sn-pl-pos" class="muted"></span>
+            <svg class="sn-chev" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div id="sn-pl-pop" class="sn-pl-pop" role="dialog" aria-label="Playlist" hidden>
+            <div class="sn-pl-head"><b id="sn-pl-pop-title"></b><span id="sn-pl-pop-count" class="muted"></span></div>
+            <ul id="sn-pl-list" class="sn-pl-list"></ul>
+          </div>
+        </div>
+        <button type="button" id="sn-next" class="sn-btn sn-next" title="Next song">
+          <span class="sn-label"><small>Next</small><b id="sn-next-title"></b></span>
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
       <div class="trackhead">
         <button class="icon-btn" id="back" aria-label="Back to library">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>

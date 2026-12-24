@@ -1485,22 +1485,80 @@ $('back').addEventListener('click', () => { location.hash = state.plist ? `#/p/$
 
 // ── playlist navigation inside the studio ──
 function plNow() { return state.plist ? plview.find(state.plist) : null; }
+function activeList() {
+  const p = plNow();
+  if (p && p.items.length) return { id: p.id, name: p.name, items: p.items };
+  if (state.library.length > 1) return { id: null, name: 'Library', items: state.library };
+  return null;
+}
 function plStep(d) {
-  const p = plNow(), c = state.current;
-  if (!p || !c) return;
-  const i = p.items.findIndex((x) => x.id === c.id);
-  const next = p.items[i + d];
-  if (next) openFrom(next.id, p.id);
+  const list = activeList(), c = state.current;
+  if (!list || !c) return;
+  const i = list.items.findIndex((x) => x.id === c.id);
+  const next = list.items[i + d];
+  if (next) openFrom(next.id, list.id);
+}
+function closeStudioPlaylist() {
+  $('sn-pl-pop').hidden = true;
+  $('sn-pl-btn').setAttribute('aria-expanded', 'false');
+}
+function renderStudioPlaylist() {
+  const list = activeList(), c = state.current;
+  if (!list) return;
+  $('sn-pl-pop-title').textContent = list.name;
+  $('sn-pl-pop-count').textContent = `${list.items.length} song${list.items.length === 1 ? '' : 's'}`;
+  const ul = $('sn-pl-list');
+  ul.replaceChildren(...list.items.map((item, idx) => {
+    const active = c && item.id === c.id;
+    const b = el('button', { type: 'button', className: active ? 'sn-pl-item active' : 'sn-pl-item' },
+      el('span', { className: 'sn-pl-idx', textContent: String(idx + 1) }),
+      el('span', { className: 'sn-pl-t', textContent: item.title || item.id }),
+      item.duration ? el('span', { className: 'sn-pl-dur muted', textContent: fmt(item.duration) }) : '');
+    b.addEventListener('click', () => { closeStudioPlaylist(); if (!active) openFrom(item.id, list.id); });
+    return el('li', {}, b);
+  }));
+  const cur = ul.querySelector('.active');
+  if (cur) cur.scrollIntoView({ block: 'nearest' });
 }
 function syncPlaylistNav() {
-  const p = plNow(), c = state.current;
-  const i = p && c ? p.items.findIndex((x) => x.id === c.id) : -1;
-  $('pl-prev').hidden = $('pl-next').hidden = i < 0;
+  const list = activeList(), c = state.current;
+  const i = list && c ? list.items.findIndex((x) => x.id === c.id) : -1;
+  const has = i >= 0 && list.items.length > 1;
+  $('pl-prev').hidden = $('pl-next').hidden = !has;
   $('pl-prev').disabled = i <= 0;
-  $('pl-next').disabled = i < 0 || i >= p.items.length - 1;
+  $('pl-next').disabled = i < 0 || i >= (list?.items.length || 0) - 1;
+  const nav = $('studio-nav');
+  nav.hidden = !has;
+  if (!has) { closeStudioPlaylist(); return; }
+  const prev = list.items[i - 1], next = list.items[i + 1];
+  $('sn-prev').style.visibility = prev ? '' : 'hidden';
+  $('sn-prev').disabled = !prev;
+  $('sn-prev-title').textContent = prev ? (prev.title || prev.id) : '';
+  $('sn-next').style.visibility = next ? '' : 'hidden';
+  $('sn-next').disabled = !next;
+  $('sn-next-title').textContent = next ? (next.title || next.id) : '';
+  $('sn-pl-name').textContent = list.name;
+  $('sn-pl-pos').textContent = `${i + 1}/${list.items.length}`;
+  if (!$('sn-pl-pop').hidden) renderStudioPlaylist();
 }
 $('pl-prev').addEventListener('click', () => plStep(-1));
 $('pl-next').addEventListener('click', () => plStep(1));
+$('sn-prev').addEventListener('click', () => plStep(-1));
+$('sn-next').addEventListener('click', () => plStep(1));
+$('sn-pl-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const pop = $('sn-pl-pop');
+  const open = pop.hidden;
+  if (open) renderStudioPlaylist();
+  pop.hidden = !open;
+  $('sn-pl-btn').setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (e) => {
+  if (!$('sn-pl-pop').hidden && !e.target.closest('.sn-pl-wrap')) closeStudioPlaylist();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('sn-pl-pop').hidden) closeStudioPlaylist();
+});
 
 let loopA = null;
 $('loop-a').addEventListener('click', () => { loopA = player.position; if (player.loop) player.setLoop(loopA, player.loop.b > loopA ? player.loop.b : null); });

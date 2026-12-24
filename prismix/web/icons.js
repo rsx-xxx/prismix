@@ -9,6 +9,7 @@ const RULES = [
   [/install update|^download|^get /i, 'download'],
   [/^upload|^import|^add file/i, 'upload'],
   [/folder/i, 'folder'],
+  [/cloud/i, 'cloud'],
   [/sign out|disconnect|log out|leave/i, 'logout'],
   [/sign in|connect|^join|log in|make a code|set up/i, 'login'],
   [/show qr|qr/i, 'qr'],

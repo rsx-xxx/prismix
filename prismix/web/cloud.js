@@ -49,6 +49,7 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     inCloud.clear();
     state.songs.forEach((s) => inCloud.add(s.id));
     const btn = $('cloud-btn');
+    btn.dataset.i = state.signedIn && state.band.logo ? '' : 'cloud';
     btn.replaceChildren(...(state.signedIn && state.band.logo ? [el('img', { className: 'band-logo', alt: '', src: logoUrl() })] : []),
       document.createTextNode(state.signedIn ? state.band.name : 'Band cloud sign-in'));
     const side = $('side-cloud');
