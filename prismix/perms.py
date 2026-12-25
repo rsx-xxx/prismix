@@ -5,6 +5,7 @@ Nothing is listed once it is allowed, and on other systems the list is empty."""
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ PANES = {
     "unlock": "x-apple.systempreferences:com.apple.preference.security?General",
 }
 AUDIO = "soun"  # AVMediaTypeAudio
+WIN_FW_KEY = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules"
 WIN_FW_RULES = (("Prismix (Inbound)", "in"), ("Prismix (Outbound)", "out"))
 
 
@@ -53,32 +55,36 @@ def quarantined(app: Path | None = None) -> bool:
         return False
 
 
-def _win_rule_present(name: str, exe: str) -> bool:
-    """True when Windows Firewall has an enabled rule `name` pointing at `exe`."""
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    try:
-        out = subprocess.run(
-            ["netsh", "advfirewall", "firewall", "show", "rule", f"name={name}", "verbose"],
-            capture_output=True, text=True, timeout=5, creationflags=flags,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    if out.returncode != 0:
-        return False
-    low = out.stdout.lower()
-    return exe.lower() in low and ("enabled:" not in low or "enabled:                              yes" in low or "yes" in low.split("enabled:", 1)[1].splitlines()[0])
+def _win_rules() -> list[dict[str, str]]:
+    """Windows Firewall's rules, read from where it keeps them: the same in every language, unlike what netsh prints."""
+    import winreg
+
+    out = []
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, WIN_FW_KEY) as key:
+        for i in range(winreg.QueryInfoKey(key)[1]):
+            text = str(winreg.EnumValue(key, i)[1])  # v2.31|Action=Allow|Active=TRUE|Dir=In|App=C:\\...\\Prismix.exe|Name=...|
+            out.append(dict(part.split("=", 1) for part in text.split("|") if "=" in part))
+    return out
 
 
 def win_firewall_ok(exe: Path | None = None) -> bool:
-    """True when both inbound (host) and outbound (client) Windows Firewall rules exist for this executable."""
-    target = str((exe or Path(sys.executable)).resolve())
-    return all(_win_rule_present(name, target) for name, _ in WIN_FW_RULES)
+    """True when this executable is allowed in (host) and out (client), and nothing blocks it: a block rule, which Windows adds
+    when its own question is dismissed, wins over any allow rule."""
+    target = str((exe or Path(sys.executable)).resolve()).lower()
+    try:
+        mine = [r for r in _win_rules() if r.get("Active", "").upper() == "TRUE" and os.path.expandvars(r.get("App", "")).lower() == target]
+    except OSError:
+        log.info("could not read the Windows Firewall rules", exc_info=True)
+        return True  # nothing is known to be wrong: no button that would never go away
+    if any(r.get("Action") == "Block" for r in mine):
+        return False
+    return {"In", "Out"} <= {r.get("Dir") for r in mine if r.get("Action") == "Allow"}
 
 
 def _win_firewall_cmd(exe: Path | None = None) -> str:
-    """Single cmd.exe command string that refreshes both inbound and outbound allow rules for `exe`."""
+    """Single cmd.exe command string that drops every rule about `exe`, blocks included, and allows it both ways."""
     target = str((exe or Path(sys.executable)).resolve())
-    parts = []
+    parts = [f'netsh advfirewall firewall delete rule name=all program="{target}"']
     for name, direction in WIN_FW_RULES:
         parts.append(f'netsh advfirewall firewall delete rule name="{name}"')
         parts.append(f'netsh advfirewall firewall add rule name="{name}" dir={direction} action=allow program="{target}" enable=yes profile=any')

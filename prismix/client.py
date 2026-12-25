@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
+import logging
 import socket
 import ssl
-import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import quote, urlparse
 
@@ -22,6 +24,7 @@ from starlette.background import BackgroundTask
 
 from . import lan
 
+log = logging.getLogger(__name__)
 PORTS = (443, lan.HTTPS_PORT)  # the clean name-only link, then the classic one
 # Answered here even while connected: they describe this computer, not the host.
 LOCAL_API = ("/api/client", "/api/cloud", "/api/update", "/api/version")
@@ -81,7 +84,7 @@ def _handshake(host: str, ports: list[int]) -> tuple[int, ssl.SSLContext, dict]:
         try:
             pem = ssl.get_server_certificate((host, port), timeout=4)
             ctx = _pinned(pem)
-            with httpx.Client(verify=ctx, timeout=5) as c:
+            with httpx.Client(verify=ctx, timeout=5, trust_env=False) as c:
                 r = c.get(f"https://{host}:{port}/remote/hello")
                 r.raise_for_status()
                 hello = r.json()
@@ -103,47 +106,92 @@ async def connect(text: str) -> Upstream:
     port, ctx, hello = await asyncio.to_thread(_handshake, host, ports)
     if hello.get("id") == lan.host_id():
         raise ConnectError("That is this computer")
-    http = httpx.AsyncClient(verify=ctx, timeout=httpx.Timeout(30, connect=8))
+    http = httpx.AsyncClient(verify=ctx, timeout=httpx.Timeout(30, connect=8), trust_env=False)
     return Upstream(host, port, ctx, hello, http)
 
 
-def discover(timeout: float = 2.0) -> list[dict]:
-    """Prismix hosts announcing themselves on this network, this computer left out."""
+def _announced(timeout: float) -> set[tuple[str, int]]:
+    """Addresses of the hosts announcing themselves over mDNS."""
     try:
         from zeroconf import ServiceBrowser, Zeroconf
     except ImportError:
-        return []
-    found: dict[str, tuple[str, int]] = {}
-    lock = threading.Lock()
+        return set()
+    found: set[tuple[str, int]] = set()
 
     class Listener:
         def add_service(self, zc, type_, name):
             info = zc.get_service_info(type_, name, 1500)
-            addrs = info.parsed_addresses() if info else []
-            if addrs and info.port:
-                with lock:
-                    found[name] = (addrs[0], info.port)
+            if info and info.port:
+                found.update((addr, info.port) for addr in info.parsed_addresses() if ":" not in addr)
 
         update_service = remove_service = lambda self, *a: None  # noqa: E731
 
-    zc = Zeroconf()
+    try:
+        zc = Zeroconf()
+    except OSError:  # an adapter (VPN, virtual switch) that refuses multicast: the sweep still finds hosts
+        log.info("mDNS search is not available", exc_info=True)
+        return set()
     try:
         ServiceBrowser(zc, lan.SERVICE, Listener())
         time.sleep(timeout)
     finally:
         zc.close()
+    return set(found)
+
+
+def _neighbours() -> list[str]:
+    """Every address beside this computer on its private networks: the /24 around each adapter's own address."""
+    try:
+        import ifaddr
+
+        own = [(str(i.ip), i.network_prefix) for a in ifaddr.get_adapters() for i in a.ips if i.is_IPv4]
+    except (ImportError, OSError):
+        own = [(ip, 24)] if (ip := lan.lan_ip()) else []
+    nets = []
+    for ip, prefix in own:
+        addr = ipaddress.ip_address(ip)
+        if prefix > 30 or not addr.is_private or addr.is_loopback or addr.is_link_local:
+            continue  # a point-to-point tunnel has no neighbours
+        net = ipaddress.ip_network(f"{ip}/{max(prefix, 24)}", strict=False)
+        if net not in nets:
+            nets.append(net)
+    mine = {ip for ip, _ in own}
+    return [str(h) for net in nets[:6] for h in net.hosts() if str(h) not in mine]
+
+
+def _listening(ip: str) -> bool:
+    try:
+        with socket.create_connection((ip, lan.HTTPS_PORT), timeout=0.8):
+            return True
+    except OSError:
+        return False
+
+
+def _hello(at: tuple[str, int]) -> dict | None:
+    ip, port = at
+    try:  # public metadata only, so the unknown certificate is not an issue here
+        with httpx.Client(verify=False, timeout=3, trust_env=False) as c:  # noqa: S501
+            hello = c.get(f"https://{ip}:{port}/remote/hello").json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    if not isinstance(hello, dict) or hello.get("app") != "prismix":
+        return None
+    return {"id": hello.get("id"), "name": hello.get("name") or ip, "version": hello.get("version"),
+            "pin": bool(hello.get("pin")), "address": f"{ip}:{port}"}
+
+
+def discover(timeout: float = 2.0) -> list[dict]:
+    """Prismix hosts on this network, this computer left out. Asked over mDNS and, because routers and firewalls often drop
+    multicast, by knocking on the port of every neighbour too, like the phone app does."""
+    with ThreadPoolExecutor(128, thread_name_prefix="find-hosts") as pool:
+        announced = pool.submit(_announced, timeout)
+        near = _neighbours()
+        at = {(ip, lan.HTTPS_PORT) for ip, up in zip(near, pool.map(_listening, near), strict=True) if up}
+        at |= announced.result()
+        answers = [h for h in pool.map(_hello, sorted(at)) if h]
     me = lan.host_id()
-    hosts = []
-    for ip, port in found.values():
-        try:  # public metadata only, so the unknown certificate is not an issue here
-            with httpx.Client(verify=False, timeout=3) as c:  # noqa: S501
-                hello = c.get(f"https://{ip}:{port}/remote/hello").json()
-        except (httpx.HTTPError, ValueError):
-            continue
-        if hello.get("app") == "prismix" and hello.get("id") != me:
-            hosts.append({"id": hello.get("id"), "name": hello.get("name") or ip, "version": hello.get("version"),
-                          "pin": bool(hello.get("pin")), "address": f"{ip}:{port}"})
-    return sorted(hosts, key=lambda h: h["name"].lower())
+    hosts = {h["id"]: h for h in answers if h["id"] != me}  # one computer on two networks is one host
+    return sorted(hosts.values(), key=lambda h: h["name"].lower())
 
 
 def wants(path: str) -> bool:
@@ -178,7 +226,7 @@ async def relay_ws(ws: WebSocket, up: Upstream) -> None:
 
     await ws.accept()
     try:
-        remote = await ws_connect(f"wss://{up.host}:{up.port}/ws", ssl=up.ctx, open_timeout=8, max_size=2**20)
+        remote = await ws_connect(f"wss://{up.host}:{up.port}/ws", ssl=up.ctx, open_timeout=8, max_size=2**20, proxy=None)
     except Exception:  # noqa: BLE001 - the page retries on its own
         await ws.close(code=1013)
         return

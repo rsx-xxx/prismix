@@ -573,7 +573,7 @@
     <div class="pl-head"><h3>Band</h3><button class="icon-btn" id="band-close" type="button" aria-label="Close">×</button></div>
     <div class="band-tabs" id="band-mode" role="tablist">
       <button type="button" role="tab" data-pane="host" aria-selected="true">Phones join me</button>
-      <button type="button" role="tab" data-pane="join" aria-selected="false">I join a computer</button>
+      <button type="button" role="tab" data-pane="join" aria-selected="false">Join a computer</button>
     </div>
     <div id="pane-host" class="band-pane">
       <p class="muted" id="band-hint"></p>
@@ -593,7 +593,7 @@
     <div id="pane-join" class="band-pane" hidden>
       <p class="muted">Play along with another Prismix computer on this Wi-Fi: its library and its player, like a phone does.</p>
       <ul id="join-hosts" class="band-clients"></ul>
-      <p id="join-empty" class="muted" hidden>No other Prismix computer found.</p>
+      <p id="join-empty" class="muted" hidden>No other Prismix computer found. Check that Prismix is open there and both are on the same Wi-Fi, or type its address below: it is shown there under Band → Phones join me.</p>
       <button class="btn small ghost" id="join-rescan" type="button">Search again</button>
       <form id="join-form" class="band-row">
         <input id="join-addr" type="text" maxlength="2000" placeholder="prismix.local, 192.168.1.20 or cloud invite" spellcheck="false" autocomplete="off">

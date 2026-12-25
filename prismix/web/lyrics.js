@@ -15,7 +15,7 @@ const DOCK_MAX = 150; // a longer line would grow the player: it stays in the ly
 const LEAD = 0.35; // light a line slightly early: reading is faster than singing
 const MAX_WORD = 6; // seconds; no sung word or silence between words is longer
 const BREAK_S = 4; // a pause between sung lines at least this long gets a ♪ row, lit with a countdown while it plays
-const PAUSE_MS = 6000; // after the user scrolls by hand, pause auto-follow briefly so mouse-wheel scrolling never kills it permanently
+const PAUSE_MS = 6000; // while playing, following comes back this long after a scroll by hand; on pause the text stays where the user left it
 
 const VOWELS = 'aeiouyаеёиоуыэюяіїєäöüéèêàâîôû';
 const SYL = new RegExp(`[^${VOWELS}]*[${VOWELS}]+(?:[^${VOWELS}]+$)?`, 'gi');
@@ -88,8 +88,14 @@ export function createLyrics({ player, api, chords = () => [] }) {
   let cur = null; // { id, data, nodes: HTMLElement[], active: number }
   let beats = []; // the song's own beats (smoothed like the metronome's): the last bar of a pause counts down on them
   let token = 0;
-  let manualUntil = 0;
-  let holdUntil = 0;
+  let grabbed = false; // the user scrolled: the view is theirs until playback has run past grabbedUntil, a seek, play or Follow
+  let grabbedUntil = 0;
+  const grab = (ms) => { grabbedUntil = Date.now() + ms; grabbed = true; cancelGlide(body); unaim(body); };
+  const release = () => { grabbed = false; };
+  const held = () => {
+    if (grabbed && player.playing && Date.now() >= grabbedUntil) release();
+    return grabbed;
+  };
   const body = $('ly-body');
 
   const note = (text, withSearch) => {
@@ -130,7 +136,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
       if (ln.t != null) n.dataset.t = String(ln.t);
       if (!ln.text) n.textContent = '♪';
       if (ok) {
-        const go = () => { manualUntil = 0; player.seek(ln.t); };
+        const go = () => { release(); player.seek(ln.t); };
         n.addEventListener('click', (e) => { if (!e.target.closest('.ch')) go(); });
         n.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
       }
@@ -153,7 +159,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
     b.dataset.ci = String(c.ci);
     b.dataset.at = String(c.t);
     b.style.setProperty('--h', c.h); b.style.setProperty('--l', c.l); b.style.setProperty('--c', c.c);
-    b.addEventListener('click', (e) => { e.stopPropagation(); manualUntil = 0; player.seek(c.t); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); release(); player.seek(c.t); });
     return b;
   }
 
@@ -358,20 +364,21 @@ export function createLyrics({ player, api, chords = () => [] }) {
    *  when the next line is lit the text eases up so that line takes the spot. */
   const center = (i) => lift(cur.nodes[i]);
   function lift(n) {
-    if (!n || lockstep.on || Date.now() < manualUntil || Date.now() < holdUntil || body.offsetParent === null) return;
+    if (!n || lockstep.on || held() || body.offsetParent === null) return;
     settle(body, body.scrollTop + offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.5));
   }
   function keepCentered(n) {
-    if (!n || lockstep.on || gliding(body) || Date.now() < manualUntil || Date.now() < holdUntil || body.offsetParent === null) return;
+    if (!n || lockstep.on || gliding(body) || held() || body.offsetParent === null) return;
     const delta = offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.5);
     if (Math.abs(delta) > 24) settle(body, body.scrollTop + delta);
   }
   window.addEventListener('resize', () => { if (cur && !cur.resting && cur.active >= 0) { unaim(body); lift(cur.nodes[cur.active]); } }, { passive: true });
 
-  ['wheel', 'touchmove'].forEach((t) => body.addEventListener(t, () => { manualUntil = Date.now() + PAUSE_MS; cancelGlide(body); unaim(body); }, { passive: true }));
-  player.addEventListener('seek', () => { manualUntil = 0; unaim(body); });
+  ['wheel', 'touchmove'].forEach((t) => body.addEventListener(t, () => grab(PAUSE_MS), { passive: true }));
+  body.addEventListener('pointerdown', (e) => { if (e.target === body) grab(PAUSE_MS); }, { passive: true }); // the scrollbar
+  player.addEventListener('seek', () => { release(); unaim(body); });
   let wasPlaying = false;
-  player.addEventListener('state', () => { if (player.playing && !wasPlaying) manualUntil = 0; wasPlaying = player.playing; });
+  player.addEventListener('state', () => { if (player.playing && !wasPlaying) release(); wasPlaying = player.playing; });
   document.addEventListener('blocks:change', () => { if (cur) { cur.active = -2; frame(player.position); } });
   document.addEventListener('chords:change', () => { if (cur?.data.synced && cur.nodes.length) { annotate(); cur.active = -2; frame(player.position); } });
 
@@ -420,10 +427,10 @@ export function createLyrics({ player, api, chords = () => [] }) {
       root: $('lyrics'), anchor: 0.5,
       box: () => body,
       active: () => !!cur?.data.synced && !$('lyrics').hidden && !$('lyrics').classList.contains('off') && body.offsetParent !== null,
-      hold: () => { holdUntil = Date.now() + 4000; cancelGlide(body); unaim(body); },
-      following: () => Date.now() >= manualUntil && Date.now() >= holdUntil,
+      hold: () => grab(4000),
+      following: () => !held(),
       resume: () => {
-        manualUntil = 0; holdUntil = 0;
+        release();
         const n = cur?.nodes[cur.active];
         if (n) glide(body, body.scrollTop + offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.5));
       },

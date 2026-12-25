@@ -118,3 +118,28 @@ def test_resume_falls_back_to_the_menu_when_the_host_is_gone(monkeypatch):
     assert r["resumed"] is False and r["host"] == "127.0.0.1:1"
     assert c.post("/api/client/resume").json() == {"resumed": False}  # one try per start
     assert c.get("/api/client").json() == {"connected": False}
+
+
+def test_hosts_are_found_without_mdns(host, monkeypatch):
+    """A router or firewall that drops multicast: the host still answers on its port."""
+    monkeypatch.setattr(client, "lan", types.SimpleNamespace(host_id=lambda: "me", HTTPS_PORT=host, SERVICE=lan.SERVICE))
+    monkeypatch.setattr(client, "_announced", lambda timeout: set())
+    monkeypatch.setattr(client, "_neighbours", lambda: ["127.0.0.1"])
+    assert [h["address"] for h in client.discover()] == [f"127.0.0.1:{host}"]
+    monkeypatch.setattr(client, "_announced", lambda timeout: {("127.0.0.1", host)})
+    assert len(client.discover()) == 1  # found both ways: listed once
+    monkeypatch.setattr(client, "lan", types.SimpleNamespace(host_id=lan.host_id, HTTPS_PORT=host, SERVICE=lan.SERVICE))
+    assert client.discover() == []  # never this computer itself
+
+
+def test_neighbours_are_the_private_networks_only(monkeypatch):
+    import ifaddr
+
+    def ip(addr, prefix):
+        return types.SimpleNamespace(ip=addr, network_prefix=prefix, is_IPv4=True)
+
+    ips = [ip("127.0.0.1", 8), ip("192.168.1.7", 24), ip("10.20.30.40", 16), ip("10.8.0.2", 32), ip("100.96.1.1", 32), ip("169.254.3.3", 16), ip("8.8.4.4", 24)]
+    monkeypatch.setattr(ifaddr, "get_adapters", lambda: [types.SimpleNamespace(ips=ips)])
+    near = client._neighbours()
+    assert len(near) == 2 * 253 and "192.168.1.7" not in near
+    assert {a.rsplit(".", 1)[0] for a in near} == {"192.168.1", "10.20.30"}

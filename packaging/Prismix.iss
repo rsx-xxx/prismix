@@ -33,6 +33,8 @@ Name: "{autodesktop}\Prismix"; Filename: "{app}\Prismix.exe"; Tasks: desktopicon
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Run]
+; a block rule left by a dismissed Windows prompt would win over the allow rules below
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=all program=""{app}\Prismix.exe"""; Flags: runhidden
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Prismix (Inbound)"""; Flags: runhidden
 Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""Prismix (Inbound)"" dir=in action=allow program=""{app}\Prismix.exe"" enable=yes profile=any"; Flags: runhidden
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Prismix (Outbound)"""; Flags: runhidden

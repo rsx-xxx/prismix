@@ -26,21 +26,41 @@ def test_other_systems_have_nothing_to_allow(monkeypatch):
 
 
 def test_windows_firewall_is_checked_and_granted(tmp_path, monkeypatch):
-    exe = tmp_path / "Prismix.exe"
+    exe = (tmp_path / "Prismix.exe").resolve()
     monkeypatch.setattr(perms.sys, "platform", "win32")
     monkeypatch.setattr(perms.sys, "executable", str(exe))
-    _xattr(monkeypatch, "", code=1)
-    assert not perms.win_firewall_ok(exe)
+    rules = []
+    monkeypatch.setattr(perms, "_win_rules", lambda: rules)
+
+    def rule(action, way, app=exe, active="TRUE"):
+        return {"Action": action, "Active": active, "Dir": way, "App": str(app).upper()}
+
     assert [(p["id"], p["how"]) for p in perms.state()] == [("firewall", "ask")]
-    _xattr(monkeypatch, f"Rule Name: Prismix (Inbound)\nEnabled: Yes\nProgram: {exe.resolve()}\n", code=0)
-    assert perms.win_firewall_ok(exe)
+    rules[:] = [rule("Allow", "In"), rule("Allow", "Out", tmp_path / "other.exe")]
+    assert not perms.win_firewall_ok()  # the way out belongs to another program
+    rules[:] = [rule("Allow", "In"), rule("Allow", "Out")]
     assert perms.state() == []
-    cmd = perms._win_firewall_cmd(exe)
-    assert "dir=in" in cmd and "dir=out" in cmd and str(exe.resolve()) in cmd
+    rules.append(rule("Block", "In", active="FALSE"))
+    assert perms.win_firewall_ok()
+    rules.append(rule("Block", "In"))  # what a dismissed Windows prompt leaves behind wins over the allow rules
+    assert not perms.win_firewall_ok()
+    cmd = perms._win_firewall_cmd()
+    assert cmd.index(f'delete rule name=all program="{exe}"') < cmd.index("dir=in") < cmd.index("dir=out")
     called = []
     monkeypatch.setattr(perms, "_win_grant_firewall", lambda: called.append(True) or True)
     assert perms.grant("firewall") and called == [True]
     assert not perms.grant("mic")
+
+
+def test_windows_firewall_rules_are_read_from_the_registry(monkeypatch):
+    import contextlib
+    import types
+
+    text = r"v2.31|Action=Block|Active=TRUE|Dir=In|Protocol=6|App=C:\\Program Files\\Prismix\\Prismix.exe|Name=Призмикс|"
+    reg = types.SimpleNamespace(HKEY_LOCAL_MACHINE=0, OpenKey=lambda *a: contextlib.nullcontext("k"), QueryInfoKey=lambda k: (0, 1, 0), EnumValue=lambda k, i: ("{id}", text, 1))
+    monkeypatch.setitem(perms.sys.modules, "winreg", reg)
+    [r] = perms._win_rules()
+    assert (r["Action"], r["Dir"], r["Name"]) == ("Block", "In", "Призмикс") and r["App"].endswith("Prismix.exe")
 
 
 def test_quarantine_is_read_from_the_flags(tmp_path, monkeypatch):

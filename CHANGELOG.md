@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.12
+
+- Lyrics, chords and tabs no longer move by themselves on pause: after you scroll, they stay there until you press play, seek or press Follow.
+- Joining another computer (Band → Join a computer) finds hosts even when the router, a VPN or Windows drops the network announcements, and a system proxy no longer gets in the way of the connection.
+- Windows: the firewall check works in every system language and also clears a "block" rule left by a dismissed Windows prompt.
+
 ## 0.105.11
 
 - The main volume no longer changes the metronome or the count-in: the click has its own volume, and stays audible when the song is muted.
