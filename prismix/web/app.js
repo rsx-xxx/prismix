@@ -1354,7 +1354,7 @@ function renderMixer(meta) {
     mute.dataset.kind = 'mute';
     const solo = el('button', { type: 'button', className: 'tog', textContent: 'S', title: 'Solo' });
     solo.dataset.kind = 'solo';
-    const vol = el('input', { type: 'range', className: 'vol', min: 0, max: 150, value: 100, ariaLabel: `${s.name} volume` });
+    const vol = el('input', { type: 'range', className: 'vol', min: 0, max: 200, step: 1, value: 100, ariaLabel: `${s.name} volume`, title: 'Double-click to reset to 100%' });
     const row = el('div', { className: 'stem' },
       el('div', { className: 'name' }, stemLabel(s), i < 6 ? el('kbd', { textContent: String(i + 1) }) : ''),
       el('div', { className: 'btns' }, mute, solo, ...(s.recorded ? [dropButton(s, meta)] : [])), vol);
@@ -1363,6 +1363,7 @@ function renderMixer(meta) {
     mute.addEventListener('click', () => player.setMuted(s.name, !player._stem(s.name).muted));
     solo.addEventListener('click', () => player.setSolo(s.name, !player._stem(s.name).solo));
     vol.addEventListener('input', () => { setPct(vol); player.setVolume(s.name, vol.value / 100); });
+    vol.addEventListener('dblclick', () => { vol.value = 100; setPct(vol); player.setVolume(s.name, 1); });
     setPct(vol);
     ctl.append(row);
 
@@ -1387,8 +1388,9 @@ function renderMiniStems(meta) {
       b.addEventListener('click', () => on(player._stem(s.name)));
       return b;
     };
-    const vol = el('input', { type: 'range', className: 'vol', min: 0, max: 150, value: Math.round((player.stems.find((st) => st.name === s.name)?.volume ?? 1) * 100), ariaLabel: `${s.name} volume` });
+    const vol = el('input', { type: 'range', className: 'vol', min: 0, max: 200, step: 1, value: Math.round((player.stems.find((st) => st.name === s.name)?.volume ?? 1) * 100), ariaLabel: `${s.name} volume`, title: 'Double-click to reset to 100%' });
     vol.addEventListener('input', () => { setPct(vol); player.setVolume(s.name, vol.value / 100); });
+    vol.addEventListener('dblclick', () => { vol.value = 100; setPct(vol); player.setVolume(s.name, 1); });
     setPct(vol);
     const row = el('div', { className: 'mini-stem' }, el('span', { className: 'name', textContent: stemLabel(s) }),
       btn('mute', 'M', 'Mute', (st) => player.setMuted(s.name, !st.muted)),

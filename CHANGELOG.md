@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.22
+
+- Volume mixer now ranges from 0% to 200% with a perceptual gain curve (smoother quiet range, wider boost above 100%), 1% steps on phone and mini-player, double-click to reset to 100% on desktop, and faster gain/remote response.
+
 ## 0.105.21
 
 - Screen lock now shows a semi-transparent lock icon in the top-right corner instead of a text button, with an unlocking progress bar directly underneath while held.

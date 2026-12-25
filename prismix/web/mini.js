@@ -83,7 +83,7 @@ function paint() {
       row.dataset.name = n;
       const label = document.createElement('span');
       label.textContent = n;
-      const vol = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 150, step: 5, ariaLabel: `${n} volume` });
+      const vol = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 200, step: 1, ariaLabel: `${n} volume` });
       vol.oninput = () => cmd('volume', { name: n, v: vol.value / 100 });
       const mute = Object.assign(document.createElement('button'), { type: 'button', textContent: 'M', title: 'Mute' });
       mute.onclick = () => cmd('mute', { name: n, on: mute.getAttribute('aria-pressed') !== 'true' });

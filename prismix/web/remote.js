@@ -1490,7 +1490,7 @@ function paintMixer() {
   $('mix-list').replaceChildren(...names.map((n) => {
     const m = remote ? { v: S.host?.volumes?.[n] ?? 1, m: !!S.host?.muted?.includes(n), s: !!S.host?.solo?.includes(n) } : mixOf(n);
     const out = el('output', { textContent: `${Math.round(m.v * 100)}%` });
-    const range = el('input', { type: 'range', min: 0, max: 150, step: 5, value: Math.round(m.v * 100), ariaLabel: `${n} volume` });
+    const range = el('input', { type: 'range', min: 0, max: 200, step: 1, value: Math.round(m.v * 100), ariaLabel: `${n} volume` });
     const tog = (kind, txt, label) => el('button', { type: 'button', className: 'tog', textContent: txt, ariaLabel: label });
     const bm = tog('mute', 'M', `Mute ${n}`), bs = tog('solo', 'S', `Solo ${n}`);
     bm.dataset.kind = 'mute'; bs.dataset.kind = 'solo';
@@ -1502,13 +1502,16 @@ function paintMixer() {
       row.classList.toggle('off', m.m && !m.s);
     };
     paint();
-    const setVol = throttle((v) => send('volume', { name: n, v }), 90);
+    const setVol = throttle((v) => send('volume', { name: n, v }), 30);
     range.oninput = () => {
       m.v = range.value / 100; out.textContent = `${range.value}%`;
       if (remote) { setVol(m.v); return; }
-      store.mix = mix; save(); applyMix();
+      S.local?.setVolume(n, m.v);
     };
-    range.onchange = () => { if (remote) send('volume', { name: n, v: range.value / 100 }); };
+    range.onchange = () => {
+      if (remote) { send('volume', { name: n, v: range.value / 100 }); return; }
+      store.mix = mix; save();
+    };
     const flip = (key, msg) => () => {
       m[key] = !m[key]; paint();
       if (remote) { send(msg, { name: n, on: m[key] }); return; }

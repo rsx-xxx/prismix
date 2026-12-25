@@ -432,13 +432,16 @@ export class StemPlayer extends EventTarget {
   }
 
   // ── mixing ──
+  _gainOf(v) { return v > 0 ? v ** 1.6 : 0; } // perceptual taper: smooth in the quiet range, exact unity at 100%, wider boost above it
+
   _applyGains() {
     if (!this.ctx) return;
     const anySolo = this.stems.some((s) => s.solo);
     const t = this.ctx.currentTime;
     for (const s of this.stems) {
       const audible = anySolo ? s.solo : !s.muted;
-      s.gain.gain.setTargetAtTime(audible ? s.volume : 0, t, 0.015);
+      s.gain.gain.cancelScheduledValues(t);
+      s.gain.gain.setTargetAtTime(audible ? this._gainOf(s.volume) : 0, t, 0.005);
     }
     this._syncStretch();
     this._emit('mix');
@@ -448,7 +451,16 @@ export class StemPlayer extends EventTarget {
 
   setMuted(name, on) { this._stem(name).muted = on; this._applyGains(); }
   setSolo(name, on) { this._stem(name).solo = on; this._applyGains(); }
-  setVolume(name, v) { this._stem(name).volume = clamp(v, 0, 1.5); this._applyGains(); }
+  setVolume(name, v) {
+    const s = this._stem(name);
+    s.volume = clamp(v, 0, 2);
+    if (this.ctx) {
+      const t = this.ctx.currentTime;
+      s.gain.gain.cancelScheduledValues(t);
+      s.gain.gain.setTargetAtTime(this.isAudible(s) ? this._gainOf(s.volume) : 0, t, 0.005);
+    }
+    this._emit('mix');
+  }
   /** Route this computer's sound to another output ('' = system default). Resolves false where the engine cannot. */
   async setSink(id) {
     this.sinkId = id || '';
@@ -456,8 +468,13 @@ export class StemPlayer extends EventTarget {
     if (!this.ctx.setSinkId) return !id;
     try { await this.ctx.setSinkId(this.sinkId); return true; } catch { this.sinkId = ''; return false; }
   }
-  setHeld(on) { this.held = !!on; if (this.out) this.out.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.02); }
-  setMaster(v) { this.master.gain.setTargetAtTime(clamp(v, 0, 1), this.ctx.currentTime, 0.02); this.masterLevel = v; }
+  setHeld(on) { this.held = !!on; if (this.out) this.out.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.015); }
+  setMaster(v) {
+    const t = this.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(t);
+    this.master.gain.setTargetAtTime(this._gainOf(clamp(v, 0, 1)), t, 0.005);
+    this.masterLevel = v;
+  }
 
   clearSolo() { for (const s of this.stems) s.solo = false; this._applyGains(); }
   unmuteAll() { for (const s of this.stems) s.muted = false; this._applyGains(); }
