@@ -33,8 +33,16 @@ Name: "{autodesktop}\Prismix"; Filename: "{app}\Prismix.exe"; Tasks: desktopicon
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Run]
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Prismix (Inbound)"""; Flags: runhidden
+Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""Prismix (Inbound)"" dir=in action=allow program=""{app}\Prismix.exe"" enable=yes profile=any"; Flags: runhidden
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Prismix (Outbound)"""; Flags: runhidden
+Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""Prismix (Outbound)"" dir=out action=allow program=""{app}\Prismix.exe"" enable=yes profile=any"; Flags: runhidden
 Filename: "{app}\Prismix.exe"; Description: "Launch Prismix"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Prismix.exe"; Flags: nowait skipifnotsilent
+
+[UninstallRun]
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Prismix (Inbound)"""; Flags: runhidden; RunOnceId: "DelFwIn"
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Prismix (Outbound)"""; Flags: runhidden; RunOnceId: "DelFwOut"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\prismix"; ValueType: string; ValueData: "URL:Prismix"; Flags: uninsdeletekey

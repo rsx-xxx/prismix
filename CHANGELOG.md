@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.8
+
+- Windows now checks Windows Firewall inbound and outbound rules for Prismix (both during installation and at runtime via the setup bar) and adds them with one click so Prismix can host rehearsals and connect to other hosts as a client.
+
 ## 0.105.7
 
 - Any skipped stretch — including one created from a song section — can now be adjusted manually: drag its left or right edge directly on the seek bar, or edit its start/end times in the ⋯ popover.
