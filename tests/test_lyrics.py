@@ -1,4 +1,6 @@
-from prismix import lyrics
+import json
+
+from prismix import library, lyrics
 
 
 def test_parse_lrc_handles_multiple_stamps_and_fractions():
@@ -133,3 +135,34 @@ def test_guess_drops_release_tags_that_sit_outside_brackets():
     info = {"title": title, "channel": "ХИТ ЗА ХИТОМ!"}
     assert lyrics.guess(info) == ("Король и Шут", "Проклятый старый дом")
     assert lyrics.guess({"title": "Queen - Full Moon Official Video 4K", "channel": "x"})[1] == "Full Moon"
+
+
+def test_words_timed_by_an_older_aligner_are_timed_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(library, "video_dir", lambda v: tmp_path)
+    monkeypatch.setattr(library, "read_info", lambda v: {"id": v, "title": "t"})
+    old = [{"t": float(k), "e": k + 1.0, "ws": [float(k)], "we": [k + 1.0], "text": f"word{k}", "sec": "Verse"} for k in range(3)]
+    path = tmp_path / "lyrics.json"
+    path.write_text(json.dumps({"version": lyrics.SCHEMA, "source": "genius", "synced": True, "lines": old}))
+    calls = []
+
+    def align_again(video_id, texts):
+        calls.append(texts)
+        return [{"t": k + 10.0, "e": k + 11.0, "ws": [k + 10.0], "we": [k + 11.0]} for k in range(len(texts))]
+
+    monkeypatch.setattr(lyrics.align, "align", align_again)
+    got = lyrics.lookup("abc")
+    assert [ln["t"] for ln in got["lines"]] == [10, 11, 12] and got["lines"][0]["sec"] == "Verse" and got["source"] == "genius"
+    assert lyrics.lookup("abc") == got and len(calls) == 1
+
+
+def test_old_timing_stays_when_it_cannot_be_redone(tmp_path, monkeypatch):
+    monkeypatch.setattr(library, "video_dir", lambda v: tmp_path)
+    monkeypatch.setattr(library, "read_info", lambda v: {"id": v, "title": "t"})
+    old = {"version": lyrics.SCHEMA, "synced": True, "lines": [{"t": 1.0, "ws": [1.0], "we": [2.0], "text": "word"}]}
+    (tmp_path / "lyrics.json").write_text(json.dumps(old))
+
+    def fail(*a):
+        raise lyrics.align.AlignError("no model")
+
+    monkeypatch.setattr(lyrics.align, "align", fail)
+    assert lyrics.lookup("abc") == old

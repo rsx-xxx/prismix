@@ -15,6 +15,7 @@ import numpy as np
 from . import transcribe
 
 RATE = transcribe.RATE
+REV = 2  # bumped when the timing got better: lyrics timed by an older revision are laid onto the vocals again
 CHUNK = 40 * RATE  # emissions are computed piece by piece to bound memory on long songs
 OVERLAP = 2 * RATE
 
@@ -51,6 +52,21 @@ def tokenize(lines: list[str], vocab: dict[str, int]) -> tuple[list[int], list[t
                 words.append((li, len(tokens), len(tokens) + len(letters)))
                 tokens += letters
     return tokens, words
+
+
+def with_rests(tokens: list[int], words: list[tuple[int, int, int]], star: int) -> tuple[list[int], list[tuple[int, int, int]]]:
+    """Put a wildcard token before every line and after the last one. It matches any sound for free, so humming, ad-libs
+    and instrument bleed between two lines are absorbed there instead of pulling the next line's first word to them."""
+    out: list[int] = []
+    moved: list[tuple[int, int, int]] = []
+    line = None
+    for li, a, b in words:
+        if li != line:
+            out.append(star)
+            line = li
+        moved.append((li, len(out), len(out) + b - a))
+        out += tokens[a:b]
+    return [*out, star], moved
 
 
 def viterbi(emission: np.ndarray, tokens: list[int], blank: int = 0) -> np.ndarray:
@@ -151,5 +167,8 @@ def align(video_id: str, lines: list[str]) -> list[dict | None]:
     except Exception as e:  # download problems, out of memory, unsupported hardware
         raise AlignError(f"Could not align the lyrics ({type(e).__name__})") from e
     total = len(audio) / RATE
+    star = em.shape[1]
+    em = np.concatenate([em, np.zeros((em.shape[0], 1), dtype=em.dtype)], axis=1)
+    tokens, words = with_rests(tokens, words, star)
     starts = viterbi(em, tokens, blank=0)
     return place(starts, words, len(lines), total / em.shape[0], total)

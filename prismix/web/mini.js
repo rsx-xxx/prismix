@@ -1,6 +1,7 @@
 // Menu-bar mini player: a loopback client of the Band hub. The main window owns the audio; this only mirrors and drives it.
 import { createSocket } from './socket.js';
 import { keyName } from './theory.js';
+import { nameOf } from './names.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -59,11 +60,12 @@ function paint() {
   $('off').hidden = on;
   $('app').hidden = !on;
   if (!on) return;
-  $('title').textContent = t.meta.title;
+  const name = nameOf(h.id, t.meta);
+  $('title').textContent = name.title;
   const cover = `/media/${h.id}/thumb.jpg`;
   if ($('cover').getAttribute('src') !== cover) $('cover').src = cover;
   const tp = Math.round(h.tempo * 100), st = t.structure;
-  $('sub').textContent = t.meta.channel || '';
+  $('sub').textContent = name.artist;
   $('play').textContent = h.playing ? '❚❚' : '▶';
   $('dur').textContent = fmt(t.meta.duration);
   $('t-out').textContent = `${tp}%`;

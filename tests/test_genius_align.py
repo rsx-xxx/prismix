@@ -43,6 +43,23 @@ def test_viterbi_places_tokens():
     assert align.viterbi(em, [1, 2, 3]).tolist() == [2, 5, 8]
 
 
+def test_wordless_vocals_between_lines_do_not_pull_the_next_line():
+    # letters 1 2 are line one, 3 4 line two. Frames 6-12 are humming that sounds a little like letter 3; the line is sung at 20.
+    em = np.full((26, 5), -8.0, dtype=np.float32)
+    em[:, 0] = -0.1
+    em[6:13] = [-4, -5, -5, -2, -5]
+    for t, k in [(2, 1), (4, 2), (20, 3), (22, 4)]:
+        em[t] = -8
+        em[t, k] = -0.5
+    words = [(0, 0, 2), (1, 2, 4)]
+    assert align.viterbi(em, [1, 2, 3, 4])[2] < 13  # what used to happen
+    starred = np.concatenate([em, np.zeros((26, 1), np.float32)], axis=1)
+    tokens, moved = align.with_rests([1, 2, 3, 4], words, 5)
+    assert tokens == [5, 1, 2, 5, 3, 4, 5] and moved == [(0, 1, 3), (1, 4, 6)]
+    starts = align.viterbi(starred, tokens)
+    assert [int(starts[a]) for _, a, _ in moved] == [2, 20]
+
+
 def test_place_words_into_lines():
     words = [(0, 0, 2), (0, 2, 3), (1, 3, 4)]
     out = align.place(np.array([0, 5, 10, 20]), words, 3, 0.1, 5.0)

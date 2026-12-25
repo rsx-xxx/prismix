@@ -8,8 +8,10 @@ import { createMedia } from './media.js';
 import { offsetIn } from './scroll.js';
 import { paintCover } from './cover.js';
 import { describe } from './band.js';
-import { timeLine, splitAt } from './lyrics.js';
+import { timeLine, splitAt, chordRoom } from './lyrics.js';
 import { createSocket } from './socket.js';
+import { nameOf, windowTitle } from './names.js';
+import { onScaleWheel } from './scale-wheel.js';
 import { createNotes } from './notes.js';
 import { toAlphaTex, timeline, transposeFrets, pianoPart } from './alphatex.js';
 import { createNotation } from './notation.js';
@@ -375,8 +377,11 @@ async function loadTrack(id, model) {
     getJson(`/api/library/${id}/setup`).then((s) => { t.skips = s?.skips ?? s?.autoSkips ?? []; applySkips(); }).catch(() => { /* no setup: the whole song plays */ });
     metro.setStructure(t.structure);
     stickers.load();
-    $('title').textContent = meta.title;
-    $('sub').textContent = meta.channel || '';
+    const name = nameOf(id, meta);
+    $('title').textContent = name.title;
+    $('title').title = meta.title;
+    $('sub').textContent = name.artist;
+    document.title = windowTitle(name);
     $('t-dur').textContent = fmt(meta.duration);
     if (S.pl && !S.pl.items.some((x) => x.id === id)) S.pl = null;
     syncPlNav();
@@ -393,6 +398,7 @@ async function loadTrack(id, model) {
         : 'Could not reach the host. Check that both devices are on the same Wi-Fi.',
     };
     $('title').textContent = 'Song unavailable';
+    document.title = 'Prismix';
     render();
   }
 }
@@ -540,16 +546,18 @@ function renderLyrics(stage, t) {
   const REST_S = 4;
   const restRow = (t0, t1) => {
     const cnt = el('span', { className: 'cnt' });
-    const row = el('div', { className: 'ln rest' }, el('span', { className: 'mark', textContent: '♪' }), cnt);
-    nodes.gaps.push({ el: row, cnt, t0, t1 });
+    const chs = el('span', { className: 'chs' });
+    const row = el('div', { className: 'ln rest' }, el('span', { className: 'mark', textContent: '♪' }), chs, cnt);
+    nodes.gaps.push({ el: row, cnt, chs, t0, t1 });
     return row;
   };
   const lines = ly.lines;
   const cs = withChords ? t.chordT.map((tt, i) => ({ t: tt, i, c: t.chords[i] })) : [];
   let ci = 0;
-  const instr = (label, list) => {
-    if (!list.length) return;
+  const instr = (label, list, rest) => {
+    if (!list.length) { if (rest) box.append(rest.el); return; }
     if (label) box.append(el('div', { className: 'sec', textContent: label }));
+    if (rest) { rest.chs.append(...list.map((k) => pill(k.c, k.i))); box.append(rest.el); return; } // the chords of a pause sit beside its countdown
     box.append(el('div', { className: 'ln instr' }, el('span', { className: 'chs' }, ...list.map((k) => pill(k.c, k.i)))));
   };
   let sec = null;
@@ -558,9 +566,9 @@ function renderLyrics(stage, t) {
     const row = el('div', { className: 'ln' });
     if (/[\u0400-\u04FF]/.test(text)) row.lang = 'ru'; // tells the phone to pick a font with proper Cyrillic and drops the tight tracking
     const node = { el: row, syl: [], t: ln.t ?? Infinity };
-    if (ln.sec && ln.sec !== sec) box.append(el('div', { className: 'sec', textContent: ln.sec }));
-    sec = ln.sec || sec;
+    const head = () => { if (ln.sec && ln.sec !== sec) box.append(el('div', { className: 'sec', textContent: ln.sec })); sec = ln.sec || sec; };
     if (!ly.synced || ln.t == null) {
+      head();
       row.textContent = text;
     } else {
       let next = null;
@@ -569,18 +577,25 @@ function renderLyrics(stage, t) {
       const lo = i === 0 ? ln.t - 0.15 : ln.t;
       const gap = [];
       while (ci < cs.length && cs[ci].t < lo) gap.push(cs[ci++]);
-      instr(i === 0 ? 'Intro' : '', gap.length >= 1 && (i === 0 || ln.t - (lines[i - 1].e ?? lines[i - 1].t) > 2) ? gap : []);
-      if (!nodes.lines.some((n) => n.end != null) && ln.t >= REST_S) box.append(restRow(0, ln.t));
+      if (!nodes.lines.some((n) => n.end != null) && ln.t >= REST_S) restRow(0, ln.t);
+      const rest = nodes.gaps.at(-1)?.t1 === ln.t ? nodes.gaps.at(-1) : null; // the pause that ends with this line
+      instr(i === 0 ? 'Intro' : '', rest || i === 0 || ln.t - (lines[i - 1].e ?? lines[i - 1].t) > 2 ? gap : [], rest);
+      head();
       const here = [];
       while (ci < cs.length && cs[ci].t < tl.end) here.push(cs[ci++]);
       splitAt(tl, here.map((k) => k.t));
       const slots = tl.syl.map(() => []);
       for (const k of here) slots[Math.max(0, tl.syl.findLastIndex((o) => o.t <= k.t + 0.08))].push(k);
+      // chips are .6 of the text's size: their letters, padding and the gap after them, in the line's own em
+      const room = chordRoom(tl, (k) => (slots[k].length ? `${slots[k].reduce((w, x) => w + (cname(x.c).length * 0.62 + 1) * 0.6 + 0.25, 0).toFixed(2)}em` : ''));
       let si = 0;
       for (const p of tl.parts) {
         if (p.space) continue;
-        row.append(el('span', { className: 'w' }, ...p.pieces.map((o) => {
+        const word = el('span', { className: 'w' });
+        row.append(word);
+        word.append(...p.pieces.map((o, j) => {
           const sy = el('span', { className: 'sy' });
+          if (room.has(si)) (j ? sy : word).style.marginLeft = room.get(si);
           if (slots[si].length) {
             sy.append(el('span', { className: 'chs' }, ...slots[si].map((k) => { const pl = pill(k.c, k.i); if (k.carry) pl.classList.add('carry'); return pl; })));
           }
@@ -591,7 +606,7 @@ function renderLyrics(stage, t) {
           node.syl.push({ el: sy, t: o.t, e: o.e, s: 0 });
           si++;
           return sy;
-        })));
+        }));
       }
       node.end = tl.end;
     }
@@ -600,7 +615,7 @@ function renderLyrics(stage, t) {
     box.append(row);
     if (node.end != null) { // a long pause before the next sung line
       const nx = lines.slice(i + 1).find((x) => x.t != null && x.text);
-      if (nx && nx.t - node.end >= REST_S) box.append(restRow(node.end, nx.t));
+      if (nx && nx.t - node.end >= REST_S) restRow(node.end, nx.t); // shown right above the line it leads to
     }
   });
   if (withChords && ci < cs.length) instr('Outro', cs.slice(ci));
@@ -1554,8 +1569,10 @@ $('lat').value = String(S.lat);
 $('lat-out').textContent = `${S.lat} ms`;
 $('lat').oninput = (e) => { S.lat = +e.target.value; $('lat-out').textContent = `${S.lat} ms`; store.lat = S.lat; save(); syncLocal(true); };
 $('resync').onclick = () => { samples = []; for (let i = 0; i < 8; i++) setTimeout(ping, i * 100); syncLocal(true); };
-$('fs-down').onclick = () => { store.fs = clamp(Math.round(((store.fs || 1) - 0.1) * 10) / 10, 0.8, 1.6); save(); applyLook(); fit(); };
-$('fs-up').onclick = () => { store.fs = clamp(Math.round(((store.fs || 1) + 0.1) * 10) / 10, 0.8, 1.6); save(); applyLook(); fit(); };
+const stepFs = (d) => { store.fs = clamp(Math.round(((store.fs || 1) + d * 0.1) * 10) / 10, 0.8, 1.6); save(); applyLook(); fit(); };
+$('fs-down').onclick = () => stepFs(-1);
+$('fs-up').onclick = () => stepFs(1);
+onScaleWheel(stepFs);
 $('theme-seg').onclick = (e) => { const v = e.target.dataset?.theme; if (v) { store.theme = v; save(); applyLook(); } };
 const paintAccidentals = () => document.querySelectorAll('#acc-seg button').forEach((b) => b.setAttribute('aria-checked', String(getAccidentals() === b.dataset.acc)));
 $('acc-seg').onclick = (e) => { const v = e.target.dataset?.acc; if (v) { setAccidentals(v); paintAccidentals(); last.tune = null; relabel(); } };
@@ -2196,8 +2213,7 @@ function syncMedia() {
   const t = S.track;
   if (!t || !$('join').hidden) { media.clear(); return; }
   media.update({
-    title: t.meta.title,
-    artist: t.meta.channel,
+    ...nameOf(t.id, t.meta),
     art: `/media/${t.id}/thumb.jpg${store.pin ? `?k=${encodeURIComponent(store.pin)}` : ''}`,
     playing: playing(),
     pos: pos(),

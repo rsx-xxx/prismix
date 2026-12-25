@@ -84,6 +84,29 @@ export function splitAt(tl, times) {
   return tl;
 }
 
+/**
+ * Chords hang over their syllables without widening them. Where two are closer than the first is wide, the later one (with its
+ * word, or its syllable inside a word) moves over by the missing part. `width(k)` is the CSS width of the chords on syllable k,
+ * '' when it has none. Returns a Map of syllable index -> CSS length.
+ */
+export function chordRoom(tl, width) {
+  const room = new Map(), CHAR = 0.52; // em; an average letter of the bold lyrics font
+  let k = 0, open = null; // open: the chords last placed, and the text since they began
+  for (const p of tl.parts) {
+    if (p.space) { if (open) open.em += 0.27; continue; }
+    for (const o of p.pieces) {
+      const w = width(k);
+      if (w) {
+        if (open) room.set(k, `max(0px, calc(${open.w} - ${open.em.toFixed(2)}em))`);
+        open = { w, em: 0 };
+      }
+      if (open) open.em += o.txt.length * CHAR;
+      k++;
+    }
+  }
+  return room;
+}
+
 export function createLyrics({ player, api, chords = () => [] }) {
   let cur = null; // { id, data, nodes: HTMLElement[], active: number }
   let beats = []; // the song's own beats (smoothed like the metronome's): the last bar of a pause counts down on them
@@ -190,10 +213,15 @@ export function createLyrics({ player, api, chords = () => [] }) {
         if (k < 0) k = 0;
         pieces[k].ch.push(c);
       }
+      const room = chordRoom(tl, (k) => (pieces[k].ch.length ? `${pieces[k].ch.reduce((w, c) => w + String(c.label).length * 8.5 + 18, 0)}px` : ''));
+      let at = 0;
       const kids = tl.parts.map((p) => {
         if (p.space) return document.createTextNode(p.space);
-        return el('span', { className: 'w' }, ...p.pieces.map((o) => {
+        const word = el('span', { className: 'w' });
+        word.append(...p.pieces.map((o, j) => {
           const sy = el('span', { className: 'sy' });
+          const gap = room.get(at++);
+          if (gap) (j ? sy : word).style.setProperty('--room', gap);
           sy.dataset.t = String(o.t);
           sy.dataset.e = String(o.e);
           if (o.ch.length) {
@@ -205,6 +233,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
           sy.append(el('span', { className: 'tx', textContent: o.txt }));
           return sy;
         }));
+        return word;
       });
       n.replaceChildren(...kids);
       n.classList.toggle('with-ch', here.length > 0);
@@ -218,7 +247,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
     }
     // every stretch without singing, in time order: { n: its row, t0, t1 (Infinity after the last line), own: the lyrics file marks it itself }
     const gaps = [];
-    if (longIntro) gaps.push({ n: cur.intro, t0: 0, t1: lines[firstT].t, intro: true });
+    if (longIntro) gaps.push({ n: cur.intro, t0: 0, t1: lines[firstT].t, next: firstT });
     // an instrumental stretch between two sung lines is one small ♪ row; the chords scroll on while the lyrics wait there
     cur.brks ??= new Map();
     // the chords played over a rest are listed in its ♪ row, shown when the chords sit above the words
@@ -230,14 +259,14 @@ export function createLyrics({ player, api, chords = () => [] }) {
     lines.forEach((ln, i) => {
       const tl = cur.timed[i], j = cur.timed.findIndex((x, k) => k > i && x);
       if (!tl) { // a rest the lyrics file already marks with ♪
-        if (!ln.text && ln.t != null && j >= 0) { cur.brks.set(i, { n: nodes[i], own: true, t0: ln.t, t1: lines[j].t }); fill(nodes[i], ln.t, lines[j].t); gaps.push(cur.brks.get(i)); }
+        if (!ln.text && ln.t != null && j >= 0) { cur.brks.set(i, { n: nodes[i], own: true, t0: ln.t, t1: lines[j].t, next: j }); fill(nodes[i], ln.t, lines[j].t); gaps.push(cur.brks.get(i)); }
         return;
       }
       const marked = lines.slice(i + 1, j < 0 ? i + 1 : j).some((x) => !x.text && x.t != null);
       if (j < 0 || marked || lines[j].t - tl.end < BREAK_S) { if (!cur.brks.get(i)?.own) cur.brks.get(i)?.n.remove(); cur.brks.delete(i); return; }
       let b = cur.brks.get(i);
       if (!b) { b = { n: el('div', { className: 'ly-brk', textContent: '♪' }) }; cur.brks.set(i, b); nodes[i].after(b.n); }
-      b.t0 = tl.end; b.t1 = lines[j].t;
+      b.t0 = tl.end; b.t1 = lines[j].t; b.next = j;
       fill(b.n, b.t0, b.t1);
       b.n.dataset.t = String(b.t0);
       gaps.push(b);
@@ -286,9 +315,9 @@ export function createLyrics({ player, api, chords = () => [] }) {
       const key = `${cur.gaps.indexOf(rest)}:${beats.length ? lo : text}`;
       if (cur.count !== key) {
         cur.count = key;
-        rest.cnt.textContent = text;
-        rest.cnt.classList.toggle('beat', beat);
-        if (text) { rest.cnt.classList.remove('tick'); void rest.cnt.offsetWidth; rest.cnt.classList.add('tick'); }
+        cur.tick = { text, beat };
+        paintCount(rest.cnt);
+        if (cur.rest === rest) paintCount(cur.dcnt);
       }
     }
     // what takes the middle of the pane: the lit line, or in an instrumental the chord being played in its ♪ row. Side by side the
@@ -299,16 +328,18 @@ export function createLyrics({ player, api, chords = () => [] }) {
     cur.spot = spot;
     const resting = !!rest && !rest.own;
     const lit = resting ? -1 : i;
-    if (lit === cur.active && resting === cur.resting) { lift(spot); return; }
+    if (lit === cur.active && resting === cur.resting && rest === cur.rest) { if (rest) trimRest(pos); lift(spot); return; }
     cur.active = lit;
     cur.resting = resting;
+    cur.rest = rest;
     cur.nodes.forEach((n, k) => {
       n.classList.toggle('now', k === lit);
       n.classList.toggle('past', k < i || (resting && k === i));
+      n.classList.toggle('next', !!rest && k === rest.next);
     });
     cur.sy?.forEach((list, k) => { if (k !== i) list.forEach((n) => { n.classList.remove('sung', 'sounding'); n.style.removeProperty('--p'); }); });
     cur.sungTo = -2;
-    dock(lit);
+    if (rest) dockRest(rest, pos); else dock(lit);
     sing(pos);
     lift(spot);
   }
@@ -334,6 +365,37 @@ export function createLyrics({ player, api, chords = () => [] }) {
         if (on) n.style.setProperty('--p', String(p)); else n.style.removeProperty('--p');
       });
     }
+  }
+
+  function paintCount(n) {
+    if (!n || !cur.tick) return;
+    n.textContent = cur.tick.text;
+    n.classList.toggle('beat', cur.tick.beat);
+    if (cur.tick.text) { n.classList.remove('tick'); void n.offsetWidth; n.classList.add('tick'); }
+  }
+
+  /** Without singing the dock shows what there is to play: the chords from the current one on, the countdown, and the line that comes next. */
+  function dockRest(rest, pos) {
+    const box = $('sing');
+    const chips = [...rest.n.querySelectorAll('.ch')].map((c) => c.cloneNode(true));
+    const next = rest.next == null ? '' : cur.data.lines[rest.next].text;
+    const show = chips.length > 0 || !!next;
+    cur.dsy = null;
+    cur.dchips = chips;
+    cur.dcnt = rest.t1 === Infinity ? null : el('span', { className: 'ly-count' });
+    box.hidden = !show;
+    $('dock').classList.toggle('has-sing', show);
+    box.replaceChildren(...(show ? [
+      el('div', { className: 'rest-row playing' }, el('span', { className: 'ly-instr-mark', textContent: '♪' }), el('span', { className: 'rest-chs' }, ...chips), ...(cur.dcnt ? [cur.dcnt] : [])),
+      ...(next ? [el('div', { className: 'rest-next', textContent: next })] : []),
+    ] : []));
+    paintCount(cur.dcnt);
+    trimRest(pos);
+    document.dispatchEvent(new Event('lyrics:line'));
+  }
+  function trimRest(pos) {
+    const at = cur.dchips?.findLastIndex((c) => Number(c.dataset.at) <= pos + 0.05) ?? -1;
+    cur.dchips?.forEach((c, k) => { c.hidden = k < at; });
   }
 
   /** Mirror the lit line (words and its chords) into the player dock, so it runs next to the transport. */

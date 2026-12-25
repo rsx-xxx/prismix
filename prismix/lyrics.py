@@ -500,7 +500,22 @@ def _timed_from_web(video_id: str, web: list[dict]) -> list[dict] | None:
     return out if len(out) >= 3 else None
 
 
+def outdated(cached: dict) -> bool:
+    """Words timed by an older aligner (they carry per-word times); human-timed lyrics never are."""
+    return cached.get("align") != align.REV and any("ws" in ln for ln in cached.get("lines") or [])
+
+
+def _retimed(video_id: str, cached: dict) -> dict:
+    """The same words laid onto the vocals again by the current aligner; as they were when that is not possible."""
+    if (library.read_info(video_id) or {}).get("fromCloud"):  # the band member who shared the song sends better times
+        return cached
+    lines = _timed_from_web(video_id, cached["lines"])
+    return _store(video_id, {**cached, "lines": lines}) if lines else cached
+
+
 def _store(video_id: str, result: dict) -> dict:
+    if any("ws" in ln for ln in result.get("lines") or []):
+        result = {**result, "align": align.REV}
     path = library.video_dir(video_id) / "lyrics.json"
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), "utf-8")
@@ -542,7 +557,7 @@ def lookup(video_id: str, query: str | None = None, *, refresh: bool = False, li
                 cached = json.loads(path.read_text("utf-8"))
                 # audio-only lyrics saved before the title cleanup may have had a published version all along: look once more
                 if cached.get("version") == SCHEMA and not (cached.get("source") == "audio" and cached.get("rev") != AUDIO_REV):
-                    return cached
+                    return _retimed(video_id, cached) if outdated(cached) else cached
             except (OSError, ValueError):
                 pass
         info = library.read_info(video_id)

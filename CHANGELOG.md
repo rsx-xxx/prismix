@@ -2,6 +2,15 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.19
+
+- Lyrics timed from the vocals no longer light up early: humming, ad-libs and other sounds between two lines used to pull the next line's first word to them, and a last word could stretch over a whole solo. Songs already in the library are timed again by themselves, once.
+- Without singing, the player bar shows the chords from the current one on, the countdown, and the next line of the lyrics in grey. On the phone the chords of a pause and its countdown share one row.
+- Lyrics are compact again. Lines no longer keep the height of a chord chart that is not on screen, a chord no longer pushes the letters of a word apart, and the text size follows the width of the lyrics block.
+- Ctrl+scroll (Cmd+scroll on a Mac) changes the page scale. On the band page it changes the text size.
+- Phone in landscape: a shorter header with the artist, smaller buttons that leave more room for the song, and nothing cut off in the playback rail. The top of the join screen is no longer cut off.
+- The song being played is named in the player bar, the window title, the phone header and the system's media controls by its own name and artist, without "Official Video" and the like. Long titles take two lines on the phone.
+
 ## 0.105.18
 
 - The app opens straight to the library. A band joined last time is looked for in the background, at its old address and across the network, and a pop-up offers to connect when a host is found. The "Could not reach…" message and the wait before the menu are gone.

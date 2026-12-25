@@ -34,6 +34,8 @@ import { createMedia } from './media.js';
 import { initLinks } from './links.js';
 import { wireIcons } from './icons.js';
 import { paintCover, isUpload, ytThumb } from './cover.js';
+import { nameOf, windowTitle } from './names.js';
+import { onScaleWheel } from './scale-wheel.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -819,7 +821,7 @@ function showHome(inPlaylist = false) {
   $('dock').hidden = true;
   $('home').hidden = false;
   $('home').classList.toggle('inpl', inPlaylist);
-  document.title = 'Stems — split, mute, transpose';
+  document.title = 'Prismix';
   loadLibrary().then(() => plview.load()).then(() => plview.rerender()).catch((e) => notice(e.message));
 }
 
@@ -829,7 +831,7 @@ function startBackground() {
   state.bg = true;
   const { id, meta } = state.current;
   cover($('mini-cover'), id);
-  $('mini-title').textContent = meta.title;
+  $('mini-title').textContent = nameOf(id, meta).title;
   $('mini-open').href = `#/v/${id}/${state.current.model}`;
   $('mini').hidden = false;
   paintMini();
@@ -930,11 +932,11 @@ function loadPrefs(id) {
 }
 
 /** Uploaded files can be renamed right in the title; songs from YouTube/Spotify keep their names. */
-function setTitle(id, title) {
+function setTitle(id, title, full = title) {
   const h = $('th-title');
   h.textContent = title;
   h.contentEditable = isUpload(id) ? 'plaintext-only' : 'false';
-  h.title = isUpload(id) ? 'Click to rename' : '';
+  h.title = isUpload(id) ? 'Click to rename' : full; // the whole title as published
   h.classList.toggle('renamable', isUpload(id));
   h.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); h.blur(); } else if (e.key === 'Escape') { h.textContent = title; h.blur(); } e.stopPropagation(); };
   h.onblur = async () => {
@@ -944,7 +946,8 @@ function setTitle(id, title) {
       const info = await api(`/api/library/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: next }) });
       title = info.title;
       h.textContent = title;
-      document.title = `${title} — Stems`;
+      document.title = windowTitle({ title, artist: info.channel });
+      $('now-title').textContent = title;
       const entry = state.library.find((i) => i.id === id);
       if (entry) entry.title = title;
       if (state.current?.id === id) state.current.meta.title = title;
@@ -994,9 +997,13 @@ async function openStudio(id, model) {
   const entry = state.library.find((i) => i.id === id);
   const available = entry?.models || [model];
   cover($('th-cover'), id);
-  setTitle(id, meta.title);
-  $('th-sub').textContent = `${meta.channel || ''} · ${fmt(meta.duration)}${plNow() ? ` · ${plNow().name}` : ''}`;
-  document.title = `${meta.title} — Stems`;
+  const name = nameOf(id, meta);
+  setTitle(id, name.title, meta.title);
+  $('th-sub').textContent = `${name.artist ? `${name.artist} · ` : ''}${fmt(meta.duration)}${plNow() ? ` · ${plNow().name}` : ''}`;
+  document.title = windowTitle(name);
+  $('now-title').textContent = name.title;
+  $('now-artist').textContent = name.artist;
+  $('now-song').title = `${name.title}${name.artist ? ` – ${name.artist}` : ''}. Click to go to the top of the page`;
   renderModelSwitch(id, model, available);
   renderMixer(meta);
 
@@ -2148,14 +2155,14 @@ function syncMedia() {
   const c = state.current;
   if (!c) { if (mediaOn) { media.clear(); mediaOn = false; } return; }
   mediaOn = true;
-  media.update({ title: c.meta.title, artist: c.meta.channel, art: `/media/${c.id}/thumb.jpg`, playing: player.playing, pos: player.position, dur: c.meta.duration, rate: player.tempo });
+  media.update({ ...nameOf(c.id, c.meta), art: `/media/${c.id}/thumb.jpg`, playing: player.playing, pos: player.position, dur: c.meta.duration, rate: player.tempo });
 }
 ['state', 'seek', 'tune'].forEach((t) => player.addEventListener(t, syncMedia));
 setInterval(syncMedia, 1000);
 initLinks();
 const cheats = initCheatsheet($('cheats'), () => $('export').open || $('playlists').open);
 
-// Page scale: Ctrl+/-/0 (Cmd+/-/0 on macOS) works inside the desktop webview too.
+// Page scale: Ctrl+/-/0 and Ctrl+scroll (Cmd on macOS) work inside the desktop webview too.
 const SCALE_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 let uiScale = Number(localStorage.getItem('prismix.uiScale')) || 1;
 const applyUiScale = (next) => {
@@ -2165,6 +2172,8 @@ const applyUiScale = (next) => {
   try { localStorage.setItem('prismix.uiScale', String(uiScale)); } catch { /* ignore */ }
 };
 if (uiScale !== 1) applyUiScale(uiScale);
+$('now-song').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
+onScaleWheel((d) => applyUiScale(uiScale + d * 0.1));
 
 window.addEventListener('keydown', (e) => {
   const scaleMod = SCALE_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;

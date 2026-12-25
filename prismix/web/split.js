@@ -20,7 +20,8 @@ export function createSplit() {
     const lines = [...ly.querySelectorAll('.ly-line:not(.gap)')].filter((l) => l.textContent.length <= 60);
     if (!lines.length) return null;
     const cs = getComputedStyle(lines[0]);
-    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    // the size the text would like, not the current one: that follows the pane's width, which is being worked out here
+    ctx.font = `${cs.fontWeight} ${Math.min(30, Math.max(20, innerWidth * 0.032))}px ${cs.fontFamily}`;
     let w = 0;
     for (const l of lines) w = Math.max(w, ctx.measureText(l.textContent).width);
     return (w * 1.06 + 40) / avail();

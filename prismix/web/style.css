@@ -287,11 +287,18 @@ dialog legend { font-size: 12px; text-transform: uppercase; letter-spacing: .08e
 .sing .sy { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; color: var(--muted); transition: color .15s; }
 .sing .sy.sung { color: var(--text); }
 .sing .w { white-space: nowrap; }
-.sing .chs { display: flex; white-space: nowrap; margin-bottom: 2px; font-size: 14px; line-height: 1; gap: 4px; }
+.sing .chs { width: 0; display: flex; white-space: nowrap; margin-bottom: 2px; font-size: 14px; line-height: 1; gap: 4px; }
 .sing .ch { padding: 2px 6px; border-radius: 6px; font-weight: 700; }
 .sing .ch.on { outline: 2px solid var(--text); }
 .sing .ch.carry, .ly-line .ch.carry { opacity: .6; }
 .dock.has-sing .ahead { display: none; }
+.rest-row { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 26px; color: var(--accent); }
+.rest-row .ly-instr-mark { color: inherit; margin: 0; }
+.rest-chs { display: flex; gap: 6px; min-width: 0; overflow: hidden; padding: 3px; font-size: 15px; line-height: 1; color: var(--text); white-space: nowrap; }
+.rest-chs .ch { flex: none; }
+.rest-chs .ch[hidden] { display: none; }
+.rest-row .ly-count { flex: none; margin-left: 4px; }
+.rest-next { margin-top: 4px; color: var(--muted); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tog:hover { color: var(--text); border-color: var(--text); }
 .tog[data-kind=mute][aria-pressed=true] { background: var(--danger); border-color: transparent; color: #fff; }
 .tog[data-kind=solo][aria-pressed=true] { background: oklch(0.82 0.15 85); border-color: transparent; color: #111; }
@@ -343,6 +350,11 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .dock-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; max-width: 1180px; width: 100%; margin: 0 auto; }
 .group { display: flex; align-items: center; gap: 8px; }
 .transport { gap: 4px; }
+/* the song being played: takes only the room the controls leave, and none at all in a narrow window */
+.now-song { flex: 1 1 0; min-width: 0; max-width: clamp(0px, calc((100% - 860px) * 999), 240px); display: grid; text-align: left; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.25; cursor: pointer; overflow: hidden; }
+.now-song > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-song b { font-size: 13px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.now-song small { font-size: 12px; color: var(--muted); }
 .play {
   width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary);
   display: grid; place-items: center; transition: transform .1s; box-shadow: 0 6px 20px -6px var(--accent);
@@ -556,12 +568,13 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 
 /* lyrics */
 .lyrics { margin-top: 0; }
-.ly-body { position: relative; overscroll-behavior: contain; height: var(--pane-h); overflow-y: auto; padding: calc(var(--pane-h) * 0.5) 8px; scroll-behavior: auto; mask-image: linear-gradient(transparent, #000 4%, #000 86%, transparent); }
+.ly-body { container-type: inline-size; position: relative; overscroll-behavior: contain; height: var(--pane-h); overflow: hidden auto; padding: calc(var(--pane-h) * 0.5) 8px; scroll-behavior: auto; mask-image: linear-gradient(transparent, #000 4%, #000 86%, transparent); }
 .ly-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: start; padding: 0 0 120px; }
-.ly-line { max-width: 100%; overflow-wrap: anywhere; box-sizing: border-box; cursor: pointer; outline-offset: 4px; font-size: clamp(20px, 3.2vw, 30px); font-weight: 750; line-height: 1.25; color: var(--muted); opacity: .55; transition: color .25s, opacity .25s; }
+.ly-line { max-width: 100%; overflow-wrap: anywhere; box-sizing: border-box; cursor: pointer; outline-offset: 4px; font-size: clamp(19px, 6.6cqi, 30px); font-weight: 750; line-height: 1.25; color: var(--muted); opacity: .55; transition: color .25s, opacity .25s; }
 .ly-line.gap { font-size: 18px; }
 .ly-line.past { opacity: .4; }
 .ly-line.now { color: var(--text); opacity: 1; }
+.ly-line.next { opacity: .8; }
 .ly-line:hover:not(.dis) { opacity: .9; }
 .ly-line.dis { cursor: default; }
 .ly-line .sy { max-width: 100%; position: relative; display: inline-block; }
@@ -570,7 +583,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .sy.sounding .tx { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(90deg, var(--text) calc(var(--p) * 1%), var(--dim, color-mix(in srgb, var(--text) 55%, transparent)) calc(var(--p) * 1%)); }
 .sing .sy.sounding .tx { --dim: var(--muted); }
 .ly-line .w { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
-.ly-line .chs { display: none; max-width: 100%; flex-wrap: wrap; margin-bottom: 2px; font-size: 14px; line-height: 1; gap: 4px; }
+.ly-line .chs { display: none; width: 0; white-space: nowrap; margin-bottom: 2px; font-size: 14px; line-height: 1; gap: 4px; }
 .lyrics.merged .ly-line .sy { display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; }
 .ly-instr:empty { display: none; }
 .ly-brk { padding: 4px 0; font-size: 22px; line-height: 1; color: var(--muted); opacity: .5; transition: color .25s, opacity .25s; }
@@ -585,6 +598,9 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .ly-instr .ch { cursor: pointer; padding: 2px 6px; border-radius: 6px; font-weight: 700; font-size: 14px; }
 .ly-instr .ch.on { outline: 2px solid var(--text); }
 .lyrics.merged .ly-line .chs { display: flex; }
+/* a chord takes no width of its own; only when it would run into the next one does that one move over (lyrics.js chordRoom) */
+.lyrics.merged .ly-line :is(.w, .sy), .sing :is(.w, .sy) { margin-left: var(--room, 0); }
+.lyrics.merged .ly-line .sy > *, .sing .sy > * { --room: 0; }
 .ly-line .ch { cursor: pointer; padding: 2px 6px; border-radius: 6px; font-weight: 700; }
 .ly-line .ch.on { outline: 2px solid var(--text); }
 #ly-layout[aria-pressed=true] { background: var(--text); color: var(--bg); }

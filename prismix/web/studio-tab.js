@@ -192,18 +192,20 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
 
   function alignRows() {
     const box = body.querySelector('.tab.aligned');
-    if (!box || body.offsetParent === null) return;
-    const kids = lyricKids(), rows = [...box.children];
-    kids.forEach((k, i) => { k.style.minHeight = ''; k.style.paddingBlock = ''; if (rows[i]) rows[i].style.minHeight = ''; });
+    const shown = !!box && body.offsetParent !== null;
+    const kids = lyricKids(), rows = shown ? [...box.children] : [];
+    kids.forEach((k, i) => { if (shown || k.dataset.row === 'tab') { k.style.minHeight = ''; k.style.paddingBlock = ''; delete k.dataset.row; } if (rows[i]) rows[i].style.minHeight = ''; });
+    if (!shown) return;
     kids.forEach((k, i) => {
       const r = rows[i];
       if (!r) return;
       r.hidden = k.offsetParent === null;
       if (r.hidden || !k.classList.contains('ly-line') || k.classList.contains('gap')) return; // intro, breaks and outro keep their own height
-      // a line whose bars run far longer than its words (a long instrumental) is not stretched: the tab scrolls on alone
-      r.dataset.free = r.offsetHeight > Math.max(k.offsetHeight * 6, 360) ? '1' : '';
+      // a line whose bars are much taller than its words is not stretched: the lyrics stay compact and the tab scrolls on alone
+      r.dataset.free = r.offsetHeight > Math.max(k.offsetHeight * 2.5, 150) ? '1' : '';
       if (r.dataset.free) return;
       const h = Math.max(k.offsetHeight, r.offsetHeight);
+      k.dataset.row = 'tab';
       k.style.paddingBlock = `${(h - k.offsetHeight) / 2}px`; // the words sit mid-row, level with the staff
       r.style.minHeight = `${h}px`;
     });

@@ -71,7 +71,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px;
 .boot { position: fixed; inset: 0; display: grid; place-content: center; gap: 1rem; justify-items: center; color: var(--ink-2); }
 .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--dim); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
-.join { height: 100%; overflow-y: auto; display: grid; align-content: center; gap: 1.1rem; max-width: 30rem; margin: 0 auto; padding: max(1.5rem, env(safe-area-inset-top)) 1.4rem max(1.5rem, env(safe-area-inset-bottom)); }
+.join { height: 100%; overflow-y: auto; display: grid; align-content: safe center; gap: 1.1rem; max-width: 30rem; margin: 0 auto; padding: max(1.5rem, env(safe-area-inset-top)) 1.4rem max(1.5rem, env(safe-area-inset-bottom)); }
 .join-head h1 { margin: 0; font-size: 1.9rem; letter-spacing: -.02em; }
 .join-head p { margin: .3rem 0 0; color: var(--ink-2); }
 .roles { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; }
@@ -125,6 +125,7 @@ main { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height:
 .ln.on .sy .tx { background: linear-gradient(90deg, var(--ink) var(--p, 0%), var(--dim) var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ln:not(.on):not(.past) .sy .tx { color: var(--ink-2); }
 .chs { display: flex; flex-wrap: wrap; gap: .2em .25em; margin: 0 .25em .22em 0; }
+.sy > .chs { flex-wrap: nowrap; width: 0; margin-right: 0; white-space: nowrap; } /* a chord never widens its syllable */
 .chs .chord { font-size: .6em; }
 .ly.plain .ln { color: var(--ink); font-size: 1.3rem; font-weight: 600; }
 .ly.plain { padding-top: 1rem; gap: .9rem; }
@@ -218,7 +219,6 @@ dialog[open]::backdrop { opacity: 1; }
   main { max-width: none; margin: 0; grid-template-columns: minmax(0, 1fr) clamp(15.5rem, 36vw, 20rem); grid-template-rows: auto auto auto minmax(0, 1fr); }
   .setup-bar { grid-column: 1 / -1; grid-row: 1; }
   .top { grid-column: 1; grid-row: 2; padding: max(.25rem, env(safe-area-inset-top)) .6rem 0 max(1.1rem, env(safe-area-inset-left)); }
-  .who span { display: none; }
   .modes { grid-column: 1; grid-row: 3; padding: .15rem .6rem .3rem max(1.1rem, env(safe-area-inset-left)); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .modes::-webkit-scrollbar { display: none; }
   .stage { grid-column: 1; grid-row: 4; padding-left: max(1.1rem, env(safe-area-inset-left)); padding-right: 1.1rem; }
@@ -393,7 +393,11 @@ html.split .stage { padding: 0 clamp(12px, 3vw, 64px); }
 .stf.score .arc.below { border: 1px solid var(--ink-2); border-top: 0; border-radius: 0 0 50% 50% / 0 0 100% 100%; }
 
 /* an instrumental stretch: a ♪ row that lights up and counts down to the next line */
-.ln.rest { display: flex; align-items: center; gap: .6rem; width: max-content; padding: .2rem .7rem; border-radius: .8rem; color: var(--ink-2); opacity: .5; font-weight: 800; font-size: 1.3rem; transition: color .25s, opacity .25s, background-color .25s; cursor: default; }
+.ln.rest { display: flex; flex-wrap: nowrap; align-items: center; gap: .6rem; width: max-content; max-width: 100%; padding: .2rem .7rem; border-radius: .8rem; color: var(--ink-2); opacity: .5; font-weight: 800; font-size: 1.3rem; transition: color .25s, opacity .25s, background-color .25s; cursor: default; }
+.ln.rest .chs { margin: 0; }
+.ln.rest .chs:empty { display: none; }
+.ln.rest .chs .chord { font-size: 1rem; }
+.ln.rest.on + .ln, .ln.rest.on + .sec + .ln { opacity: .85; }
 .ln.rest.on { color: var(--accent); opacity: 1; background: color-mix(in oklch, var(--accent) 14%, transparent); }
 .ln.rest .cnt { display: inline-block; min-width: 1.6em; height: 1.5rem; line-height: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; font-size: 1.5rem; visibility: hidden; }
 .ln.rest.on .cnt:not(:empty) { visibility: visible; }
@@ -480,3 +484,37 @@ html.split .stage { padding: 0 clamp(12px, 3vw, 64px); }
 .upd-card span { font-size: .85rem; color: var(--ink-2); }
 .upd-card div { display: flex; gap: .5rem; margin-top: .5rem; }
 .upd-card .btn { flex: 1 1 auto; white-space: nowrap; text-decoration: none; cursor: pointer; }
+
+/* Landscape phone, last so it wins over the header and tab styles above: one short header, one row of small buttons, the rest is the song */
+@media (orientation: landscape) and (max-height: 540px) {
+  .top { gap: .1rem; }
+  .top .who { line-height: 1.2; }
+  .top .who b { font-size: .98rem; } .top .who span { font-size: .72rem; }
+  .top .icon { min-width: 44px; width: 44px; height: 40px; }
+  .top .icon svg { width: 22px; height: 22px; }
+  .top .icon span { display: none; }
+  .modes { justify-content: flex-start; gap: .4rem; mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent); padding-right: 1.4rem; }
+  .modes > * { flex: none; }
+  .modes .seg { padding: 2px; }
+  .modes .seg button { flex: none; min-height: 36px; min-width: 40px; padding: 0 .65rem; font-size: .82rem; }
+  /* what is picked keeps its name, the others are their symbols */
+  .modes :is(#tab-part, #tab-view) button[aria-selected=false] { font-size: 0; padding: 0 .55rem; }
+  .modes :is(#tab-part, #tab-view) button[aria-selected=false] svg { margin: 0; width: 1.15rem; height: 1.15rem; }
+  .modes #tab-view button[aria-selected=false]::before { margin: 0; width: 1.1rem; height: 1.1rem; }
+  .modes .switch { min-height: 36px; font-size: .78rem; gap: .5rem; padding-right: 1rem; }
+  .stage { mask-image: linear-gradient(transparent 0, #000 1rem, #000 calc(100% - 1.6rem), transparent 100%); }
+  /* the rail like a phone held upright: position and tempo above, volume and play below, nothing cut off */
+  .ctl { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "w w t" "v x m"; row-gap: .5rem; }
+  .rside { display: contents; } .mvol { grid-area: v; justify-self: start; } .tune { grid-area: t; justify-self: end; }
+  .ctl .where, .ctl .tune { padding-inline: 0; }
+  .join { max-width: 44rem; gap: .7rem; padding: max(.8rem, env(safe-area-inset-top)) max(1.4rem, env(safe-area-inset-right)) max(.8rem, env(safe-area-inset-bottom)) max(1.4rem, env(safe-area-inset-left)); }
+  .join-head h1 { font-size: 1.4rem; }
+  .roles { grid-template-columns: repeat(3, 1fr); }
+  .roles button { min-height: 52px; padding: .5rem .8rem; }
+  dialog { width: min(100% - 1.5rem, 40rem); max-height: 94dvh; margin: auto; border-radius: 20px; }
+}
+
+/* a long title takes two lines beside the header buttons instead of losing its end */
+@media (orientation: portrait) {
+  .top .who b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; font-size: .98rem; }
+}

@@ -72,7 +72,7 @@ def missing(video_id: str) -> list[str]:
         out.append("chords")
     try:
         cached = json.loads((library.video_dir(video_id) / "lyrics.json").read_text("utf-8"))
-        if cached.get("version") != lyrics.SCHEMA:
+        if cached.get("version") != lyrics.SCHEMA or lyrics.outdated(cached):
             raise ValueError
     except (OSError, ValueError):
         out.append("lyrics")

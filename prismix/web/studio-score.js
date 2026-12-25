@@ -461,9 +461,11 @@ export function createScore({ player, api, notice, onSetup }) {
 
   function alignRows() {
     const chart = $('sc-body').querySelector('.chart.aligned');
-    if (!chart || chart.offsetParent === null) return; // swapped out for the tab, which lays the lyric rows out itself
-    const kids = lyricKids(), rows = [...chart.children];
-    kids.forEach((k, i) => { k.style.minHeight = ''; k.style.paddingBlock = ''; if (rows[i]) rows[i].style.minHeight = ''; });
+    const shown = !!chart && chart.offsetParent !== null; // hidden, or swapped out for the tab, which lays the lyric rows out itself
+    const kids = lyricKids(), rows = shown ? [...chart.children] : [];
+    // heights set for a chart that is gone would leave the lyrics spread out with nothing beside them
+    kids.forEach((k, i) => { if (shown || k.dataset.row === 'chart') { k.style.minHeight = ''; k.style.paddingBlock = ''; delete k.dataset.row; } if (rows[i]) rows[i].style.minHeight = ''; });
+    if (!shown) return;
     // Batch visibility, measurements and style writes to avoid reflow per line.
     const visible = kids.map((k) => k.offsetParent !== null);
     rows.forEach((r, i) => { r.hidden = !visible[i]; });
@@ -476,7 +478,7 @@ export function createScore({ player, api, notice, onSetup }) {
     sizes.forEach((h, i) => {
       if (h === undefined) return;
       rows[i].dataset.free = h ? '' : '1';
-      if (h) kids[i].style.minHeight = rows[i].style.minHeight = `${h}px`;
+      if (h) { kids[i].style.minHeight = rows[i].style.minHeight = `${h}px`; kids[i].dataset.row = 'chart'; }
     });
   }
   let alignQueued = false;
@@ -513,6 +515,7 @@ export function createScore({ player, api, notice, onSetup }) {
       grid = el('div', { className: 'chart aligned' }, ...rows);
     } else grid = el('div', { className: 'chart' }, ...cells);
     body.replaceChildren(grid);
+    if (!aligned) alignRows();
     $('fing').replaceChildren(fingHead(), fingBlock('Now and next', 'fg-now', nowNext()), fingBlock('Settings', 'fg-cfg', fingerOpts()), fingBlock('All chords', 'fg-all', diagrams()));
     syncFing();
     if (aligned) alignRows();
