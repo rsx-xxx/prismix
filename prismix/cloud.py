@@ -400,7 +400,8 @@ def download(cloud: Cloud, song_id: str, progress=lambda step, done, total: None
             _move(tmp, final)
         if (library.read_info(song_id) or {}).get("id") != song_id or not (library.read_meta(song_id, model) or {}).get("stems"):
             raise CloudError("The downloaded song is missing library files. Try again.")
-        if manifest.get("rev") is not None:
+        # A setup kept from before this download is not in sync yet: without a stamp the next opening joins the two.
+        if manifest.get("rev") is not None and library.read_setup(song_id) == library.clean_setup(manifest.get("setup")):
             _write_setup_stamp(song_id, manifest["rev"], library.read_setup(song_id))
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -455,7 +456,8 @@ def publish(cloud: Cloud, video_id: str, model: str, progress=lambda step, done,
     info = library.read_info(video_id) or {}
     meta = library.read_meta(video_id, model) or {}
     found, _ = tagging.for_track(video_id)
-    previous = {f["path"]: f["sha256"] for f in (cloud.manifest(video_id) or {}).get("files", [])}
+    before = cloud.manifest(video_id) or {}
+    previous = {f["path"]: f["sha256"] for f in before.get("files", [])}
     plan = list(song_files(video_id, model))
     files = []
     for i, (rel, produce) in enumerate(plan):
@@ -466,7 +468,8 @@ def publish(cloud: Cloud, video_id: str, model: str, progress=lambda step, done,
             cloud.put_file(video_id, rel, data, digest)
         files.append({"path": rel, "sha256": digest, "bytes": len(data)})
     progress("commit", len(plan), len(plan))
-    return cloud.commit(video_id, {
+    setup = _setup_for(video_id, before)
+    committed = cloud.commit(video_id, {
         "id": video_id,
         "title": library.clean_title(found.get("title") or info.get("title", "")),
         "artist": library.clean_channel(found.get("artist") or info.get("channel", "")),
@@ -475,8 +478,12 @@ def publish(cloud: Cloud, video_id: str, model: str, progress=lambda step, done,
         "quality": meta.get("quality"),
         "stems": [s["name"] for s in meta.get("stems", [])] if len(meta.get("stems", [])) > 1 else [],
         "files": files,
-        "setup": library.read_setup(video_id),
+        "setup": setup,
     })
+    if library.read_setup(video_id) != setup:
+        library.write_setup(video_id, setup)
+    _write_setup_stamp(video_id, committed.get("rev"), setup)
+    return committed
 
 
 def _vocal_names(meta):
@@ -614,7 +621,7 @@ def push_stems(video_id: str, model: str) -> bool:
             files.append({"path": rel, "sha256": digest, "bytes": len(data)})
         keep = ("id", "title", "artist", "duration", "model", "quality")
         cloud.commit(video_id, {**{k: manifest[k] for k in keep if k in manifest}, "stems": names if len(names) > 1 else [],
-                                "files": files, "setup": library.read_setup(video_id)})
+                                "files": files, "setup": _setup_for(video_id, manifest)})
         return True
     except (CloudError, httpx.HTTPError, ValueError, OSError, export.ExportError):
         return False
@@ -635,9 +642,24 @@ def _write_setup_stamp(video_id: str, rev, setup: dict) -> None:
         (library.video_dir(video_id) / "setup-sync.json").write_text(json.dumps({"rev": rev, "setup": setup}), "utf-8")
 
 
+def merge_setup(base: dict | None, local: dict, shared: dict) -> dict:
+    """Both sides' changes since `base`, the setup last synced here: what was changed on this computer wins, everything else
+    follows the cloud. Without a base (never synced here) nothing counts as removed: the two are joined."""
+    if base is None:
+        return {**shared, **local}
+    keys = [*shared, *(k for k in local if k not in shared)]
+    merged = {k: (local if local.get(k) != base.get(k) else shared).get(k) for k in keys}
+    return {k: v for k, v in merged.items() if v is not None}
+
+
+def _setup_for(video_id: str, manifest: dict | None) -> dict:
+    """The setup to commit with a song: this computer's changes over what the cloud copy already holds."""
+    return merge_setup(_setup_stamp(video_id).get("setup"), library.read_setup(video_id), library.clean_setup((manifest or {}).get("setup")))
+
+
 def push_setup(video_id: str, setup: dict) -> bool:
     """Share a changed playing setup with the cloud copy of the song, if there is one. Nothing is rendered or uploaded:
-    the committed manifest is sent again with the new setup. Quiet when offline or not signed in."""
+    the committed manifest is sent again with the changes. Quiet when offline or not signed in."""
     cloud = current()
     if not cloud:
         return False
@@ -646,10 +668,14 @@ def push_setup(video_id: str, setup: dict) -> bool:
         if not manifest:
             return False
         keep = ("id", "title", "artist", "duration", "model", "quality", "stems", "files")
-        committed = cloud.commit(video_id, {**{k: manifest[k] for k in keep if k in manifest}, "setup": setup})
-        _write_setup_stamp(video_id, committed.get("rev"), library.clean_setup(setup))
+        local = library.clean_setup(setup)
+        merged = merge_setup(_setup_stamp(video_id).get("setup"), local, library.clean_setup(manifest.get("setup")))
+        committed = cloud.commit(video_id, {**{k: manifest[k] for k in keep if k in manifest}, "setup": merged})
+        if library.read_setup(video_id) == local:  # not edited again while this was on its way
+            library.write_setup(video_id, merged)
+        _write_setup_stamp(video_id, committed.get("rev"), merged)
         return True
-    except (CloudError, httpx.HTTPError):
+    except (CloudError, httpx.HTTPError, OSError, ValueError):
         return False
     finally:
         cloud.close()
@@ -657,7 +683,7 @@ def push_setup(video_id: str, setup: dict) -> bool:
 
 def pull_setup(video_id: str) -> dict | None:
     """The cloud copy of a song's playing setup (key, tuning, skips, …), taken when this copy has not changed since
-    the last sync. A diverged local copy wins and is pushed instead, so offline edits are never overwritten. None
+    the last sync. Otherwise the changes made here are joined with the cloud's and pushed, so neither side is lost. None
     means: keep what is here. Quiet when offline or not signed in."""
     cloud = current()
     if not cloud:
@@ -669,17 +695,17 @@ def pull_setup(video_id: str) -> dict | None:
         rev = manifest["rev"]
         stamp = _setup_stamp(video_id)
         local = library.read_setup(video_id)
-        if stamp.get("rev") == rev and stamp.get("setup") == local:
-            return None  # already synced at this revision and unchanged here since; edits travel by push_setup
         shared = library.clean_setup(manifest.get("setup"))
+        if stamp.get("rev") == rev and stamp.get("setup") == local == shared:
+            return None  # already synced at this revision and unchanged here since; edits travel by push_setup
         if local == stamp.get("setup") or (not stamp and not local):
             if local != shared:
                 library.write_setup(video_id, shared)
             _write_setup_stamp(video_id, rev, shared)
             return shared
         cloud.close()
-        if push_setup(video_id, local):  # diverged: this copy is newer than the last sync, share it
-            return local
+        if push_setup(video_id, local):  # changed here since the last sync: share it, keeping what others changed
+            return library.read_setup(video_id)
         return None
     except (CloudError, httpx.HTTPError, OSError, ValueError):
         return None
@@ -720,7 +746,7 @@ def push_tab(video_id: str) -> bool:
             cloud.put_file(video_id, "tab.json", data, digest)
         files.append({"path": "tab.json", "sha256": digest, "bytes": len(data)})
         keep = ("id", "title", "artist", "duration", "model", "quality", "stems")
-        cloud.commit(video_id, {**{k: manifest[k] for k in keep if k in manifest}, "files": files, "setup": library.read_setup(video_id)})
+        cloud.commit(video_id, {**{k: manifest[k] for k in keep if k in manifest}, "files": files, "setup": _setup_for(video_id, manifest)})
         _tab_seen[video_id] = digest  # our own tab, nothing to pull back
         tabdata.write_synced(video_id, tabdata.shared_sigs(tab))
         return True

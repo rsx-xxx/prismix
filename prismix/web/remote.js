@@ -358,6 +358,7 @@ async function loadTrack(id, model) {
       buildChords(t);
     }
     S.track = t;
+    getJson(`/api/library/${id}/setup`).then((s) => { t.skips = s?.skips ?? []; applySkips(); }).catch(() => { /* no setup: the whole song plays */ });
     metro.setStructure(t.structure);
     stickers.load();
     $('title').textContent = meta.title;
@@ -2005,6 +2006,7 @@ async function setMode(mode) {
       return;
     }
     if (S.mode !== mode) return; // changed again while the audio loaded
+    applySkips();
     if (mode === 'solo' && S.local) {
       S.local.setTempo(S.solo.tempo); S.local.setSemitones(S.solo.semitones);
       S.local.seek(hostPos());
@@ -2050,6 +2052,7 @@ async function ensureLocal() {
     S.local = p;
     metro.attach(p);
     S.localTrack = key;
+    applySkips();
     p.setMaster(store.master ?? 1);
     applyMix();
     modeUi();
@@ -2060,6 +2063,11 @@ async function ensureLocal() {
   return promise;
 }
 let pending = null;
+/** The song's skipped stretches, when this phone plays by itself. With the room, the host does the jumping. */
+function applySkips() {
+  const t = S.track;
+  if (S.local && t && S.localTrack === `${t.id}/${t.model}`) S.local.setSkips(S.mode === 'solo' ? t.skips ?? [] : []);
+}
 // Download progress strip above the transport; f = 0..1, null hides it.
 function loading(f) {
   const box = $('loading');

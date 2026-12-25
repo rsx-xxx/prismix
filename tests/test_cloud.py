@@ -189,6 +189,44 @@ def test_setup_travels_with_the_song(tmp_path, monkeypatch):
     assert fake.committed["setup"] == {"semitones": 5}
 
 
+def test_setup_changes_from_two_devices_are_joined(tmp_path, monkeypatch):
+    seed_song(tmp_path, monkeypatch)
+    fake = FakeCloud()
+    library.write_setup(VID, {"semitones": 1, "tuning": "std"})
+    cloud.publish(cloud_for(fake), VID, "htdemucs_ft")
+    monkeypatch.setattr(cloud, "current", lambda: cloud_for(fake))
+    skips = [{"s": 10.0, "e": 30.0}]
+
+    def elsewhere(setup):
+        cloud_for(fake).commit(VID, {**fake.committed, "setup": setup})
+
+    # another device marks a skip while the key is changed here: both stay
+    elsewhere({"semitones": 1, "tuning": "std", "skips": skips})
+    library.write_setup(VID, {"semitones": 4, "tuning": "std"})
+    assert cloud.push_setup(VID, {"semitones": 4, "tuning": "std"})
+    assert fake.committed["setup"] == library.read_setup(VID) == {"semitones": 4, "tuning": "std", "skips": skips}
+    # removing the skips here removes them for everybody, and is not undone by the next look
+    library.write_setup(VID, {"semitones": 4, "tuning": "std"})
+    assert cloud.push_setup(VID, {"semitones": 4, "tuning": "std"})
+    assert "skips" not in fake.committed["setup"] and cloud.pull_setup(VID) is None
+    # uploading the song again keeps the skips made elsewhere
+    elsewhere({"semitones": 4, "tuning": "std", "skips": skips})
+    cloud.publish(cloud_for(fake), VID, "htdemucs_ft")
+    assert fake.committed["setup"]["skips"] == library.read_setup(VID)["skips"] == skips
+
+
+def test_a_setup_never_synced_here_does_not_wipe_the_shared_skips(tmp_path, monkeypatch):
+    seed_song(tmp_path, monkeypatch)
+    fake = FakeCloud()
+    cloud.publish(cloud_for(fake), VID, "htdemucs_ft")
+    skips = [{"s": 10.0, "e": 30.0}]
+    cloud_for(fake).commit(VID, {**fake.committed, "setup": {"semitones": 1, "skips": skips}})
+    monkeypatch.setattr(cloud, "current", lambda: cloud_for(fake))
+    (tmp_path / VID / "setup-sync.json").unlink()
+    library.write_setup(VID, {"semitones": 2})
+    assert cloud.pull_setup(VID) == fake.committed["setup"] == {"semitones": 2, "skips": skips}
+
+
 def test_push_tab_sends_only_the_tab_and_keeps_the_rest(tmp_path, monkeypatch):
     from prismix import tabdata
 

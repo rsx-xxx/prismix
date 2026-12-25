@@ -123,6 +123,7 @@ export function createBand({ player, metronome, current, open, onNotes, $ }) {
     $('band-url').textContent = status.url?.replace(/\?ip=.*$/, '') || 'No LAN address found. Connect this computer to the band Wi-Fi (sharing is off with --no-share).';
     $('band-lock').checked = !!status.locked;
     $('stage-lock').setAttribute('aria-pressed', String(!!status.locked));
+    $('stage-lock').hidden = !status.locked && !saved().lockButton; // never locked without a way to see it and turn it off
     $('stage-lock').textContent = status.locked ? 'Stage locked' : 'Stage lock';
     if (document.activeElement !== $('band-name')) $('band-name').value = status.name || '';
     const list = $('band-clients');
@@ -161,6 +162,12 @@ export function createBand({ player, metronome, current, open, onNotes, $ }) {
   }
   $('band-lock').addEventListener('change', (e) => lock(e.target.checked));
   $('stage-lock').onclick = () => lock(!status.locked);
+  $('stage-lock-show').checked = !!saved().lockButton;
+  $('stage-lock-show').addEventListener('change', (e) => {
+    try { localStorage.setItem(LS, JSON.stringify({ ...saved(), lockButton: e.target.checked })); } catch { /* storage blocked */ }
+    render();
+  });
+  render();
   $('band-pin').addEventListener('change', (e) => {
     const token = e.target.value.trim();
     localStorage.setItem(LS, JSON.stringify({ ...saved(), token }));

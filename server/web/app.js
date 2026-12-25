@@ -1,7 +1,7 @@
 // Band cloud player: browse the committed library, stream with seeking, mix stems, download.
 import {
   ApiError, audible, bundleUrl, drifted, fileUrl, filterSongs, fmtBytes, fmtTime, joinUrl, loadIndex, loadLibrary, parseCode, loadManifest,
-  neighbour, parseInvite, tracksOf,
+  neighbour, parseInvite, tracksOf, skipTo,
 } from './lib.js';
 import { createView } from './view.js';
 
@@ -104,9 +104,9 @@ function build(urls) {
   const m = master();
   const on = (type, fn) => m.addEventListener(type, (e) => { if (state.players[0] === m) fn(e); });
   const followers = () => state.players.slice(1);
-  on('timeupdate', () => { sync(); paint(); });
+  on('timeupdate', () => { hop(); sync(); paint(); });
   on('durationchange', paint);
-  on('play', () => { followers().forEach((a) => a.play().catch(() => {})); paint(); });
+  on('play', () => { watchSkips(m); followers().forEach((a) => a.play().catch(() => {})); paint(); });
   on('pause', () => { followers().forEach((a) => a.pause()); paint(); });
   on('waiting', () => followers().forEach((a) => a.pause()));
   on('playing', () => { if (!m.paused) followers().forEach((a) => a.play().catch(() => {})); });
@@ -118,6 +118,21 @@ function build(urls) {
     loadIndex().catch((e) => { if (e instanceof ApiError && e.status === 401) needLogin(); });
   });
   applyMute();
+}
+
+/** Jump over the stretches the band skips in this song. */
+function hop() {
+  const m = master();
+  if (!m || m.paused || m.seeking) return;
+  const to = skipTo(state.manifest, m.currentTime);
+  if (to != null) seekTo(to);
+}
+
+/** timeupdate comes only four times a second, which would let a beat of the skipped part through; frames are finer. */
+function watchSkips(m) {
+  if (!state.manifest?.setup?.skips?.length) return;
+  const tick = () => { if (master() !== m || m.paused) return; hop(); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
 }
 
 function sync() {

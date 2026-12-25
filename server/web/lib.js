@@ -86,6 +86,13 @@ export function tracksOf(manifest) {
   return { mix, stems, cover };
 }
 
+/** Where playback goes from `t`: the end of the skipped stretch it is in, or null when it is not in one. */
+export function skipTo(manifest, t) {
+  const skips = manifest?.setup?.skips;
+  const hit = Array.isArray(skips) ? skips.find((r) => t >= r.s && t < r.e - 0.05) : null;
+  return hit ? hit.e : null;
+}
+
 /** True when a follower stem has drifted far enough from the master to need a seek. */
 export const drifted = (master, follower, tolerance = 0.15) => Math.abs(master - follower) > tolerance;
 

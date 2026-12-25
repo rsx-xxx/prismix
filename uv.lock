@@ -1936,7 +1936,7 @@ wheels = [
 
 [[package]]
 name = "prismix"
-version = "0.105.15"
+version = "0.105.16"
 source = { editable = "." }
 dependencies = [
     { name = "beartype", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or sys_platform == 'linux' or sys_platform == 'win32'" },

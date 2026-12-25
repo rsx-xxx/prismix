@@ -368,8 +368,8 @@ export function createLyrics({ player, api, chords = () => [] }) {
   document.addEventListener('chords:change', () => { if (cur?.data.synced && cur.nodes.length) { annotate(); cur.active = -2; frame(player.position); } });
 
   // Chords above the words (merged) or in their own box beside the lyrics (apart).
-  let layout = 'apart';
-  try { layout = localStorage.getItem('stems:layout') === 'merged' ? 'merged' : 'apart'; } catch { /* ignore */ }
+  let layout = 'merged';
+  try { layout = localStorage.getItem('stems:layout') === 'apart' ? 'apart' : 'merged'; } catch { /* ignore */ }
   const applyLayout = () => {
     $('score').classList.toggle('merged', layout === 'merged');
     $('lyrics').classList.toggle('merged', layout === 'merged');

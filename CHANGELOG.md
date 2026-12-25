@@ -2,6 +2,16 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.16
+
+- Previous song, next song and the playlist moved to the top bar, so they stay in reach wherever the page is scrolled. A song opened from a playlist also has a button back to that playlist there.
+- Skipped stretches always cover whole bars: both borders sit on bar lines, however the stretch was marked. Drag a border to resize it or the block itself to move it, on the seek bar or over the stems; the song time and bar number show above the border while it moves. Dragging no longer stops after the first step.
+- Skips sync through the band cloud more reliably. A change made on one device no longer overwrites what another one changed, uploading a song or a tab keeps the shared skips, and an edit made just before leaving the song is sent. A song that is open and paused picks up new skips within a minute, or when the window comes back.
+- Phones playing on their own and the band cloud web player now jump over the skipped stretches too. The deployed `server/web/` must be updated for the web player.
+- Chords above the lyrics are the default. A layout you already chose is kept.
+- The Stage lock button is off by default; turn it on in Settings → Display. While the lock is on, the button is always shown.
+- The volume icon is coloured while the sound is on and grey when it is off.
+
 ## 0.105.15
 
 - Fixed the Band cloud button showing a stray square beside the band logo when signed in (`[data-i=""]` no longer draws a mask box), and added symbols for the remaining desktop and mobile buttons (lock, notes, piano score, pause, play, tuner, sync, download, and mobile tabs/links).

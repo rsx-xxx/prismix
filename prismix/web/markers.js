@@ -12,7 +12,7 @@ const el = (tag, props = {}, ...kids) => {
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const MIN = 2.5; // a start this close to 0:00 is not worth a marker
 
-export function createMarkers({ player, api, bars = () => [], onSectionMenu }) {
+export function createMarkers({ player, api, bars = () => [], isSkipped = () => false, onSectionMenu }) {
   let st = null; // { id, start, bad: [{s, e}], lyricsStart, sections, lines }
   let token = 0;
   const pct = (t) => `${Math.min(100, Math.max(0, (t / player.duration) * 100))}%`;
@@ -67,10 +67,9 @@ export function createMarkers({ player, api, bars = () => [], onSectionMenu }) {
   /** Grey out every section whose span is covered by a skipped stretch. */
   function paintSkips() {
     if (!st?.sections.length) return;
-    const skips = player.skips || [];
     [...$('secband').children].forEach((node, i) => {
       const s = st.sections[i];
-      node.classList.toggle('skipped', !!s && skips.some((r) => r.s <= s.start + 0.05 && r.e >= s.end - 0.05));
+      node.classList.toggle('skipped', !!s && isSkipped(s.start, s.end));
     });
   }
   player.addEventListener('skips', paintSkips);
@@ -114,7 +113,7 @@ export function createMarkers({ player, api, bars = () => [], onSectionMenu }) {
     for (const s of st.sections) { tag(at(cells, s.start), s); tag(lines.find((n) => Math.abs(Number(n.dataset.t) - s.start) < 0.05), s); }
     if (st.lyricsStart != null && st.lyricsStart >= MIN) { const c = at(cells, st.lyricsStart); if (c) c.dataset.ly = '1'; }
   }
-  document.addEventListener('chords:change', () => { if (st && !st.lines.some((l) => l.t != null && l.text)) recompute(); else decorate(); });
+  document.addEventListener('chords:change', () => { if (st && !st.lines.some((l) => l.t != null && l.text)) recompute(); else { decorate(); paintSkips(); } });
 
   function publish() {
     draw();

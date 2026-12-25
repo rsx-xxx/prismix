@@ -845,7 +845,7 @@ def create_app() -> FastAPI:
         except ValueError:
             raise HTTPException(404, "Not found") from None
         await asyncio.to_thread(cloud.push_setup, video_id, setup)
-        return setup
+        return library.read_setup(video_id)  # with what other devices changed meanwhile
 
     @app.get("/api/library/{video_id}/{model}")
     def get_track(video_id: str, model: str):

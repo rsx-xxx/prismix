@@ -32,6 +32,7 @@ final class CloudApi {
     static final String HOST = "cloud.prismix";
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{11}");
     private static final Pattern LIBRARY = Pattern.compile("^/api/library/([A-Za-z0-9_-]{11})/([A-Za-z0-9_-]{1,40})$");
+    private static final Pattern SETUP = Pattern.compile("^/api/library/([A-Za-z0-9_-]{11})/setup$");
     private static final Pattern STEM = Pattern.compile("^/media/([A-Za-z0-9_-]{11})/([A-Za-z0-9_-]{1,40})/([A-Za-z0-9_-]{1,40})\\.m4a$");
     private static final Pattern FILE = Pattern.compile("^/(?:media/([A-Za-z0-9_-]{11})/(structure\\.json|thumb\\.jpg)|api/(lyrics|tabdata)/([A-Za-z0-9_-]{11}))$");
 
@@ -49,7 +50,9 @@ final class CloudApi {
             if (path.equals("/api/playlists")) return json("[]");
             if (path.equals("/api/cloud-playlists")) return pipe(c, "/api/v1/playlists.json", "application/json");
             if (path.equals("/api/library")) return json(library(c));
-            Matcher m = LIBRARY.matcher(path);
+            Matcher m = SETUP.matcher(path);
+            if (m.matches()) return json(setup(c, m.group(1)));
+            m = LIBRARY.matcher(path);
             if (m.matches()) return json(meta(c, m.group(1), m.group(2)));
             m = STEM.matcher(path);
             if (m.matches()) {
@@ -92,6 +95,13 @@ final class CloudApi {
             out.put(it);
         }
         return out.toString();
+    }
+
+    /** How the song is played (key, tuning, skipped stretches), as the band shares it. */
+    private static String setup(Cloud.Credential c, String id) throws Exception {
+        JSONObject man = new JSONObject(new String(fetch(c, "/api/v1/songs/" + id + "/manifest.json"), StandardCharsets.UTF_8));
+        JSONObject setup = man.optJSONObject("setup");
+        return setup == null ? "{}" : setup.toString();
     }
 
     /** The stems of one song: the full mix alone for a single-stem song, the cloud's stem files otherwise. */

@@ -94,8 +94,8 @@ const blocks = createBlocks();
 watchPanes();
 watchSnap();
 createSplit();
-const markers = createMarkers({ player, api, bars: () => score.barChords(), onSectionMenu: (e, s) => openSecMenu(e, s) });
-const skips = createSkips({ player, getSections: () => markers.state()?.sections ?? [], onChange: () => { syncDock(); saveSetup(); } });
+const markers = createMarkers({ player, api, bars: () => score.barChords(), isSkipped: (s, e) => skips.isSkipped(s, e), onSectionMenu: (e, s) => openSecMenu(e, s) });
+const skips = createSkips({ player, bars: () => score.barChords().map((b) => b.t), onChange: () => { syncDock(); saveSetup(); } });
 
 // Right-click menu on a section block above the seek bar: loop it or skip it.
 const secMenu = $('sec-menu');
@@ -782,8 +782,11 @@ function showHome(inPlaylist = false) {
   state.token++;
   video.hide(); // gives the stems back if the video's sound was on, so saved prefs are the real mix
   $('nt-toggle').hidden = true;
+  $('studio-nav').hidden = true;
+  closeStudioPlaylist();
   if (state.current) {
     savePrefs();
+    flushSetup();
     if (player.playing) startBackground(); else { player.dispose(); state.current = null; clearAccent(); }
   } else clearAccent();
   followBtn.hide();
@@ -848,14 +851,44 @@ function saveSetup() {
   const c = state.current;
   if (!c) return;
   clearTimeout(setupTimer);
-  setupTimer = setTimeout(() => {
-    if (state.current !== c) return;
-    const now = currentSetup();
-    if (JSON.stringify(now) === JSON.stringify(c.setup)) return;
-    c.setup = now;
-    api(`/api/library/${c.id}/setup`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(now) }).catch(() => { /* not shared this time */ });
-  }, 800);
+  setupTimer = setTimeout(flushSetup, 800);
 }
+/** Sends a waiting change now: also on the way out of a song, where the timer would find it gone. */
+function flushSetup() {
+  clearTimeout(setupTimer);
+  setupTimer = 0;
+  const c = state.current;
+  if (!c?.setup) return;
+  const now = currentSetup();
+  if (JSON.stringify(now) === JSON.stringify(c.setup)) return;
+  // only what was changed here goes over the setup last seen on the server, so another device's newer key or skips are not undone
+  const mine = Object.fromEntries(Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(c.setup[k])));
+  c.shared = { ...c.shared, ...mine };
+  c.setup = now;
+  c.saving = (c.saving || 0) + 1;
+  api(`/api/library/${c.id}/setup`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c.shared), keepalive: true })
+    .then((s) => { if (c.saving === 1 && c.setup === now) takeSkips(c, s); })
+    .catch(() => { /* not shared this time */ }).finally(() => { c.saving--; });
+}
+/** The setup as the server has it now: remembered, and its skips shown unless they are being changed here. */
+function takeSkips(c, setup) {
+  c.shared = setup;
+  if (state.current !== c || setupTimer || JSON.stringify(setup.skips ?? []) === JSON.stringify(c.setup.skips)) return;
+  skips.adopt(setup.skips ?? []);
+  c.setup = { ...c.setup, skips: skips.ranges() };
+}
+/** Skips changed on another device reach the song that is open here: looked for when the window comes back and once a minute, never while playing. */
+async function refreshSkips() {
+  const c = state.current;
+  const idle = () => state.current === c && !!c?.setup && !player.playing && !setupTimer && !c.saving && !document.hidden;
+  if (!idle() || state.bg) return;
+  const before = JSON.stringify(c.setup);
+  const setup = await api(`/api/library/${c.id}/setup`).catch(() => null);
+  if (!setup || !idle() || JSON.stringify(c.setup) !== before) return; // edited here meanwhile: that edit goes out instead
+  takeSkips(c, setup);
+}
+window.addEventListener('focus', refreshSkips);
+setInterval(refreshSkips, 60000);
 const prefKey = (id) => `stems:${id}`;
 function savePrefs() {
   const c = state.current;
@@ -907,7 +940,7 @@ async function openStudio(id, model) {
     mountStudio(id, model, state.current.meta, token);
     return;
   }
-  if (state.current) { savePrefs(); player.dispose(); state.current = null; }
+  if (state.current) { savePrefs(); flushSetup(); player.dispose(); state.current = null; }
   endBackground();
   score.close();
   tabView.close();
@@ -976,6 +1009,7 @@ async function openStudio(id, model) {
   score.tuning.set(setup.tuning ?? 'std');
   skips.open(id, setup.skips);
   state.current.setup = currentSetup();
+  state.current.shared = setup;
   band.publish();
   $('loading').hidden = true;
   $('mixer').classList.remove('busy');
@@ -1581,7 +1615,7 @@ $('key-reset').addEventListener('click', () => player.setSemitones(0));
 $('tempo-out').addEventListener('dblclick', () => player.setTempo(1));
 $('key-out').addEventListener('dblclick', () => player.setSemitones(0));
 $('reset-tune').addEventListener('click', () => { player.setTempo(1); player.setSemitones(0); player.setCents(0); });
-$('back').addEventListener('click', () => { location.hash = state.plist ? `#/p/${state.plist}` : '#/'; });
+for (const id of ['back', 'sn-back']) $(id).addEventListener('click', () => { location.hash = state.plist ? `#/p/${state.plist}` : '#/'; });
 
 // ── playlist navigation inside the studio ──
 function plNow() { return state.plist ? plview.find(state.plist) : null; }
@@ -1628,15 +1662,20 @@ function syncPlaylistNav() {
   $('pl-prev').disabled = i <= 0;
   $('pl-next').disabled = i < 0 || i >= (list?.items.length || 0) - 1;
   const nav = $('studio-nav');
-  nav.hidden = !has;
+  const pl = plNow();
+  nav.hidden = !has && !pl;
+  $('sn-back').hidden = !pl;
+  if (pl) $('sn-back').title = $('sn-back').ariaLabel = `Back to “${pl.name}”`;
+  $('back').title = $('back').ariaLabel = pl ? `Back to “${pl.name}”` : 'Back to library';
+  $('sn-prev').hidden = $('sn-next').hidden = $('sn-pl-btn').hidden = !has;
   if (!has) { closeStudioPlaylist(); return; }
   const prev = list.items[i - 1], next = list.items[i + 1];
-  $('sn-prev').style.visibility = prev ? '' : 'hidden';
   $('sn-prev').disabled = !prev;
   $('sn-prev-title').textContent = prev ? (prev.title || prev.id) : '';
-  $('sn-next').style.visibility = next ? '' : 'hidden';
+  $('sn-prev').title = prev ? `Previous: ${prev.title || prev.id}` : 'This is the first song';
   $('sn-next').disabled = !next;
   $('sn-next-title').textContent = next ? (next.title || next.id) : '';
+  $('sn-next').title = next ? `Next: ${next.title || next.id}` : 'This is the last song';
   $('sn-pl-name').textContent = list.name;
   $('sn-pl-pos').textContent = `${i + 1}/${list.items.length}`;
   if (!$('sn-pl-pop').hidden) renderStudioPlaylist();
@@ -2204,7 +2243,7 @@ $('q-all').addEventListener('click', async () => {
   } catch (err) { note.textContent = err.message; }
 });
 $('quality').addEventListener('change', () => { if (splitDlg.open) loadQuality(); });
-window.addEventListener('beforeunload', savePrefs);
+window.addEventListener('beforeunload', () => { savePrefs(); flushSetup(); });
 
 // ── Harmony: a second voice with a melody of its own is detected, listed and (optionally) split; notation is written too if asked ──
 const WORK_TEXT = { harmony: 'Listening for harmony', notation: 'Writing notation' };

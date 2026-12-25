@@ -1,6 +1,6 @@
 // Skipped stretches of a song: ranges the player jumps over while playing, marked on the seek bar and the stem
 // lanes. A stretch is marked with From/To here at the playhead, by Shift-dragging on the seek bar, or by skipping a
-// whole section (chorus, bridge, …) from the list. The transport clock shows the edited timeline: the position and
+// whole section (chorus, bridge, …). Its borders always sit on bar lines, so no bar is cut in half. The transport clock shows the edited timeline: the position and
 // length with the skipped stretches already subtracted.
 
 const $ = (id) => document.getElementById(id);
@@ -64,7 +64,65 @@ export function editedDuration(ranges, duration) {
   return Math.max(0, duration - totalCut(ranges));
 }
 
-export function createSkips({ player, getSections = () => [], onChange = () => {} }) {
+const EDGE = 0.3; // a bar line this close to the start or the end of the song is that start or end
+
+/** Every place a skip may begin or end: the bar lines, plus the two ends of the song. Empty when the song has no bars yet. */
+export function barLines(bars, duration) {
+  const inner = (bars || []).filter((t) => Number.isFinite(t) && t > EDGE && t < duration - EDGE);
+  return inner.length ? [0, ...inner, duration] : [];
+}
+
+const nearest = (lines, t) => lines.reduce((best, x, i) => (Math.abs(x - t) < Math.abs(lines[best] - t) ? i : best), 0);
+
+/** The range moved to whole bars: each edge goes to its nearest bar line, and at least one bar stays in it. */
+export function snapRange({ s, e }, bars, duration) {
+  const lines = barLines(bars, duration);
+  if (!lines.length) return { s, e };
+  let i = nearest(lines, s), k = nearest(lines, e);
+  if (k <= i) { // shorter than a bar: take the bar its middle is in
+    i = Math.min(lines.length - 2, Math.max(0, lines.findLastIndex((x) => x <= (s + e) / 2)));
+    k = i + 1;
+  }
+  return { s: lines[i], e: lines[k] };
+}
+
+/** One edge ('s' or 'e') dragged to `t`: it steps from bar line to bar line and never crosses the other edge. */
+export function moveEdge(range, edge, t, bars, duration) {
+  const lines = barLines(bars, duration);
+  if (!lines.length) {
+    return edge === 's' ? { s: clamp(t, 0, range.e - MIN_LEN), e: range.e } : { s: range.s, e: clamp(t, range.s + MIN_LEN, duration) };
+  }
+  const { s, e } = snapRange(range, bars, duration);
+  const open = lines.filter((x) => (edge === 's' ? x < e : x > s));
+  const to = open[nearest(open, t)];
+  return edge === 's' ? { s: to, e } : { s, e: to };
+}
+
+/** The whole range dragged by `delta` seconds; it keeps its number of bars. */
+export function moveBlock(range, delta, bars, duration) {
+  const lines = barLines(bars, duration);
+  if (!lines.length) {
+    const s = clamp(range.s + delta, 0, duration - (range.e - range.s));
+    return { s, e: s + range.e - range.s };
+  }
+  const r = snapRange(range, bars, duration);
+  const n = lines.indexOf(r.e) - lines.indexOf(r.s);
+  const i = Math.min(nearest(lines, r.s + delta), lines.length - 1 - n);
+  return { s: lines[i], e: lines[i + n] };
+}
+
+/** What a border sits on: "1:23 · bar 42" for a start, "1:45 · end of bar 49" for an end; the time alone when there are no bars. */
+export function edgeLabel(t, edge, bars) {
+  if (!bars?.length) return fmt(t);
+  if (edge === 's') {
+    const i = bars.findLastIndex((b) => b <= t + EDGE);
+    return `${fmt(t)} · ${i < 0 ? 'before bar 1' : `bar ${i + 1}`}`;
+  }
+  const n = bars.filter((b) => b < t - EDGE).length;
+  return `${fmt(t)} · ${n ? `end of bar ${n}` : 'before bar 1'}`;
+}
+
+export function createSkips({ player, bars = () => [], onChange = () => {} }) {
   let id = null;
   let pending = null; // start marked with From, waiting for To here
   let previewRange = null;
@@ -75,65 +133,85 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
   $('lane-col').insertBefore(laneLayer, $('playhead'));
 
   const pct = (t) => `${Math.min(100, Math.max(0, (t / player.duration) * 100))}%`;
-  let drag = null; // { idx, edge: 's' | 'e', s, e } while dragging a handle on the seek bar
+  const snap = (r) => snapRange(r, bars(), player.duration);
+  let drag = null; // { idx, part: 's' | 'e' | 'all', s, e } while a block or one of its borders is being dragged
 
-  function attachHandle(h, idx, edge) {
-    h.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      if (!player.duration) return;
+  /** Drag a border ('s', 'e') or the whole block ('all'). The marks are redrawn on every step, so the window follows the pointer, not the mark. */
+  function grab(node, bar, idx, part) {
+    node.addEventListener('pointerdown', (e) => {
+      if (!player.duration || e.button || (part === 'all' && e.shiftKey)) return; // Shift-drag marks a new stretch, also from inside this one
       const base = player.skips[idx];
       if (!base) return;
-      drag = { idx, edge, s: base.s, e: base.e };
-      h.setPointerCapture(e.pointerId);
-      const seek = $('seek');
+      e.stopPropagation();
+      e.preventDefault();
       const at = (ev) => {
-        const r = seek.getBoundingClientRect();
+        const r = bar.getBoundingClientRect();
         return clamp((ev.clientX - r.left) / r.width, 0, 1) * player.duration;
       };
+      const x0 = e.clientX, from = at(e);
       const move = (ev) => {
-        const t = at(ev);
-        if (edge === 's') drag.s = Math.min(t, drag.e - MIN_LEN);
-        else drag.e = Math.max(t, drag.s + MIN_LEN);
+        if (ev.pointerId !== e.pointerId) return;
+        if (!drag && Math.abs(ev.clientX - x0) < 4) return; // still a click
+        const r = part === 'all' ? moveBlock(base, at(ev) - from, bars(), player.duration) : moveEdge(base, part, at(ev), bars(), player.duration);
+        drag = { idx, part, ...r };
+        document.body.classList.add('sk-dragging');
         draw();
       };
-      const up = () => {
-        h.removeEventListener('pointermove', move);
-        const finished = drag;
+      const end = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', end);
+        removeEventListener('pointercancel', end);
+        document.body.classList.remove('sk-dragging');
+        const done = drag;
         drag = null;
-        if (!finished) return;
-        const next = player.skips.map((r, k) => (k === finished.idx ? { s: finished.s, e: finished.e } : r));
-        setRanges(next);
+        if (ev.type === 'pointercancel') { draw(); return; }
+        if (!done) { if (part === 'all') player.seek(at(ev)); return; } // a plain click on the block still seeks
+        // the song or its skips may have changed under the drag (another song opened, a sync)
+        if (player.skips[idx]?.s !== base.s || player.skips[idx]?.e !== base.e) { draw(); return; }
+        setRanges(player.skips.map((r, k) => (k === idx ? { s: done.s, e: done.e } : r)));
       };
-      h.addEventListener('pointermove', move);
-      h.addEventListener('pointerup', up, { once: true });
-      h.addEventListener('pointercancel', up, { once: true });
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', end);
+      addEventListener('pointercancel', end);
     });
   }
 
   function mark(layer, r, cls, idx = -1) {
-    const m = el('i', { className: cls, title: `Skipped · ${fmt(r.s)}–${fmt(r.e)} (drag edges to adjust)` });
+    const m = el('i', { className: cls, title: `Skipped · ${fmt(r.s)}–${fmt(r.e)} (drag to move, drag the borders to resize)` });
     m.style.left = pct(r.s);
     m.style.width = `${Math.max(0, ((r.e - r.s) / player.duration) * 100)}%`;
     if (idx >= 0) {
-      const hl = el('span', { className: 'sk-h l', title: 'Drag to adjust skip start' });
-      const hr = el('span', { className: 'sk-h r', title: 'Drag to adjust skip end' });
-      attachHandle(hl, idx, 's');
-      attachHandle(hr, idx, 'e');
+      const bar = layer.parentElement;
+      const hl = el('span', { className: 'sk-h l', title: 'Drag to change where the skip starts' });
+      const hr = el('span', { className: 'sk-h r', title: 'Drag to change where the skip ends' });
+      grab(m, bar, idx, 'all');
+      grab(hl, bar, idx, 's');
+      grab(hr, bar, idx, 'e');
       m.append(hl, hr);
     }
     layer.append(m);
+  }
+  /** Song time and bar over the border being moved; both borders when the block moves, joined so they never overlap. */
+  function tip(layer, r, part) {
+    const text = [part !== 'e' && edgeLabel(r.s, 's', bars()), part !== 's' && edgeLabel(r.e, 'e', bars())].filter(Boolean).join(' – ');
+    const n = el('span', { className: 'sk-tip', textContent: text });
+    layer.append(n);
+    const half = n.offsetWidth / 2;
+    n.style.left = `clamp(${half}px, ${pct(part === 's' ? r.s : part === 'e' ? r.e : (r.s + r.e) / 2)}, calc(100% - ${half}px))`;
   }
   function draw() {
     seekLayer.replaceChildren();
     laneLayer.replaceChildren();
     if (!player.duration || !id) return;
     player.skips.forEach((orig, i) => {
-      const r = drag && drag.idx === i ? { s: drag.s, e: drag.e } : orig;
+      const r = drag?.idx === i ? drag : orig;
       mark(seekLayer, r, 'sk-range', i);
-      mark(laneLayer, r, 'sk-range');
+      mark(laneLayer, r, 'sk-range', i);
     });
     if (previewRange) { mark(seekLayer, previewRange, 'sk-range preview'); mark(laneLayer, previewRange, 'sk-range preview'); }
+    const live = drag ?? (previewRange && { ...previewRange, part: 'all' });
+    if (live) { tip(seekLayer, live, live.part); tip(laneLayer, live, live.part); }
   }
 
   function renderPanel() {
@@ -147,9 +225,10 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
       const inS = el('input', { type: 'text', className: 'skip-in', value: fmt(r.s), 'aria-label': 'Skip start time', title: 'Start time (m:ss)' });
       const inE = el('input', { type: 'text', className: 'skip-in', value: fmt(r.e), 'aria-label': 'Skip end time', title: 'End time (m:ss)' });
       const apply = () => {
-        const ns = parseTime(inS.value), ne = parseTime(inE.value);
+        // an untouched field keeps its exact time: the text only shows whole seconds
+        const ns = inS.value === fmt(r.s) ? r.s : parseTime(inS.value), ne = inE.value === fmt(r.e) ? r.e : parseTime(inE.value);
         if (ns == null || ne == null || Math.abs(ne - ns) < MIN_LEN) { inS.value = fmt(r.s); inE.value = fmt(r.e); return; }
-        const next = ranges.map((x, k) => (k === i ? { s: Math.min(ns, ne), e: Math.max(ns, ne) } : x));
+        const next = ranges.map((x, k) => (k === i ? snap({ s: Math.min(ns, ne), e: Math.max(ns, ne) }) : x));
         setRanges(next);
       };
       for (const inp of [inS, inE]) {
@@ -166,7 +245,7 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
     const cut = totalCut(ranges);
     $('skip-note').textContent = !ranges.length
       ? 'Right-click any section above the seek bar to skip or loop it, or Shift-drag on the seek bar.'
-      : `Skips cut ${fmt(cut)} — the clock shows ${fmt(editedDuration(ranges, player.duration))} of ${fmt(player.duration)}. Drag edges on the seek bar or edit times above.`;
+      : `Skips cut ${fmt(cut)} — the clock shows ${fmt(editedDuration(ranges, player.duration))} of ${fmt(player.duration)}. Drag a block or its borders on the seek bar, or edit times above. Borders stay on bar lines.`;
   }
 
   function commit() {
@@ -187,7 +266,8 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
     if (pending == null) return;
     const to = player.position, from = pending;
     pending = null;
-    setRanges([...player.skips, { s: Math.min(from, to), e: Math.max(from, to) }]);
+    if (Math.abs(to - from) >= MIN_LEN) setRanges([...player.skips, snap({ s: Math.min(from, to), e: Math.max(from, to) })]);
+    else renderPanel();
   });
   $('skip-clear').addEventListener('click', () => { pending = null; setRanges([]); });
 
@@ -215,20 +295,24 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
       laneLayer.replaceChildren();
       renderPanel();
     },
+    /** Take the skips another device saved for the open song; nothing is sent back. */
+    adopt(ranges) { if (id && !drag) player.setSkips(normalizeSkips(ranges, player.duration)); },
     /** Add one marked stretch (Shift-drag on the seek bar); too short a drag is ignored. */
     addRange(s, e) {
-      if (!id) return;
-      setRanges([...player.skips, { s: Math.min(s, e), e: Math.max(s, e) }]);
+      if (!id || Math.abs(e - s) < MIN_LEN) return;
+      setRanges([...player.skips, snap({ s: Math.min(s, e), e: Math.max(s, e) })]);
     },
-    /** True when `[s, e]` is covered by a skipped stretch. */
+    /** True when `[s, e]`, taken in whole bars, is covered by a skipped stretch. Skips saved before bars were used match as they are. */
     isSkipped(s, e) {
-      return player.skips.some((r) => r.s <= s + 0.05 && r.e >= e - 0.05);
+      const covers = (a) => player.skips.some((r) => r.s <= a.s + 0.05 && r.e >= a.e - 0.05);
+      return covers({ s, e }) || covers(snap({ s, e }));
     },
     /** Toggle skipping `[s, e]`: remove any skip covering it (splitting if needed), or add it. */
     toggleRange(s, e) {
       if (!id) return;
-      const a = Math.min(s, e), b = Math.max(s, e);
-      if (player.skips.some((r) => r.s <= a + 0.05 && r.e >= b - 0.05)) {
+      const raw = { s: Math.min(s, e), e: Math.max(s, e) };
+      const { s: a, e: b } = snap(raw);
+      if (this.isSkipped(raw.s, raw.e)) {
         const next = [];
         for (const r of player.skips) {
           if (r.e <= a + 0.05 || r.s >= b - 0.05) { next.push(r); continue; }
@@ -242,7 +326,7 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
     },
     /** Show the stretch being dragged on the scale, or clear it with null. */
     preview(range) {
-      previewRange = range && Math.abs(range.e - range.s) >= MIN_LEN ? range : null;
+      previewRange = range && Math.abs(range.e - range.s) >= MIN_LEN ? snap(range) : null;
       draw();
     },
   };

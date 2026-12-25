@@ -121,6 +121,7 @@ final class Offline {
                 report(id, ++done / (float) steps);
 
                 // The rest is nice to have: a song without lyrics or tab is still playable.
+                optional(tmp, base, "/api/library/" + id + "/setup", pin, 30000);
                 optional(tmp, base, "/media/" + id + "/structure.json", pin, 30000);
                 report(id, ++done / (float) steps);
                 optional(tmp, base, "/api/tabdata/" + id, pin, 90000);

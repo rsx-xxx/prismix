@@ -32,6 +32,32 @@
       <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor" opacity=".14"/><path d="M8 20v-8M13 24V8M18 18v-4M23 22V10" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></svg>
       <span>Prismix</span>
     </a>
+    <div id="studio-nav" class="studio-nav" role="group" aria-label="Songs" hidden>
+      <button type="button" id="sn-back" class="sn-btn sn-back" title="Back to the playlist" aria-label="Back to the playlist" hidden>
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="sn-label"><b>Playlist</b></span>
+      </button>
+      <button type="button" id="sn-prev" class="sn-btn sn-prev" title="Previous song">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="sn-label"><small>Previous</small><b id="sn-prev-title"></b></span>
+      </button>
+      <div class="sn-pl-wrap">
+        <button type="button" id="sn-pl-btn" class="sn-pl-btn" aria-haspopup="true" aria-expanded="false" title="Open compact playlist">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="sn-pl-name"></span>
+          <span id="sn-pl-pos" class="muted"></span>
+          <svg class="sn-chev" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div id="sn-pl-pop" class="sn-pl-pop" role="dialog" aria-label="Playlist" hidden>
+          <div class="sn-pl-head"><b id="sn-pl-pop-title"></b><span id="sn-pl-pop-count" class="muted"></span></div>
+          <ul id="sn-pl-list" class="sn-pl-list"></ul>
+        </div>
+      </div>
+      <button type="button" id="sn-next" class="sn-btn sn-next" title="Next song">
+        <span class="sn-label"><small>Next</small><b id="sn-next-title"></b></span>
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
     <form id="omni" class="omni" autocomplete="off">
       <svg class="omni-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m21 21-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <input id="q" type="text" placeholder="Paste a YouTube or Spotify link, or search for a song" data-short="Link or song" aria-label="YouTube or Spotify link, or search" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
@@ -119,28 +145,6 @@
 
     <section id="studio" hidden>
       <button class="grip" id="grip" type="button" aria-label="Close the player"><i></i></button>
-      <div id="studio-nav" class="studio-nav" hidden>
-        <button type="button" id="sn-prev" class="sn-btn sn-prev" title="Previous song">
-          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="sn-label"><small>Previous</small><b id="sn-prev-title"></b></span>
-        </button>
-        <div class="sn-pl-wrap">
-          <button type="button" id="sn-pl-btn" class="sn-pl-btn" aria-haspopup="true" aria-expanded="false" title="Open compact playlist">
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span id="sn-pl-name"></span>
-            <span id="sn-pl-pos" class="muted"></span>
-            <svg class="sn-chev" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div id="sn-pl-pop" class="sn-pl-pop" role="dialog" aria-label="Playlist" hidden>
-            <div class="sn-pl-head"><b id="sn-pl-pop-title"></b><span id="sn-pl-pop-count" class="muted"></span></div>
-            <ul id="sn-pl-list" class="sn-pl-list"></ul>
-          </div>
-        </div>
-        <button type="button" id="sn-next" class="sn-btn sn-next" title="Next song">
-          <span class="sn-label"><small>Next</small><b id="sn-next-title"></b></span>
-          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-      </div>
       <div class="trackhead">
         <button class="icon-btn" id="back" aria-label="Back to library">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -288,7 +292,7 @@
         <button class="icon-btn" id="pl-next" aria-label="Next song in playlist" title="Next song" hidden>
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M18 5v14M5 5l10 7-10 7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
-        <button type="button" class="btn small" id="stage-lock" aria-pressed="false" title="Block playback changes from all connected devices">Stage lock</button>
+        <button type="button" class="btn small" id="stage-lock" aria-pressed="false" title="Block playback changes from all connected devices" hidden>Stage lock</button>
         <div class="time"><b id="t-now">0:00</b><span id="t-total">0:00</span></div>
         <div class="where" id="where" aria-live="off"></div>
       </div>
@@ -658,6 +662,7 @@
         <div class="set-row"><span>Theme</span><button class="icon-btn" id="theme-btn" type="button" aria-label="Theme"></button></div>
         <div class="set-row"><span>Notes</span><select id="acc-sel" aria-label="Flats or sharps"><option value="auto">Auto</option><option value="flat">Flats ♭</option><option value="sharp">Sharps ♯</option></select></div>
         <div class="set-row"><span title="Which instrument the chord fingerings are drawn for">Chord diagrams</span><select id="fing-sel" aria-label="Chord fingering instrument"><option value="guitar">Guitar</option><option value="piano">Piano</option></select></div>
+        <label class="set-row tgl" title="Adds a button to the player that blocks playback changes from connected devices. While the lock is on, the button is always shown"><span>Stage lock button in the player</span><input type="checkbox" id="stage-lock-show"><i></i></label>
       </details>
 
       <details class="dsec">

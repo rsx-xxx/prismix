@@ -123,3 +123,11 @@ test('parseCode takes a typed join code in any form and never a link', () => {
   assert.equal(L.parseCode(''), null);
   assert.equal(L.parseCode(null), null);
 });
+
+test('skipTo jumps to the end of a skipped stretch', () => {
+  const m = { setup: { skips: [{ s: 10, e: 20 }] } };
+  assert.equal(L.skipTo(m, 9.9), null);
+  assert.equal(L.skipTo(m, 10), 20);
+  assert.equal(L.skipTo(m, 20), null);
+  assert.equal(L.skipTo({}, 5), null);
+});
