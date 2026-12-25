@@ -107,6 +107,12 @@ test('loadIndex and loadManifest hit the API paths', async () => {
   assert.throws(() => L.loadManifest('bad', f));
 });
 
+test('loadLibrary preserves order when ordered and sorts otherwise', async () => {
+  assert.deepEqual((await L.loadLibrary(reply(200, { songs, ordered: true }))).map((s) => s.id), ['a', 'b', 'c']);
+  assert.deepEqual((await L.loadLibrary(reply(200, { songs }))).map((s) => s.id), ['c', 'b', 'a']);
+  assert.deepEqual(await L.loadLibrary(reply(200, {})), []);
+});
+
 test('parseCode takes a typed join code in any form and never a link', () => {
   assert.equal(L.parseCode('K7M2-QX9P'), 'K7M2QX9P');
   assert.equal(L.parseCode(' k7m2 qx9p '), 'K7M2QX9P');

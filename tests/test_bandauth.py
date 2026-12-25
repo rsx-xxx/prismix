@@ -213,7 +213,21 @@ def test_a_playlist_change_reaches_the_guest(cloud):
     rev, pls = app.playlists_read()
     pls[0]["items"].append({"id": "AAAAAAAAAAC"})
     assert app.playlists_write(pls, rev)
-    assert {s["id"] for s in client.get("/api/v1/index.json", headers=bearer(g)).json()["songs"]} == {"AAAAAAAAAAB", "AAAAAAAAAAC"}
+    assert [s["id"] for s in client.get("/api/v1/index.json", headers=bearer(g)).json()["songs"]] == ["AAAAAAAAAAB", "AAAAAAAAAAC"]
+
+
+def test_a_guest_index_preserves_playlist_order(cloud):
+    client, app = cloud
+    _songs_and_playlists(client, app)
+    g = _guest(client)
+    rev, pls = app.playlists_read()
+    pls[0]["items"] = [{"id": "AAAAAAAAAAC"}, {"id": "AAAAAAAAAAB"}]
+    assert app.playlists_write(pls, rev)
+    body = client.get("/api/v1/index.json", headers=bearer(g)).json()
+    assert body["ordered"] is True
+    assert [s["id"] for s in body["songs"]] == ["AAAAAAAAAAC", "AAAAAAAAAAB"]
+    member = issue(client, ADMIN).json()["link"].split("t=")[1]
+    assert "ordered" not in client.get("/api/v1/index.json", headers=bearer(member)).json()
 
 
 def test_a_guest_code_makes_a_guest_and_an_unknown_playlist_is_refused(cloud):

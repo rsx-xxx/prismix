@@ -1,7 +1,7 @@
 // Band cloud player: browse the committed library, stream with seeking, mix stems, download.
 import {
-  ApiError, audible, bundleUrl, drifted, fileUrl, filterSongs, fmtBytes, fmtTime, joinUrl, loadIndex, parseCode, loadManifest,
-  neighbour, parseInvite, sortSongs, tracksOf,
+  ApiError, audible, bundleUrl, drifted, fileUrl, filterSongs, fmtBytes, fmtTime, joinUrl, loadIndex, loadLibrary, parseCode, loadManifest,
+  neighbour, parseInvite, tracksOf,
 } from './lib.js';
 import { createView } from './view.js';
 
@@ -59,7 +59,7 @@ $('login-form').addEventListener('submit', async (e) => {
 async function refresh() {
   $('status').textContent = 'Loading…';
   try {
-    state.songs = sortSongs(await loadIndex());
+    state.songs = await loadLibrary();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return needLogin();
     if (e instanceof ApiError && e.status === 429) return needLogin('Too many attempts. Try again in a few minutes.');

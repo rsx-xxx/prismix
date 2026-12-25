@@ -745,18 +745,29 @@ class App:
         """The one playlist a guest may open, or None when it is gone."""
         return next((p for p in self.playlists_read()[1] if p.get("id") == playlist_id), None)
 
-    def guest_songs(self, playlist_id):
-        """Song ids of the guest's playlist, as the playlist stands now: a song added later is open to the guest, a removed one is not."""
+    def guest_song_order(self, playlist_id):
+        """Song ids of the guest's playlist in playlist order: a song added later is open to the guest, a removed one is not."""
         pl = self.guest_playlist(playlist_id)
-        return {i.get("id") for i in (pl or {}).get("items", []) if isinstance(i, dict)}
+        seen = set()
+        order = []
+        for i in (pl or {}).get("items", []):
+            sid = i.get("id") if isinstance(i, dict) else None
+            if sid and sid not in seen:
+                seen.add(sid)
+                order.append(sid)
+        return order
+
+    def guest_songs(self, playlist_id):
+        """Song ids of the guest's playlist, as a set for access checks."""
+        return set(self.guest_song_order(playlist_id))
 
     def index_for(self, who):
-        """The song list this caller may see: all of it, or a guest's playlist."""
+        """The song list this caller may see: all of it, or a guest's playlist in playlist order."""
         songs = self.library.songs_index()
         if who[1] != "guest":
             return songs
-        allowed = self.guest_songs(self.tokens.scope(who[0]))
-        return [s for s in songs if s["id"] in allowed]
+        by_id = {s["id"]: s for s in songs}
+        return [by_id[sid] for sid in self.guest_song_order(self.tokens.scope(who[0])) if sid in by_id]
 
     def playlists_write(self, items, rev):
         """Stores `items` if the stored rev still equals `rev`; returns the new rev or None on a stale rev."""
@@ -983,7 +994,10 @@ def make_handler(app):
             if kind == "whoami" and method in ("GET", "HEAD"):
                 return self.send_json(200, {"name": who[0], "role": who[1], "playlist": app.tokens.scope(who[0]) if who[1] == "guest" else None})
             if kind == "index" and method in ("GET", "HEAD"):
-                return self.send_json(200, {"songs": app.index_for(who)}, {"Cache-Control": "private, no-cache"})
+                body = {"songs": app.index_for(who)}
+                if who[1] == "guest":
+                    body["ordered"] = True
+                return self.send_json(200, body, {"Cache-Control": "private, no-cache"})
             if kind == "playlists" and method in ("GET", "HEAD"):
                 rev, items = app.playlists_read()
                 if who[1] == "guest":

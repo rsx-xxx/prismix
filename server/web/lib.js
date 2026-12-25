@@ -102,6 +102,13 @@ export async function fetchJson(path, fetchImpl = fetch) {
 
 export const loadIndex = async (fetchImpl) => ((await fetchJson('/api/v1/index.json', fetchImpl)).songs || []);
 
+/** Loads the song list, keeping playlist order when the server marks it ordered and sorting alphabetically otherwise. */
+export async function loadLibrary(fetchImpl) {
+  const data = await fetchJson('/api/v1/index.json', fetchImpl);
+  const songs = data.songs || [];
+  return data.ordered ? songs : sortSongs(songs);
+}
+
 export function loadManifest(id, fetchImpl) {
   if (!ID_RE.test(id)) throw new Error('bad song id');
   return fetchJson(`/api/v1/songs/${id}/manifest.json`, fetchImpl);
