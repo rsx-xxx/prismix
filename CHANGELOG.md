@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.9
+
+- Clamped the mix settings popover, metronome popover, floating popups, and dialogs to the viewport height with vertical scrolling so controls never clip off-screen.
+
 ## 0.105.8
 
 - Windows now checks Windows Firewall inbound and outbound rules for Prismix (both during installation and at runtime via the setup bar) and adds them with one click so Prismix can host rehearsals and connect to other hosts as a client.
