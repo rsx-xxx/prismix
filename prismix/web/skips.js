@@ -10,6 +10,13 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const parseTime = (str) => {
+  const s = (str || '').trim();
+  const m = s.match(/^(\d+):(\d{1,2}(?:\.\d+)?)$/);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const MIN_LEN = 0.2; // seconds; a shorter mark is a slip of the hand, not a skip
 const MAX_SKIPS = 64;
@@ -68,17 +75,64 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
   $('lane-col').insertBefore(laneLayer, $('playhead'));
 
   const pct = (t) => `${Math.min(100, Math.max(0, (t / player.duration) * 100))}%`;
-  function mark(layer, r, cls) {
-    const m = el('i', { className: cls, title: `Skipped · ${fmt(r.s)}–${fmt(r.e)}` });
+  let drag = null; // { idx, edge: 's' | 'e', s, e } while dragging a handle on the seek bar
+
+  function attachHandle(h, idx, edge) {
+    h.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (!player.duration) return;
+      const base = player.skips[idx];
+      if (!base) return;
+      drag = { idx, edge, s: base.s, e: base.e };
+      h.setPointerCapture(e.pointerId);
+      const seek = $('seek');
+      const at = (ev) => {
+        const r = seek.getBoundingClientRect();
+        return clamp((ev.clientX - r.left) / r.width, 0, 1) * player.duration;
+      };
+      const move = (ev) => {
+        const t = at(ev);
+        if (edge === 's') drag.s = Math.min(t, drag.e - MIN_LEN);
+        else drag.e = Math.max(t, drag.s + MIN_LEN);
+        draw();
+      };
+      const up = () => {
+        h.removeEventListener('pointermove', move);
+        const finished = drag;
+        drag = null;
+        if (!finished) return;
+        const next = player.skips.map((r, k) => (k === finished.idx ? { s: finished.s, e: finished.e } : r));
+        setRanges(next);
+      };
+      h.addEventListener('pointermove', move);
+      h.addEventListener('pointerup', up, { once: true });
+      h.addEventListener('pointercancel', up, { once: true });
+    });
+  }
+
+  function mark(layer, r, cls, idx = -1) {
+    const m = el('i', { className: cls, title: `Skipped · ${fmt(r.s)}–${fmt(r.e)} (drag edges to adjust)` });
     m.style.left = pct(r.s);
     m.style.width = `${Math.max(0, ((r.e - r.s) / player.duration) * 100)}%`;
+    if (idx >= 0) {
+      const hl = el('span', { className: 'sk-h l', title: 'Drag to adjust skip start' });
+      const hr = el('span', { className: 'sk-h r', title: 'Drag to adjust skip end' });
+      attachHandle(hl, idx, 's');
+      attachHandle(hr, idx, 'e');
+      m.append(hl, hr);
+    }
     layer.append(m);
   }
   function draw() {
     seekLayer.replaceChildren();
     laneLayer.replaceChildren();
     if (!player.duration || !id) return;
-    for (const r of player.skips) { mark(seekLayer, r, 'sk-range'); mark(laneLayer, r, 'sk-range'); }
+    player.skips.forEach((orig, i) => {
+      const r = drag && drag.idx === i ? { s: drag.s, e: drag.e } : orig;
+      mark(seekLayer, r, 'sk-range', i);
+      mark(laneLayer, r, 'sk-range');
+    });
     if (previewRange) { mark(seekLayer, previewRange, 'sk-range preview'); mark(laneLayer, previewRange, 'sk-range preview'); }
   }
 
@@ -90,17 +144,29 @@ export function createSkips({ player, getSections = () => [], onChange = () => {
     $('skip-a').classList.toggle('active', pending != null);
     $('skip-a').textContent = pending != null ? `From ${fmt(pending)}` : 'From';
     list.replaceChildren(...ranges.map((r, i) => {
+      const inS = el('input', { type: 'text', className: 'skip-in', value: fmt(r.s), 'aria-label': 'Skip start time', title: 'Start time (m:ss)' });
+      const inE = el('input', { type: 'text', className: 'skip-in', value: fmt(r.e), 'aria-label': 'Skip end time', title: 'End time (m:ss)' });
+      const apply = () => {
+        const ns = parseTime(inS.value), ne = parseTime(inE.value);
+        if (ns == null || ne == null || Math.abs(ne - ns) < MIN_LEN) { inS.value = fmt(r.s); inE.value = fmt(r.e); return; }
+        const next = ranges.map((x, k) => (k === i ? { s: Math.min(ns, ne), e: Math.max(ns, ne) } : x));
+        setRanges(next);
+      };
+      for (const inp of [inS, inE]) {
+        inp.addEventListener('change', apply);
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } e.stopPropagation(); });
+      }
       const b = el('button', { type: 'button', className: 'skip-x', textContent: '✕', title: 'Remove this skip', 'aria-label': `Remove skip ${fmt(r.s)} to ${fmt(r.e)}` });
       b.addEventListener('click', () => setRanges(ranges.filter((_, k) => k !== i)));
       return el('div', { className: 'skip-row' },
-        el('span', { className: 'skip-times' }, `${fmt(r.s)}–${fmt(r.e)}`),
+        el('span', { className: 'skip-times' }, inS, '–', inE),
         el('span', { className: 'muted' }, fmt(r.e - r.s)),
         b);
     }));
     const cut = totalCut(ranges);
     $('skip-note').textContent = !ranges.length
       ? 'Right-click any section above the seek bar to skip or loop it, or Shift-drag on the seek bar.'
-      : `Skips cut ${fmt(cut)} — the clock shows ${fmt(editedDuration(ranges, player.duration))} of ${fmt(player.duration)}.`;
+      : `Skips cut ${fmt(cut)} — the clock shows ${fmt(editedDuration(ranges, player.duration))} of ${fmt(player.duration)}. Drag edges on the seek bar or edit times above.`;
   }
 
   function commit() {

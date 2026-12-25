@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.7
+
+- Any skipped stretch — including one created from a song section — can now be adjusted manually: drag its left or right edge directly on the seek bar, or edit its start/end times in the ⋯ popover.
+
 ## 0.105.6
 
 - The "Add to playlist" picker now displays each playlist's cover image alongside its name.

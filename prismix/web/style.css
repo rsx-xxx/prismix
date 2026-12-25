@@ -712,7 +712,14 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 #skip-note { flex-basis: 100%; margin: 2px 0 0; }
 .sk-range { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 24%, transparent) 0 4px, color-mix(in srgb, var(--text) 8%, transparent) 4px 9px); border-left: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-right: 1px solid color-mix(in srgb, var(--text) 30%, transparent); }
 .sk-range.preview { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 16%, transparent) 0 4px, transparent 4px 9px); }
-.sk-seek { z-index: 1; }
+.sk-seek { z-index: 3; overflow: visible; }
+.sk-h { position: absolute; top: -2px; bottom: -2px; width: 9px; pointer-events: auto; cursor: ew-resize; }
+.sk-h.l { left: -4px; }
+.sk-h.r { right: -4px; }
+.sk-h:hover::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 3px; border-radius: 2px; background: var(--accent); }
+.skip-times { display: inline-flex; align-items: center; gap: 3px; }
+.skip-in { width: 46px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+.skip-in:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
 
 .pill.redo { cursor: pointer; border: 0; font: inherit; color: var(--muted); }
 .pill.redo:hover { color: var(--text); }
