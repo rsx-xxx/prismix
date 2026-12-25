@@ -1138,7 +1138,6 @@ api('/api/version').then((v) => {
   a.textContent = `v${v.version}`;
   a.title = `Prismix ${v.version}: click to check for updates`;
   a.hidden = false;
-  $('ver-notes').href = v.url;
   wireEggs({ label: a, version: v.version, notice });
 }).catch(() => { /* the version label is optional */ });
 
@@ -1684,7 +1683,7 @@ function renderStudioPlaylist() {
     const b = el('button', { type: 'button', className: active ? 'sn-pl-item active' : 'sn-pl-item' },
       el('span', { className: 'sn-pl-idx', textContent: String(idx + 1) }),
       img,
-      el('span', { className: 'sn-pl-t', textContent: item.title || item.id }),
+      el('span', { className: 'sn-pl-t', textContent: songOf(item), title: item.title || item.id }),
       item.duration ? el('span', { className: 'sn-pl-dur muted', textContent: fmt(playTime(item)) }) : '');
     b.addEventListener('click', () => { closeStudioPlaylist(); if (!active) openFrom(item.id, list.id); });
     return el('li', {}, b);
@@ -1692,6 +1691,7 @@ function renderStudioPlaylist() {
   const cur = ul.querySelector('.active');
   if (cur) cur.scrollIntoView({ block: 'nearest' });
 }
+const songOf = (it) => nameOf(it.id, { title: it.title || it.id, channel: it.channel }).title;
 function syncPlaylistNav() {
   const list = activeList(), c = state.current;
   const i = list && c ? list.items.findIndex((x) => x.id === c.id) : -1;
@@ -1712,14 +1712,16 @@ function syncPlaylistNav() {
   if (has) {
     const prev = list.items[i - 1], next = list.items[i + 1];
     $('sn-prev').disabled = !prev;
-    $('sn-prev-title').textContent = prev ? (prev.title || prev.id) : '';
-    $('sn-prev').title = prev ? `Previous: ${prev.title || prev.id}` : 'This is the first song';
+    $('sn-prev-title').textContent = prev ? songOf(prev) : '';
+    $('sn-prev').title = prev ? '' : 'This is the first song'; // the name itself unfolds on hover
+    $('sn-prev').ariaLabel = prev ? `Previous: ${songOf(prev)}` : 'Previous song';
     const prevCover = $('sn-prev-cover');
     prevCover.hidden = !prev;
     if (prev) cover(prevCover, prev.id, true);
     $('sn-next').disabled = !next;
-    $('sn-next-title').textContent = next ? (next.title || next.id) : '';
-    $('sn-next').title = next ? `Next: ${next.title || next.id}` : 'This is the last song';
+    $('sn-next-title').textContent = next ? songOf(next) : '';
+    $('sn-next').title = next ? '' : 'This is the last song';
+    $('sn-next').ariaLabel = next ? `Next: ${songOf(next)}` : 'Next song';
     const nextCover = $('sn-next-cover');
     nextCover.hidden = !next;
     if (next) cover(nextCover, next.id, true);

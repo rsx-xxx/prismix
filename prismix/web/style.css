@@ -1578,19 +1578,24 @@ label.set-row.tgl input:focus-visible + i { outline: 2px solid var(--accent); ou
 .sn-pl-pop[hidden] { display: none; }
 .sn-pl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .sn-pl-head-info { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; }
+.sn-pl-head-info .muted { flex: none; }
 .sn-pl-head-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sn-pl-full { flex: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
 .sn-pl-full:hover { background: color-mix(in srgb, var(--surface-2) 80%, var(--text)); border-color: var(--line-strong); }
-.sn-pl-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; display: grid; gap: 2px; }
-.sn-pl-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 9px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.sn-pl-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.sn-pl-item { box-sizing: border-box; min-width: 0; width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 9px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .sn-pl-item:hover { background: var(--surface-2); }
 .sn-pl-item.active { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; }
 .sn-pl-idx { width: 20px; text-align: right; font-size: 11.5px; color: var(--muted); flex: none; }
 .sn-pl-item.active .sn-pl-idx { color: var(--accent); }
 .sn-pl-cover { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; flex: none; background: var(--surface-2); }
 .sn-pl-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sn-pl-dur { font-size: 11.5px; flex: none; }
+.sn-pl-dur { font-size: 11.5px; flex: none; font-variant-numeric: tabular-nums; }
 @media (max-width: 1360px) { .sn-label { display: none; } }
+/* the whole name while the pointer (or the keyboard) is on the button; the search field gives up the room */
+@media (min-width: 761px) {
+  .sn-btn:is(:hover, :focus-visible):not(:disabled) .sn-label { display: flex; max-width: min(380px, 32vw); }
+}
 /* narrow windows: while a song with neighbours is open, they take the place of the search field */
 @media (max-width: 899px) {
   .topbar:has(#studio-nav:not([hidden])) :is(.brand, .omni) { display: none; }
@@ -1611,7 +1616,8 @@ label.set-row.tgl input:focus-visible + i { outline: 2px solid var(--accent); ou
 .song-menu button:hover, .song-menu button:focus-visible { background: var(--surface-2); }
 .song-menu button[data-act="remove"] { color: oklch(0.62 0.18 25); }
 
-.about-links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.ver-box { display: flex; align-items: center; gap: 6px; }
+.ver-box a { color: inherit; }
 
 /* tabs toolbar: one framed block per job, each with its own colour; instruments wear the colour of their stem */
 [data-kind=vocals], [data-block=lyrics] { --gh: 350; }

@@ -21,6 +21,7 @@ import { createMetronome } from './metronome.js';
 import { instrumentIcon } from './instruments.js';
 import { newestRelease, watchUpdates } from './updates.js';
 import { playTime, totalTime } from './playlist-view.js';
+import { watchInstall } from './install.js';
 
 const $ = (id) => document.getElementById(id);
 const touchLocked = touchLock($('touch-lock'));
@@ -56,7 +57,7 @@ const el = (tag, props = {}, ...kids) => {
 const droid = window.PrismixShell || window.Android; // bridge from the native shell (Android or iOS), absent in a plain browser
 {
   const v = String(droid?.appVersion?.() || '');
-  if (v) { $('app-ver').textContent = v; $('app-ver-row').hidden = false; }
+  if (v) { $('app-ver').textContent = v; $('app-ver').hidden = false; }
   $('app-ver').onclick = async () => {
     if (hasServerPrefs) return updates.check();
     if (droid?.checkUpdate) return droid.checkUpdate(); // the Android app downloads the update and offers to install it
@@ -66,6 +67,15 @@ const droid = window.PrismixShell || window.Android; // bridge from the native s
       notice(u.newer ? `Prismix ${u.version} is available on GitHub` : `Prismix ${v} is the latest version`);
     } catch { notice('Could not reach GitHub to check for updates'); }
   };
+}
+
+if (!droid && !hasServerPrefs) {
+  watchInstall({ row: $('install-row'), button: $('install'), how: $('install-how'), hint: $('j-install') });
+  // a plain browser runs whatever version the host serves
+  fetch('/remote/hello').then((r) => r.json()).then((h) => {
+    $('app-ver').textContent = h.version; $('app-ver').hidden = false;
+    $('app-ver').removeAttribute('data-i'); $('app-ver').disabled = true; $('app-ver').title = 'The version the host runs';
+  }).catch(() => { /* the label is optional */ });
 }
 
 // Who you are follows you to every computer: each one is its own origin with its own empty storage, so the name and part are also kept
@@ -91,7 +101,7 @@ function floorIndex(arr, x) {
 // The hub's PIN rides along on every same-origin request, including the player's stem fetches.
 const rawFetch = window.fetch.bind(window);
 // The desktop window shows this page while it is joined to a host: its own updates are still offered here.
-const updates = hasServerPrefs ? watchUpdates({ fetch: (...a) => rawFetch(...a), notice: (t) => notice(t), onVersion: (v) => { $('app-ver').textContent = v; $('app-ver-row').hidden = false; } }) : null;
+const updates = hasServerPrefs ? watchUpdates({ fetch: (...a) => rawFetch(...a), notice: (t) => notice(t), onVersion: (v) => { $('app-ver').textContent = v; $('app-ver').hidden = false; } }) : null;
 window.fetch = (input, init = {}) => {
   if (store.pin && typeof input === 'string' && input.startsWith('/')) {
     init = { ...init, headers: { ...init.headers, 'x-band-token': store.pin } };

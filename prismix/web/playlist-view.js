@@ -176,7 +176,7 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
       rm.addEventListener('click', async () => {
         try { await api(`/api/playlists/${id}/items/${it.id}`, { method: 'DELETE' }); await load(); show(id); } catch (e) { notice(e.message); }
       });
-      const grip = el('span', { className: 'pp-grip', role: 'button', tabIndex: 0, ariaLabel: 'Drag to reorder', title: 'Drag to move: reorder, or drop on another playlist or Library (Alt+↑/↓ from the keyboard)' }, el('i'), el('i'), el('i'));
+      const grip = el('span', { className: 'pp-grip', role: 'button', tabIndex: 0, ariaLabel: 'Drag to reorder', title: 'Drag to reorder, drop on another playlist to add it there too, or on Library to take it out (Alt+↑/↓ from the keyboard)' }, el('i'), el('i'), el('i'));
       grip.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); drag(e, row, p); } });
       grip.addEventListener('keydown', (e) => {
         if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
@@ -214,14 +214,15 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     show(p.id);
   }
 
-  /** Move a song out of this playlist: into another one, or back to the library alone. */
-  async function moveTo(p, vid, target) {
+  /** A song dropped on another playlist is copied there and stays here; dropped on the library it leaves this playlist. */
+  async function dropOn(p, vid, target) {
     const it = p.items.find((i) => i.id === vid);
     try {
-      if (target !== 'lib') await api(`/api/playlists/${target}/items`, JSON_POST('POST', [it]));
-      await api(`/api/playlists/${p.id}/items/${vid}`, { method: 'DELETE' });
+      if (target === 'lib') await api(`/api/playlists/${p.id}/items/${vid}`, { method: 'DELETE' });
+      else if (find(target)?.items.some((i) => i.id === vid)) { notice(`Already in "${find(target).name}"`, 'info'); show(p.id); return; }
+      else await api(`/api/playlists/${target}/items`, JSON_POST('POST', [it]));
       await load();
-      notice(target === 'lib' ? 'Taken out of the playlist; it stays in the library' : `Moved to "${find(target)?.name}"`, 'ok');
+      notice(target === 'lib' ? 'Taken out of the playlist; it stays in the library' : `Added to "${find(target)?.name}"`, 'ok');
     } catch (e) { notice(e.message); }
     show(p.id);
   }
@@ -277,7 +278,7 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
       ghost.remove(); bar.remove();
       row.classList.remove('drag');
       document.body.classList.remove('dragging');
-      if (t) { moveTo(p, row.dataset.id, t.dataset.target); return; }
+      if (t) { dropOn(p, row.dataset.id, t.dataset.target); return; }
       const ids = [...list.children].map((r) => r.dataset.id);
       if (ids.every((id, i) => id === p.items[i].id)) renumber(); else saveOrder(p, ids);
     };

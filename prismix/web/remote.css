@@ -518,3 +518,9 @@ html.split .stage { padding: 0 clamp(12px, 3vw, 64px); }
 @media (orientation: portrait) {
   .top .who b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; font-size: .98rem; }
 }
+
+/* version and the project's page side by side */
+.ver-box { display: inline-flex; align-items: center; gap: .4rem; }
+.ver-box .gh { min-width: 44px; min-height: 44px; justify-content: flex-end; color: var(--ink); }
+.ver-box .gh::before { margin: 0; width: 1.4rem; height: 1.4rem; }
+.ver-box .link:disabled { color: var(--ink-2); cursor: default; }

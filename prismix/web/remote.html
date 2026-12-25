@@ -6,6 +6,12 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#121110">
   <title>Prismix</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/app-icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Prismix">
   <link rel="stylesheet" href="remote.css">
   <link rel="stylesheet" href="icons.css">
   <link rel="stylesheet" href="notes.css">
@@ -60,6 +66,7 @@
     <label class="field" id="j-pin-row" hidden><span>Host PIN</span><input id="j-pin" inputmode="numeric" maxlength="12" autocomplete="off"></label>
     <p id="j-err" class="err" role="alert"></p>
     <button class="btn primary wide" type="submit">Join the band</button>
+    <p id="j-install" class="hint" hidden></p>
   </form>
 
   <main id="app" hidden>
@@ -272,8 +279,9 @@
         <div class="row-between"><span id="me">–</span><button id="change-me" class="link" type="button" data-i="pencil">Change</button></div>
         <div class="row-between"><span>Host</span><b id="host-name">–</b></div>
         <div class="row-between" id="host-row" hidden><span>Connection</span><button id="switch-host" class="link" type="button" data-i="cloud">Hosts &amp; band cloud</button></div>
-        <div class="row-between" id="app-ver-row" hidden><span>App version</span><button id="app-ver" class="link" type="button" data-i="refresh" title="Check for updates">–</button></div>
-        <div class="row-between"><span>Project</span><a class="link" href="https://github.com/rsx-xxx/prismix" target="_blank" rel="noopener" data-i="github">GitHub</a></div>
+        <div class="row-between"><span>App version</span><span class="ver-box"><button id="app-ver" class="link" type="button" data-i="refresh" title="Check for updates" hidden>–</button><a class="link gh" href="https://github.com/rsx-xxx/prismix" target="_blank" rel="noopener" data-i="github" aria-label="Prismix on GitHub" title="Prismix on GitHub"></a></span></div>
+        <div class="row-between" id="install-row" hidden><span>Home screen</span><button id="install" class="link" type="button" data-i="plus">Add Prismix</button></div>
+        <p id="install-how" class="hint" hidden></p>
         <p id="net" class="hint"></p>
       </section>
     </div>

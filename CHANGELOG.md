@@ -2,6 +2,14 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.20
+
+- iPhone and iPad without the app: open the band link in Safari, tap Share, then "Add to Home Screen". Prismix gets its own icon and opens full screen. The phone page shows how, and offers the same in Android browsers.
+- Dragging a song onto another playlist adds it there and keeps it in the playlist it came from. Dropping it on "Library (take out)" still takes it out.
+- The next and previous song buttons unfold to the whole name under the pointer, in narrow windows too.
+- Song times are no longer pushed out of the mini-playlist by long names.
+- A GitHub logo beside the version replaces the Project row and the Release notes button.
+
 ## 0.105.19
 
 - Lyrics timed from the vocals no longer light up early: humming, ad-libs and other sounds between two lines used to pull the next line's first word to them, and a last word could stretch over a whole solo. Songs already in the library are timed again by themselves, once.
