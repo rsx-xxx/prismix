@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.21
+
+- Screen lock now shows a semi-transparent lock icon in the top-right corner instead of a text button, with an unlocking progress bar directly underneath while held.
+
 ## 0.105.20
 
 - iPhone and iPad without the app: open the band link in Safari, tap Share, then "Add to Home Screen". Prismix gets its own icon and opens full screen. The phone page shows how, and offers the same in Android browsers.

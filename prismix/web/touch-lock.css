@@ -1,12 +1,41 @@
 dialog#touch-shield[open] {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
-  display: flex; justify-content: center; align-items: flex-start; padding: max(8px, env(safe-area-inset-top)) 0 0;
+  display: flex; justify-content: flex-end; align-items: flex-start;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 0;
   margin: 0; background: transparent; border: 0; box-shadow: none; touch-action: none; user-select: none;
   transform: none; animation: none;
 }
 dialog#touch-shield::backdrop { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
-#touch-shield button {
-  background: #222; color: #fff; border-radius: 24px; border: 1px solid #888;
-  font: 600 14px system-ui; padding: 12px 20px; touch-action: none; -webkit-touch-callout: none;
+#touch-shield .tl-wrap {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
-#touch-shield button.holding { background: #146b52; outline: 3px solid #60dfb9; }
+#touch-shield button {
+  width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(24, 24, 24, 0.45); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25);
+  opacity: 0.55; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  touch-action: none; -webkit-touch-callout: none;
+  transition: opacity 0.15s, background 0.15s, border-color 0.15s;
+}
+#touch-shield button svg {
+  width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+#touch-shield .tl-shackle { transition: transform 1.5s ease-out; transform-origin: 8px 11px; }
+#touch-shield .tl-wrap.holding button {
+  opacity: 1; background: rgba(20, 107, 82, 0.85); border-color: #60dfb9;
+}
+#touch-shield .tl-wrap.holding .tl-shackle { transform: translateY(-2px); }
+#touch-shield .tl-bar {
+  width: 44px; height: 4px; border-radius: 99px; overflow: hidden;
+  background: rgba(24, 24, 24, 0.45); opacity: 0; transition: opacity 0.12s;
+}
+#touch-shield .tl-bar i {
+  display: block; width: 100%; height: 100%; background: #60dfb9;
+  transform-origin: left center; transform: scaleX(0);
+}
+#touch-shield .tl-wrap.holding .tl-bar { opacity: 1; }
+#touch-shield .tl-wrap.holding .tl-bar i { animation: tl-unlock 1.5s linear forwards; }
+@keyframes tl-unlock {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
