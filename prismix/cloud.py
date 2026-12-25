@@ -642,6 +642,14 @@ def _write_setup_stamp(video_id: str, rev, setup: dict) -> None:
         (library.video_dir(video_id) / "setup-sync.json").write_text(json.dumps({"rev": rev, "setup": setup}), "utf-8")
 
 
+def _shared_setup(video_id: str, manifest: dict | None) -> dict:
+    """The setup the cloud copy holds. A cloud server from before 0.105.17 drops an empty skip list, so "skip nothing" is put back."""
+    shared = library.clean_setup((manifest or {}).get("setup"))
+    if "skips" not in shared and (_setup_stamp(video_id).get("setup") or {}).get("skips") == []:
+        shared["skips"] = []
+    return shared
+
+
 def merge_setup(base: dict | None, local: dict, shared: dict) -> dict:
     """Both sides' changes since `base`, the setup last synced here: what was changed on this computer wins, everything else
     follows the cloud. Without a base (never synced here) nothing counts as removed: the two are joined."""
@@ -654,7 +662,7 @@ def merge_setup(base: dict | None, local: dict, shared: dict) -> dict:
 
 def _setup_for(video_id: str, manifest: dict | None) -> dict:
     """The setup to commit with a song: this computer's changes over what the cloud copy already holds."""
-    return merge_setup(_setup_stamp(video_id).get("setup"), library.read_setup(video_id), library.clean_setup((manifest or {}).get("setup")))
+    return merge_setup(_setup_stamp(video_id).get("setup"), library.read_setup(video_id), _shared_setup(video_id, manifest))
 
 
 def push_setup(video_id: str, setup: dict) -> bool:
@@ -669,7 +677,7 @@ def push_setup(video_id: str, setup: dict) -> bool:
             return False
         keep = ("id", "title", "artist", "duration", "model", "quality", "stems", "files")
         local = library.clean_setup(setup)
-        merged = merge_setup(_setup_stamp(video_id).get("setup"), local, library.clean_setup(manifest.get("setup")))
+        merged = merge_setup(_setup_stamp(video_id).get("setup"), local, _shared_setup(video_id, manifest))
         committed = cloud.commit(video_id, {**{k: manifest[k] for k in keep if k in manifest}, "setup": merged})
         if library.read_setup(video_id) == local:  # not edited again while this was on its way
             library.write_setup(video_id, merged)
@@ -695,7 +703,7 @@ def pull_setup(video_id: str) -> dict | None:
         rev = manifest["rev"]
         stamp = _setup_stamp(video_id)
         local = library.read_setup(video_id)
-        shared = library.clean_setup(manifest.get("setup"))
+        shared = _shared_setup(video_id, manifest)
         if stamp.get("rev") == rev and stamp.get("setup") == local == shared:
             return None  # already synced at this revision and unchanged here since; edits travel by push_setup
         if local == stamp.get("setup") or (not stamp and not local):

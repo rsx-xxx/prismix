@@ -2,6 +2,16 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.17
+
+- Pick several song parts at once: Shift-click takes every part from the first one to the one clicked, Cmd/Ctrl-click adds or removes a single part. The menu then loops or skips them together. Looping a part the playhead is not in now jumps to it.
+- Stretches without music are skipped by default: what SponsorBlock marks as not music, and silence longer than 2 seconds at the start or end. Your own skips replace the default ones, and clearing them all is remembered. The band cloud web player only follows skips set by hand. The deployed `server/bandauth.py` should be updated so other devices also remember "skip nothing".
+- Playlists show how long each song plays without its skipped stretches, and the total for the whole list.
+- Pressing play after scrubbing back to the start gives the count-in again. It used to need the playhead at exactly 0:00. When the opening is skipped, the count leads into the first bar that is played, and clicking the very start of the seek bar works there too.
+- Tab buttons carry the symbol of their instrument, on the computer and on the phone.
+- Cloud state no longer takes the accent colour: grey says where a song is, green that it is in the cloud, amber that something is off.
+- Playlist rows no longer show the instrument symbols.
+
 ## 0.105.16
 
 - Previous song, next song and the playlist moved to the top bar, so they stay in reach wherever the page is scrolled. A song opened from a playlist also has a button back to that playlist there.

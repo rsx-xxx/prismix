@@ -12,7 +12,7 @@ import { SCORE_KINDS, scoreLayout, paintScore, clefColumn, segmentsOf, movedKey,
 import { openRoll } from './roll.js';
 import { toAlphaTex, timeline, transposeFrets, pianoPart } from './alphatex.js';
 import { createNotation } from './notation.js';
-import { audibleKinds, partKind } from './instruments.js';
+import { audibleKinds, instrumentIcon, partKind } from './instruments.js';
 const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const BAR_MIN = 11; // rem a bar needs before a row takes one more
 const PART_KEY = 'stems:tab-part';
@@ -411,7 +411,8 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
         return s;
       }
       const label = k === 'other' ? nameOf(mine[0]) : cap(k); // a lone instrument is called by its own name
-      const b = el('button', { type: 'button', className: 'btn small ghost', textContent: label });
+      const b = el('button', { type: 'button', className: 'btn small ghost', innerHTML: instrumentIcon(k) });
+      b.append(label);
       b.setAttribute('aria-pressed', String(k === kind));
       b.dataset.kind = k;
       b.classList.toggle('synced', mine.some((x) => cur.tab.tracks[x].synced));

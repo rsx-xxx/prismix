@@ -4,7 +4,10 @@
 // and audio time, speed, loop) and places each click on the exact sample the beat falls on. Nothing on the page's main thread (drawing,
 // scrolling, a busy tab) can make a click late, bunch two together or skip one, which a timer-scheduled metronome cannot promise.
 
+import { songStart } from './skips.js';
+
 const KEY = 'prismix.metronome';
+const AT_START = 1; // seconds into the song that still count as its start
 const SOUNDS = {
   click: { type: 'square', hi: 2400, lo: 1600, decay: 0.028 },
   wood: { type: 'sine', hi: 1320, lo: 880, decay: 0.06 },
@@ -295,8 +298,12 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
 
   async function playWithCountIn(shared = null) {
     if (!player?.ctx || player.playing) return;
+    // scrubbing to the start rarely lands on 0:00 exactly: anything within the first second of what is played is the start
+    const start = songStart(player.skips);
     const replay = player.position >= player.duration - 0.05 && !player.loop?.a;
-    if (!shared && (!st.countIn || (player.position > 0.01 && !replay))) { await player.play(); return; }
+    const fromStart = replay || (player.position <= start + AT_START && !player.loop?.a) || player.position <= 0.01;
+    if (!shared && (!st.countIn || !fromStart)) { await player.play(); return; }
+    if (!shared && Math.abs(player.position - start) > 0.01) player.seek(start);
     cancelCountIn();
     const ctx = player.ctx;
     if (ctx.state === 'suspended') await ctx.resume().catch(() => {});

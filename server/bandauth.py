@@ -137,7 +137,7 @@ def clean_setup(raw):
             skips[-1]["e"] = max(skips[-1]["e"], e)
         else:
             skips.append({"s": s, "e": e})
-    if skips:
+    if isinstance(raw.get("skips"), list):  # empty is a choice too: "skip nothing"
         out["skips"] = skips[:64]
     return out
 

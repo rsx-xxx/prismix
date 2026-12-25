@@ -2,7 +2,7 @@ import { touchLock } from './touch-lock.js';
 import { StemPlayer } from './player.js';
 import { createRehearse } from './rehearse.js';
 import { createPlaylists } from './playlists.js';
-import { createPlaylistView } from './playlist-view.js';
+import { createPlaylistView, playTime, totalTime } from './playlist-view.js';
 import { createVideo } from './video.js';
 import { createScore } from './studio-score.js';
 import { createLyrics } from './lyrics.js';
@@ -97,38 +97,56 @@ createSplit();
 const markers = createMarkers({ player, api, bars: () => score.barChords(), isSkipped: (s, e) => skips.isSkipped(s, e), onSectionMenu: (e, s) => openSecMenu(e, s) });
 const skips = createSkips({ player, bars: () => score.barChords().map((b) => b.t), onChange: () => { syncDock(); saveSetup(); } });
 
-// Right-click menu on a section block above the seek bar: loop it or skip it.
+// Menu for the sections above the seek bar: right-click one, or pick several with Shift, then loop or skip them together.
 const secMenu = $('sec-menu');
-let menuSec = null;
-function closeSecMenu() { secMenu.hidden = true; menuSec = null; }
-function openSecMenu(e, s) {
+let menuSecs = null;
+function closeSecMenu() { secMenu.hidden = true; menuSecs = null; markers.clearPicked(); }
+/** Neighbouring sections joined into stretches; a loop needs exactly one. */
+function stretches(secs) {
+  const out = [];
+  for (const { start: s, end: e } of secs) {
+    if (out.length && s - out.at(-1).e < 0.05) out.at(-1).e = e; else out.push({ s, e });
+  }
+  return out;
+}
+const loopIs = (r) => !!player.loop && Math.abs(player.loop.a - r.s) < 0.05 && Math.abs(player.loop.b - r.e) < 0.05;
+const allSkipped = (secs) => secs.every((s) => skips.isSkipped(s.start, s.end));
+function openSecMenu(e, secs) {
   e.preventDefault();
-  menuSec = s;
-  const isLooped = !!player.loop && Math.abs(player.loop.a - s.start) < 0.05 && Math.abs(player.loop.b - s.end) < 0.05;
-  const isSkipped = skips.isSkipped(s.start, s.end);
-  secMenu.querySelector('[data-act="loop"]').textContent = isLooped ? `Unloop ${s.label}` : `Loop ${s.label}`;
-  secMenu.querySelector('[data-act="skip"]').textContent = isSkipped ? `Unskip ${s.label}` : `Skip ${s.label}`;
+  if (!secs.length) { closeSecMenu(); return; }
+  menuSecs = secs;
+  const runs = stretches(secs);
+  const what = secs.length === 1 ? secs[0].label : `${secs.length} parts`;
+  const loopBtn = secMenu.querySelector('[data-act="loop"]');
+  loopBtn.hidden = runs.length > 1;
+  loopBtn.textContent = `${loopIs(runs[0]) ? 'Unloop' : 'Loop'} ${what}`;
+  secMenu.querySelector('[data-act="skip"]').textContent = `${allSkipped(secs) ? 'Unskip' : 'Skip'} ${what}`;
   secMenu.hidden = false;
   const r = secMenu.getBoundingClientRect();
+  const top = Math.min(e.clientY, $('secband').getBoundingClientRect().top); // clear of the band, so the next Shift-click still reaches it
   secMenu.style.left = `${Math.max(8, Math.min(e.clientX, innerWidth - r.width - 8))}px`;
-  secMenu.style.top = `${Math.max(8, Math.min(e.clientY - r.height - 4, innerHeight - r.height - 8))}px`;
+  secMenu.style.top = `${Math.max(8, Math.min(top - r.height - 4, innerHeight - r.height - 8))}px`;
 }
 secMenu.addEventListener('click', (e) => {
   const act = e.target.closest('button')?.dataset.act;
-  const s = menuSec;
+  const secs = menuSecs;
   closeSecMenu();
-  if (!act || !s) return;
+  if (!act || !secs) return;
+  const runs = stretches(secs);
   if (act === 'loop') {
-    const isLooped = !!player.loop && Math.abs(player.loop.a - s.start) < 0.05 && Math.abs(player.loop.b - s.end) < 0.05;
-    player.setLoop(isLooped ? null : s.start, isLooped ? null : s.end);
+    const r = runs[0];
+    if (loopIs(r)) { player.setLoop(null, null); return; }
+    if (player.position < r.s || player.position >= r.e) player.seek(r.s);
+    player.setLoop(r.s, r.e);
   } else if (act === 'skip') {
-    skips.toggleRange(s.start, s.end);
+    skips.setSkipped(runs, !allSkipped(secs));
   }
 });
 document.addEventListener('click', (e) => { if (!secMenu.hidden && !e.target.closest('#sec-menu')) closeSecMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSecMenu(); });
 window.addEventListener('resize', closeSecMenu);
-document.addEventListener('scroll', () => { if (!secMenu.hidden) closeSecMenu(); }, true);
+// only the page itself: lyrics and tabs scroll on their own while the song plays
+document.addEventListener('scroll', (e) => { if (!secMenu.hidden && e.target === document) closeSecMenu(); }, true);
 // The box beside the lyrics is either Chords or Tabs; one proxy follows whichever is showing.
 const sidePane = () => (blocks.side() === 'tabs' && !$('tabview').hidden ? tabView.pane() : score.pane());
 const right = {
@@ -801,7 +819,7 @@ function showHome(inPlaylist = false) {
   $('home').hidden = false;
   $('home').classList.toggle('inpl', inPlaylist);
   document.title = 'Stems — split, mute, transpose';
-  loadLibrary().then(() => plview.load()).catch((e) => notice(e.message));
+  loadLibrary().then(() => plview.load()).then(() => plview.rerender()).catch((e) => notice(e.message));
 }
 
 // ── background playback: a song keeps playing when you leave the studio, with a mini player on the library ──
@@ -867,14 +885,19 @@ function flushSetup() {
   c.setup = now;
   c.saving = (c.saving || 0) + 1;
   api(`/api/library/${c.id}/setup`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c.shared), keepalive: true })
-    .then((s) => { if (c.saving === 1 && c.setup === now) takeSkips(c, s); })
+    .then((s) => {
+      if (c.saving === 1 && c.setup === now) takeSkips(c, s);
+      if (mine.skips) plview.load().then(() => plview.rerender()); // the playlist times count the skips
+    })
     .catch(() => { /* not shared this time */ }).finally(() => { c.saving--; });
 }
+/** The skips of a setup: the ones marked by hand, else the stretches without music. */
+const skipsOf = (setup) => setup.skips ?? setup.autoSkips ?? [];
 /** The setup as the server has it now: remembered, and its skips shown unless they are being changed here. */
 function takeSkips(c, setup) {
   c.shared = setup;
-  if (state.current !== c || setupTimer || JSON.stringify(setup.skips ?? []) === JSON.stringify(c.setup.skips)) return;
-  skips.adopt(setup.skips ?? []);
+  if (state.current !== c || setupTimer || JSON.stringify(skipsOf(setup)) === JSON.stringify(c.setup.skips)) return;
+  skips.adopt(skipsOf(setup));
   c.setup = { ...c.setup, skips: skips.ranges() };
 }
 /** Skips changed on another device reach the song that is open here: looked for when the window comes back and once a minute, never while playing. */
@@ -1007,7 +1030,7 @@ async function openStudio(id, model) {
     player.setChordKey(legacy ? player.semitones + setup.chordKey : setup.chordKey ?? 0);
   }
   score.tuning.set(setup.tuning ?? 'std');
-  skips.open(id, setup.skips);
+  skips.open(id, skipsOf(setup));
   state.current.setup = currentSetup();
   state.current.shared = setup;
   band.publish();
@@ -1640,14 +1663,14 @@ function renderStudioPlaylist() {
   const list = activeList(), c = state.current;
   if (!list) return;
   $('sn-pl-pop-title').textContent = list.name;
-  $('sn-pl-pop-count').textContent = `${list.items.length} song${list.items.length === 1 ? '' : 's'}`;
+  $('sn-pl-pop-count').textContent = [`${list.items.length} song${list.items.length === 1 ? '' : 's'}`, totalTime(list.items)].filter(Boolean).join(' · ');
   const ul = $('sn-pl-list');
   ul.replaceChildren(...list.items.map((item, idx) => {
     const active = c && item.id === c.id;
     const b = el('button', { type: 'button', className: active ? 'sn-pl-item active' : 'sn-pl-item' },
       el('span', { className: 'sn-pl-idx', textContent: String(idx + 1) }),
       el('span', { className: 'sn-pl-t', textContent: item.title || item.id }),
-      item.duration ? el('span', { className: 'sn-pl-dur muted', textContent: fmt(item.duration) }) : '');
+      item.duration ? el('span', { className: 'sn-pl-dur muted', textContent: fmt(playTime(item)) }) : '');
     b.addEventListener('click', () => { closeStudioPlaylist(); if (!active) openFrom(item.id, list.id); });
     return el('li', {}, b);
   }));

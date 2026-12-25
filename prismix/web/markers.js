@@ -30,7 +30,27 @@ export function createMarkers({ player, api, bars = () => [], isSkipped = () => 
   };
   const place = (node, box) => { Object.assign(node.style, box); return node; };
 
+  let picked = new Set(); // sections picked with Shift (a run) or Cmd/Ctrl (one by one), by index
+  let anchor = -1; // where a Shift run starts
+  function paintPicked() { [...$('secband').children].forEach((n, i) => n.classList.toggle('picked', picked.has(i))); }
+  function clearPicked() { picked = new Set(); anchor = -1; paintPicked(); }
+  const pickedSections = () => [...picked].sort((a, b) => a - b).map((i) => st.sections[i]);
+  /** Shift-click takes everything from the first picked section to this one; Cmd/Ctrl-click adds or removes just this one. */
+  function pick(e, i) {
+    if (e.shiftKey) {
+      if (anchor < 0) anchor = i;
+      const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)];
+      picked = new Set(Array.from({ length: b - a + 1 }, (_, k) => a + k));
+    } else {
+      if (!picked.delete(i)) picked.add(i);
+      anchor = i;
+    }
+    paintPicked();
+  }
+
   function draw() {
+    picked = new Set();
+    anchor = -1;
     const live = st && player.duration > 0;
     seekLayer.replaceChildren();
     laneLayer.replaceChildren();
@@ -51,11 +71,20 @@ export function createMarkers({ player, api, bars = () => [], isSkipped = () => 
       seekLayer.append(flag('lyrics', st.lyricsStart, 'Lyrics start'));
       laneLayer.append(flag('lyrics', st.lyricsStart, 'Lyrics start'));
     }
-    st.sections.forEach((s) => {
-      const btn = place(el('button', { type: 'button', className: 'sec', title: `${s.label} · ${fmt(s.start)} (right-click to loop or skip)` }, el('span')), span(s.start, s.end));
+    st.sections.forEach((s, i) => {
+      const btn = place(el('button', { type: 'button', className: 'sec', title: `${s.label} · ${fmt(s.start)} (right-click to loop or skip, Shift-click to pick several)` }, el('span')), span(s.start, s.end));
       btn.dataset.kind = s.kind;
-      btn.addEventListener('click', () => player.seek(s.start));
-      if (onSectionMenu) btn.addEventListener('contextmenu', (e) => onSectionMenu(e, s));
+      btn.addEventListener('mousedown', (e) => { if (e.shiftKey) e.preventDefault(); }); // no text selection
+      btn.addEventListener('click', (e) => {
+        if (!onSectionMenu || !(e.shiftKey || e.metaKey || e.ctrlKey)) { clearPicked(); player.seek(s.start); return; }
+        e.stopPropagation(); // the page closes the menu on any other click
+        pick(e, i);
+        onSectionMenu(e, pickedSections());
+      });
+      if (onSectionMenu) btn.addEventListener('contextmenu', (e) => {
+        if (!picked.has(i)) clearPicked();
+        onSectionMenu(e, picked.size ? pickedSections() : [s]);
+      });
       band.append(btn);
     });
     paintSkips();
@@ -145,5 +174,5 @@ export function createMarkers({ player, api, bars = () => [], isSkipped = () => 
     decorate();
     document.dispatchEvent(new CustomEvent('markers:change', { detail: null }));
   }
-  return { open, close, frame, state: () => st };
+  return { open, close, frame, clearPicked, state: () => st };
 }

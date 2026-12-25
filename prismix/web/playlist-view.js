@@ -1,7 +1,7 @@
 // Saved playlists on the home page: a row of playlist cards, a playlist page with its tracks,
 // and the "add to playlist" picker used from library cards.
 
-import { instrumentMarks } from './instruments.js';
+import { cloudIcon } from './cloud.js';
 import { coverFromFile, paintCover, paintPlaylistCover } from './cover.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -11,6 +11,17 @@ const el = (tag, props = {}, ...kids) => {
 };
 const JSON_POST = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+/** How long a playlist song plays: its length without the skipped stretches (`cut` seconds, counted by the server). */
+export const playTime = (it) => Math.max(0, (it.duration || 0) - (it.cut || 0));
+/** The songs' times added up, "1:02:45"; "+" when some song's length is unknown, '' when all are. */
+export function totalTime(items) {
+  const s = Math.round(items.reduce((sum, it) => sum + playTime(it), 0));
+  if (!s) return '';
+  const h = Math.floor(s / 3600);
+  const clock = h ? `${h}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : fmt(s);
+  return clock + (items.some((it) => !it.duration) ? '+' : '');
+}
+const summary = (items) => [`${items.length} song${items.length === 1 ? '' : 's'}`, totalTime(items)].filter(Boolean).join(' · ');
 const SONG = 'application/x-prismix-song';
 const itemOf = (s) => ({ id: s.id, title: s.title, channel: s.channel, duration: s.duration });
 const art = (img, id, eager = false) => paintCover(img, id, { eager });
@@ -22,9 +33,9 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
   let sync = ''; // how the cloud sync of playlists went: synced, unsupported, offline, off
 
   const SYNC = {
-    synced: ['☁ In the band cloud', 'Saved in the band cloud: your phone and other devices see this playlist.'],
-    unsupported: ['☁ Songs in the cloud', 'All songs are in the band cloud, but the cloud server cannot store playlists yet, so the list itself stays on this computer until the server is updated.'],
-    offline: ['☁ Cloud not answering', 'The band cloud did not answer; the playlist will sync when it does.'],
+    synced: ['In the band cloud', 'Saved in the band cloud: your phone and other devices see this playlist.'],
+    unsupported: ['Songs in the cloud', 'All songs are in the band cloud, but the cloud server cannot store playlists yet, so the list itself stays on this computer until the server is updated.'],
+    offline: ['Cloud not answering', 'The band cloud did not answer; the playlist will sync when it does.'],
   };
   const busy = new Set(); // playlists whose songs are going up right now
   const missing = (p) => p.items.filter((i) => !cloudHas?.(i.id));
@@ -42,21 +53,26 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     } finally { busy.delete(p.id); renderCards(); if (current === p.id) paintCloud(p); }
   }
 
+  const chip = (cls, icon, text, props = {}) => {
+    const n = el('span', { className: cls, innerHTML: cloudIcon(icon), ...props });
+    n.append(text);
+    return n;
+  };
   /** The cloud chip of one playlist: an upload button while songs are missing from the cloud, else where its list stands. */
   const cloudChip = (p) => {
     if (!cloudOn?.()) return '';
     const up = uploadable(p);
     const gone = missing(p).length;
-    if (busy.has(p.id)) return el('span', { className: 'pl-sync', textContent: '☁ Uploading…' });
+    if (busy.has(p.id)) return chip('pl-sync busy', 'up', 'Uploading…');
     if (up.length) {
-      const b = el('span', { className: 'pl-up', role: 'button', tabIndex: 0, textContent: `☁↑ Upload ${up.length}`, title: `Upload the ${up.length} song${up.length > 1 ? 's' : ''} that are not in the band cloud yet` });
+      const b = chip('pl-up', 'up', `Upload ${up.length}`, { role: 'button', tabIndex: 0, title: `Upload the ${up.length} song${up.length > 1 ? 's' : ''} that are not in the band cloud yet` });
       const go = (e) => { e.stopPropagation(); e.preventDefault(); upload(p); };
       b.addEventListener('click', go);
       b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
       return b;
     }
-    if (gone) return el('span', { className: 'pl-sync offline', textContent: `☁ ${gone} not split yet`, title: 'Split these songs first; then they can go to the band cloud.' });
-    return SYNC[sync] ? el('span', { className: `pl-sync ${sync}`, textContent: SYNC[sync][0], title: SYNC[sync][1] }) : '';
+    if (gone) return chip('pl-sync', '', `${gone} not split yet`, { title: 'Split these songs first; then they can go to the band cloud.' });
+    return SYNC[sync] ? chip(`pl-sync ${sync}`, sync === 'offline' ? 'off' : 'check', SYNC[sync][0], { title: SYNC[sync][1] }) : '';
   };
   let downloading = null;
   const download = $('pp-download');
@@ -112,7 +128,7 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
       const first = p.items[0];
       const card = el('button', { type: 'button', className: 'plcard', title: p.name },
         first || p.cover ? paintPlaylistCover(el('img', { alt: '' }), p, { eager: true }) : el('div', { className: 'pl-ph' }),
-        el('b', { textContent: p.name }), el('small', { className: 'muted', textContent: `${p.items.length} song${p.items.length === 1 ? '' : 's'}` }), ...[cloudChip(p)].filter(Boolean));
+        el('b', { textContent: p.name }), el('small', { className: 'muted', textContent: summary(p.items) }), ...[cloudChip(p)].filter(Boolean));
       card.addEventListener('click', () => { location.hash = `#/p/${p.id}`; });
       card.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes(SONG)) { e.preventDefault(); card.classList.add('drop'); } });
       card.addEventListener('dragleave', () => card.classList.remove('drop'));
@@ -143,7 +159,7 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
     cv.hidden = !(p.cover || p.items[0]);
     if (!cv.hidden) paintPlaylistCover(cv, p, { eager: true });
     $('pp-cover-clear').hidden = !p.cover;
-    $('pp-count').textContent = `${p.items.length} song${p.items.length === 1 ? '' : 's'}`;
+    $('pp-count').textContent = summary(p.items);
     paintCloud(p);
     const rows = $('pp-list');
     rows.replaceChildren(...p.items.map((it, n) => {
@@ -153,10 +169,8 @@ export function createPlaylistView({ api, library, open, notice, quality, cloudM
         el('span', { className: 'pp-n', textContent: String(n + 1) }),
         art(el('img', { alt: '', draggable: false }), it.id, n < 10),
         el('span', { className: 'pl-meta' }, el('b', { textContent: it.title || it.id }),
-          el('small', { className: 'muted', textContent: [it.channel, it.duration ? fmt(it.duration) : ''].filter(Boolean).join(' · ') })),
+          el('small', { className: 'muted', title: it.cut ? `${fmt(it.duration)} without the skips` : '', textContent: [it.channel, it.duration ? fmt(playTime(it)) : ''].filter(Boolean).join(' · ') })),
         el('span', { className: 'pl-tag', textContent: '' }));
-      const marks = instrumentMarks(lib(it.id)?.tabs);
-      if (marks) go.querySelector('.pl-meta').after(marks);
       go.addEventListener('click', () => open(it.id, id));
       const rm = el('button', { type: 'button', className: 'icon-btn', ariaLabel: 'Remove from playlist', title: 'Remove from playlist', textContent: '×' });
       rm.addEventListener('click', async () => {

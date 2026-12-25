@@ -284,8 +284,11 @@ button:active, .lib li:active, [role=tab]:active, [role=radio]:active { filter: 
 .tab { --row: 1.15rem; padding: .5rem 0 40dvh; }
 .tab-src { margin: 0 0 .6rem; font-size: .72rem; color: var(--ink-2); }
 .tab-src a { color: var(--accent); }
-.sync-chip { display: inline-flex; align-items: center; margin-left: .35rem; padding: 0 .5rem; border-radius: 999px; font-size: .68rem; font-weight: 600; white-space: nowrap; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); border: 1px solid color-mix(in oklab, var(--accent) 35%, transparent); }
-#tab-variant button.synced, #tab-part button.synced { box-shadow: inset 0 -2px 0 var(--accent); }
+.sync-chip { display: inline-flex; align-items: center; margin-left: .35rem; padding: 0 .5rem; border-radius: 999px; font-size: .68rem; font-weight: 600; white-space: nowrap; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); }
+#tab-variant button.synced, #tab-part button.synced { box-shadow: inset 0 -2px 0 var(--ok); }
+#tab-part button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+#tab-part svg { width: 1.05rem; height: 1.05rem; flex: none; }
+@media (max-width: 600px) { #tab-part button { flex-direction: column; gap: 1px; padding: .3rem .5rem; font-size: .8rem; } }
 .trow { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: .35rem; margin-top: .6rem; }
 .tab .bar { display: block; min-height: 0; padding: 1.1rem .45rem .35rem; }
 .tab.with-chords .bar { padding-top: 2.5rem; }

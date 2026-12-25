@@ -827,11 +827,20 @@ def create_app() -> FastAPI:
     def list_library():
         return library.list_library()
 
+    def with_default_skips(video_id: str, setup: dict) -> dict:
+        """The setup for a player: a song without skips of its own also gets `autoSkips`, the stretches without music."""
+        if "skips" in setup or not (auto := markers.default_skips(video_id)):
+            return setup
+        return {**setup, "autoSkips": auto}
+
     @app.get("/api/library/{video_id}/setup")
     def get_setup(video_id: str):
         try:
             pulled = cloud.pull_setup(video_id)
-            return pulled if pulled is not None else library.read_setup(video_id)
+            setup = pulled if pulled is not None else library.read_setup(video_id)
+            if "skips" not in setup and library.read_info(video_id):
+                markers.get(video_id)  # the default skips come from these
+            return with_default_skips(video_id, setup)
         except ValueError:
             raise HTTPException(404, "Not found") from None
 
@@ -845,7 +854,7 @@ def create_app() -> FastAPI:
         except ValueError:
             raise HTTPException(404, "Not found") from None
         await asyncio.to_thread(cloud.push_setup, video_id, setup)
-        return library.read_setup(video_id)  # with what other devices changed meanwhile
+        return with_default_skips(video_id, library.read_setup(video_id))  # with what other devices changed meanwhile
 
     @app.get("/api/library/{video_id}/{model}")
     def get_track(video_id: str, model: str):
@@ -976,10 +985,17 @@ def create_app() -> FastAPI:
             raise ValueError("That does not look like a YouTube, Spotify or Soundslice playlist link")
         return pipeline.playlist(full)
 
+    def with_cuts(pl: dict) -> dict:
+        """The playlist with `cut` on each song whose skips shorten it, in seconds. Not stored: it follows the song's skips."""
+        return {**pl, "items": [{**i, "cut": cut} if (cut := markers.skipped_seconds(i["id"])) else i for i in pl["items"]]}
+
     @app.get("/api/playlists")
     def playlists_list(bg: BackgroundTasks):
         bg.add_task(cloud.sync_playlists_throttled)  # changes made on a phone show up on the next load
-        return playlists.list_all()
+        lists = playlists.list_all()
+        ids = list(dict.fromkeys(i["id"] for p in lists for i in p["items"]))
+        bg.add_task(markers.fill, ids)
+        return [with_cuts(p) for p in lists]
 
     @app.post("/api/playlists")
     def playlists_create(req: PlaylistCreate, bg: BackgroundTasks):
@@ -1045,7 +1061,7 @@ def create_app() -> FastAPI:
         if not pl:
             raise HTTPException(404, "Not found")
         bg.add_task(cloud.sync_playlists_quiet)
-        return pl
+        return with_cuts(pl)
 
     @app.post("/api/playlists/{pid}/items")
     def playlists_add(pid: str, items: list[PlaylistItem], bg: BackgroundTasks):
@@ -1053,7 +1069,7 @@ def create_app() -> FastAPI:
         if not pl:
             raise HTTPException(404, "Not found")
         bg.add_task(cloud.sync_playlists_quiet)
-        return pl
+        return with_cuts(pl)
 
     @app.delete("/api/playlists/{pid}/items/{vid}")
     def playlists_remove(pid: str, vid: str, bg: BackgroundTasks):
@@ -1061,7 +1077,7 @@ def create_app() -> FastAPI:
         if not pl:
             raise HTTPException(404, "Not found")
         bg.add_task(cloud.sync_playlists_quiet)
-        return pl
+        return with_cuts(pl)
 
     @app.delete("/api/playlists/{pid}")
     def playlists_delete(pid: str, bg: BackgroundTasks):

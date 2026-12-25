@@ -528,8 +528,9 @@ kbd { font: 12px var(--font); background: var(--surface-2); border: 1px solid va
 .capo-pick select { max-width: 100%; }
 .tab-src { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; font-size: 13px; }
 .tab-src a { color: var(--accent); }
-.sync-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); border: 1px solid color-mix(in oklab, var(--accent) 35%, transparent); }
-#tab-part .btn.synced::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; vertical-align: middle; background: var(--accent); }
+.sync-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); }
+#tab-part .btn.synced::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; vertical-align: middle; background: var(--ok); }
+#tab-part .btn svg { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
 .tab-src input[type=url] { min-width: 240px; }
 .tab-legend { display: inline-flex; gap: 10px; }
 .tab-legend i { font-style: normal; }
@@ -665,6 +666,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .sec[data-kind=verse] { background: rgba(125,211,252,.16); color: var(--sec-verse); }
 .sec[data-kind=bridge] { background: rgba(244,114,182,.2); color: var(--sec-bridge); }
 .sec[data-kind=intro], .sec[data-kind=outro], .sec[data-kind=inst] { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--sec-quiet); }
+.sec.picked { outline: 2px solid var(--text); outline-offset: -2px; opacity: 1; z-index: 1; }
 .sec.cur { box-shadow: inset 0 0 0 1px currentColor; font-weight: 800; }
 .sec.skipped { background: color-mix(in srgb, var(--text) 6%, transparent) !important; color: var(--muted) !important; opacity: .45; text-decoration: line-through; }
 .cell.pre { opacity: .7; }
@@ -1041,7 +1043,7 @@ dialog[open]::backdrop { opacity: 1; }
 #tab-part .btn.plays:not([aria-pressed=true]) { color: var(--accent); }
 #tab-part .btn.plays::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
 
-/* Band cloud: not uploaded → an Upload button that is always there; in the cloud → a white cloud that shows on hover */
+/* Band cloud: not uploaded → an Upload button that is always there; in the cloud → a green checked cloud that shows on hover */
 .card .pub, .pp-row .pub {
   min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px; border: 0; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text);
   box-shadow: 0 0 0 1px var(--line-strong), 0 1px 6px rgb(0 0 0 / .35);
@@ -1052,11 +1054,12 @@ dialog[open]::backdrop { opacity: 1; }
 .pp-row .pub { flex: none; background: transparent; box-shadow: none; color: var(--text); }
 .card .pub.on, .pp-row .pub.on { opacity: 0; cursor: default; }
 .card:hover .pub.on, .pp-row:hover .pub.on, .pub.on:focus-visible { opacity: 1; }
-.pub.up:hover, .pub.get:hover, .pub:disabled { background: var(--accent); color: #fff; }
-.card .pub.on { color: var(--text); }
+.pub.up:hover, .pub.get:hover { background: var(--text); color: var(--bg); }
+.pub:disabled { background: var(--surface-2); color: var(--text); font-variant-numeric: tabular-nums; }
+.card .pub.on { color: var(--ok); }
 .pp-row .pub.up, .pp-row .pub.get { color: var(--muted); }
-.pp-row .pub.up:hover, .pp-row .pub.get:hover { color: #fff; }
-.pp-row .pub.on { color: var(--text); }
+.pp-row .pub.up:hover, .pp-row .pub.get:hover { color: var(--bg); }
+.pp-row .pub.on { color: var(--ok); }
 @media (hover: none) { .card .pub.on, .pp-row .pub.on { opacity: 1; } }
 .sync-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 
@@ -1272,7 +1275,6 @@ body:has(#tabview:not([hidden], .off, .out)) #ahead { display: none !important; 
 .instr { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .instr i { display: inline-grid; place-items: center; line-height: 0; }
 .card .badges .instr { margin-left: auto; }
-.pp-go .instr { flex: none; margin-left: 12px; }
 
 /* Update in progress: a small card in the corner, so the app stays usable while files are being swapped */
 .upd-dlg { position: fixed; inset: auto 16px 16px auto; margin: 0; z-index: 70; width: min(300px, calc(100vw - 2rem)); padding: 12px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 14px 36px #0006; }
@@ -1347,12 +1349,20 @@ img.cv.none { opacity: 0; }
   .topbar .omni .btn { height: 36px; padding: 0 12px; }
 }
 
-.pl-sync { font-size: 11px; color: var(--muted); }
-.pl-sync.synced { color: var(--accent); }
-.pl-sync.unsupported, .pl-sync.offline { color: #e0a14a; }
+/* Cloud state never takes the accent (it follows the song's cover): grey says where things are, green that they are safe, amber that something is off */
+.pl-sync { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+.cloud-ico { flex: none; }
+#pp-cloud > * { margin-left: 8px; vertical-align: middle; }
+.pl-sync .cloud-ico, .pl-up .cloud-ico { width: 14px; height: 14px; }
+.pl-sync.synced .cloud-ico { color: var(--ok); }
+.pl-sync.unsupported .cloud-ico, .pl-sync.offline { color: oklch(0.72 0.13 75); }
+.pl-sync.busy { color: var(--text); }
+.pl-sync.busy .cloud-ico { animation: cloud-busy 1.2s ease-in-out infinite alternate; }
+@keyframes cloud-busy { from { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pl-sync.busy .cloud-ico { animation: none; } }
 
 .pl-up { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
-.pl-up:hover { border-color: var(--accent); color: var(--accent); }
+.pl-up:hover { border-color: var(--text); background: var(--surface-2); }
 .pl-up:disabled { opacity: .6; cursor: default; }
 .q-all { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 
@@ -1425,7 +1435,7 @@ canvas.roll { display: block; cursor: crosshair; }
 #studio .score-head { gap: 8px; margin-bottom: 4px; }
 #studio .chips { margin-bottom: 4px; }
 #studio .mixer { margin-top: 0; }
-.pl-tag.cloud { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+.pl-tag.cloud { color: var(--muted); }
 
 /* metronome */
 .metro { position: relative; }
@@ -1570,7 +1580,7 @@ label.set-row.tgl input:focus-visible + i { outline: 2px solid var(--accent); ou
 
 /* Right-click menu for a song on the main page: open, add to a playlist, remove */
 .song-menu { position: fixed; z-index: 90; min-width: 190px; padding: 4px; display: grid; gap: 2px; background: var(--glass, var(--surface)); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 14px 36px rgba(0, 0, 0, .38); }
-.song-menu[hidden] { display: none; }
+.song-menu[hidden], .song-menu button[hidden] { display: none; }
 .song-menu button { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .song-menu button:hover, .song-menu button:focus-visible { background: var(--surface-2); }
 .song-menu button[data-act="remove"] { color: oklch(0.62 0.18 25); }

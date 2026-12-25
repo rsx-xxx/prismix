@@ -1,4 +1,8 @@
 // The band cloud on the desktop: sign in with an invite link, publish processed songs, and download the band's songs into the library.
+const CLOUD_MARK = { up: 'M12 16v-5m0 0-2 2m2-2 2 2', down: 'M12 10.500v5m0 0-2-2m2 2 2-2', check: 'm9.5 13.500 1.800 1.800 3.400-3.600', off: 'm10 11.500 4 4m0-4-4 4' };
+/** The one cloud symbol used wherever cloud state shows: plain, or with an arrow (up, down), a check or a cross (off) in it. */
+export const cloudIcon = (mark = '') => `<svg class="cloud-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.500 4.500 0 0 1-.6-8.960A6 6 0 0 1 18 8.500a4.750 4.750 0 0 1-.5 9.500Z"/>${CLOUD_MARK[mark] ? `<path d="${CLOUD_MARK[mark]}"/>` : ''}</svg>`;
+
 /** True when pasted text is a band cloud invite link or 8-character join code, not a local rehearsal host. */
 export function isCloudInput(text) {
   const v = (text || '').trim();
@@ -36,7 +40,6 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
 
   const logoUrl = () => (state.band.logo ? `/${state.band.logo}` : '');
   const inCloud = new Set();
-  const ICON_CLOUD = (arrow, filled) => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.75 4.75 0 0 1-.5 9.5Z" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${arrow === 'up' ? `<path d="M12 16v-5m0 0-2 2m2-2 2 2" fill="none" stroke="${filled ? 'var(--bg, #000)' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : arrow === 'down' ? '<path d="M12 10v5m0 0-2-2m2 2 2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' : ''}</svg>`;
 
   // Older uploads may lack cover.jpg: fall back to the YouTube thumbnail instead of a blank box.
   function cover(s) {
@@ -70,7 +73,7 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     $('cloud-list').replaceChildren(...only.map((s) => {
       const play = el('button', { className: 'btn small ghost', type: 'button', textContent: state.playing === s.id ? 'Pause' : 'Listen' });
       play.addEventListener('click', () => toggle(s));
-      const get = el('button', { className: 'btn small', type: 'button', innerHTML: ICON_CLOUD('down'), title: 'Download into your library', ariaLabel: 'Download into your library' });
+      const get = el('button', { className: 'btn small', type: 'button', innerHTML: cloudIcon('down'), title: 'Download into your library', ariaLabel: 'Download into your library' });
       get.addEventListener('click', () => download(s, get));
       const del = el('button', { className: 'btn small ghost danger', type: 'button', textContent: '✕', title: 'Delete from the cloud', ariaLabel: 'Delete from the cloud' });
       del.addEventListener('click', () => remove(s));
@@ -96,7 +99,7 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     if (!same) render();
   }
   // The cloud button of one song, by where it lives: on this computer only → Upload (always visible);
-  // on both → a white filled cloud (shown on hover); in the cloud only (a playlist entry) → Download.
+  // on both → a green checked cloud (shown on hover); in the cloud only (a playlist entry) → Download.
   function mark(id) {
     if (!state.signedIn) return null;
     const local = lookup?.(id);
@@ -104,7 +107,7 @@ export function createCloud({ $, el, api, notice, fmt, onChange, onDownloaded, o
     if (!local && !has) return null;
     const song = state.songs.find((x) => x.id === id);
     const kind = !local ? 'get' : has ? 'on' : 'up';
-    const b = el('button', { className: `pub ${kind}`, type: 'button', innerHTML: ICON_CLOUD(kind === 'up' ? 'up' : kind === 'get' ? 'down' : '', kind === 'on') });
+    const b = el('button', { className: `pub ${kind}`, type: 'button', innerHTML: cloudIcon(kind === 'up' ? 'up' : kind === 'get' ? 'down' : 'check') });
     const qn = local?.item?.quality?.[local.model];
     const qs = qn === 'max' ? ' (Max quality stems)' : qn ? ` (stems at ${qn} quality, not Max)` : '';
     b.title = b.ariaLabel = kind === 'on' ? `In ${state.band.name}, click to delete it from there` : kind === 'up' ? `Upload to ${state.band.name}${qs}` : 'Download into your library';

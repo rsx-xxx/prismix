@@ -215,6 +215,21 @@ def test_setup_changes_from_two_devices_are_joined(tmp_path, monkeypatch):
     assert fake.committed["setup"]["skips"] == library.read_setup(VID)["skips"] == skips
 
 
+def test_skip_nothing_survives_a_cloud_that_drops_empty_lists(tmp_path, monkeypatch):
+    seed_song(tmp_path, monkeypatch)
+    fake = FakeCloud()
+    cloud.publish(cloud_for(fake), VID, "htdemucs_ft")
+    monkeypatch.setattr(cloud, "current", lambda: cloud_for(fake))
+    library.write_setup(VID, {"semitones": 1, "skips": []})
+    assert cloud.push_setup(VID, {"semitones": 1, "skips": []})
+    fake.committed["setup"].pop("skips", None)  # what an older server stores
+    cloud.pull_setup(VID)
+    assert library.read_setup(VID) == {"semitones": 1, "skips": []}
+    library.write_setup(VID, {"semitones": 3, "skips": []})
+    assert cloud.push_setup(VID, {"semitones": 3, "skips": []})
+    assert library.read_setup(VID) == {"semitones": 3, "skips": []}
+
+
 def test_a_setup_never_synced_here_does_not_wipe_the_shared_skips(tmp_path, monkeypatch):
     seed_song(tmp_path, monkeypatch)
     fake = FakeCloud()

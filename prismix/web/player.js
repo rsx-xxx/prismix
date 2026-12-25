@@ -3,7 +3,7 @@
 // Stretch node per stem (WASM phase-vocoder with formant handling) takes over so the two move independently without
 // the "robot" artefacts of naive resampling. Its copy of the audio is only made while it is needed.
 import SignalsmithStretch from './vendor/SignalsmithStretch.mjs';
-import { normalizeSkips, skipRangeAt } from './skips.js';
+import { normalizeSkips, skipRangeAt, songStart } from './skips.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -296,6 +296,8 @@ export class StemPlayer extends EventTarget {
     if (this._needsStretch) await this._prepStretch().catch(() => this._stretchFailed());
     if (!(await this._wake()) || ctx !== this.ctx || this.playing) return this._emit('blocked'); // never claim to play while silent
     if (this._anchor.pos >= this.duration - 0.05) this._anchor.pos = this.loop?.a ?? 0;
+    if (at == null && !this.loop) this._anchor.pos = skipRangeAt(this.skips, this._anchor.pos)?.e ?? this._anchor.pos; // not a blip of the skipped part first
+    if (this._anchor.pos >= this.duration - 0.05) this._anchor.pos = songStart(this.skips); // it was cued in a skipped ending
     const stretch = this._needsStretch && this._stretchOk;
     let t = ctx.currentTime + (stretch ? this._latency : 0.05);
     let pos = this._anchor.pos;
@@ -486,8 +488,10 @@ export class StemPlayer extends EventTarget {
     if (this.playing) {
       const pos = this.position;
       const hit = this.skips.length ? skipRangeAt(this.skips, pos) : null;
-      if (hit) this.seek(hit.e); // jump over the marked stretch; the duck keeps it click-free
-      else if (!this.loop && pos >= this.duration - 0.03) {
+      const lp = this.loop;
+      if (hit && !(lp && hit.s <= lp.a && hit.e >= lp.b)) { // a loop set on a skipped part plays it: that is what was asked for
+        this.seek(lp && pos >= lp.a && hit.e >= lp.b ? lp.a : hit.e); // jump over the marked stretch; the duck keeps it click-free
+      } else if (!this.loop && pos >= this.duration - 0.03) {
         this.pause();
         this._anchor = { pos: 0, t: this.ctx.currentTime };
         this._emit('ended');

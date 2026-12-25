@@ -9,6 +9,9 @@ const KINDS = {
   other: ['Other tab', S('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>')],
 };
 
+/** One instrument's glyph, for the button that opens its tab; '' for a kind without one. */
+export const instrumentIcon = (kind) => KINDS[kind]?.[1] ?? '';
+
 /** A row of instrument glyphs for the kinds in `kinds`; null when the song has no tabs. */
 export function instrumentMarks(kinds) {
   const list = (kinds || []).filter((k) => KINDS[k]);

@@ -158,8 +158,8 @@ def clean_setup(raw: object) -> dict:
     t = raw.get("tuning")
     if isinstance(t, str) and re.fullmatch(r"[a-z0-9:,]{1,40}", t):
         out["tuning"] = t
-    if skips := clean_skips(raw.get("skips")):
-        out["skips"] = skips
+    if isinstance(raw.get("skips"), list):  # an empty list is kept: it says "skip nothing", no list means the default skips
+        out["skips"] = clean_skips(raw["skips"])
     return out
 
 

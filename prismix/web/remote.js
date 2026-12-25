@@ -16,6 +16,8 @@ import { createNotation } from './notation.js';
 import { scoreLayout, paintScore, segmentsOf, partFifths } from './studio-staff.js';
 import { createTuner } from './tuner.js';
 import { createMetronome } from './metronome.js';
+import { instrumentIcon } from './instruments.js';
+import { playTime, totalTime } from './playlist-view.js';
 
 const $ = (id) => document.getElementById(id);
 const touchLocked = touchLock($('touch-lock'));
@@ -358,7 +360,7 @@ async function loadTrack(id, model) {
       buildChords(t);
     }
     S.track = t;
-    getJson(`/api/library/${id}/setup`).then((s) => { t.skips = s?.skips ?? []; applySkips(); }).catch(() => { /* no setup: the whole song plays */ });
+    getJson(`/api/library/${id}/setup`).then((s) => { t.skips = s?.skips ?? s?.autoSkips ?? []; applySkips(); }).catch(() => { /* no setup: the whole song plays */ });
     metro.setStructure(t.structure);
     stickers.load();
     $('title').textContent = meta.title;
@@ -454,6 +456,7 @@ function paintParts() {
   };
   $('tab-part').replaceChildren(...kinds.map((k) => {
     const b = mk(cap(k), { kind: k }, k === kind);
+    b.insertAdjacentHTML('afterbegin', instrumentIcon(k));
     b.classList.toggle('synced', Object.values(tab.tracks).some((p) => p.kind === k && syncedPart(p)));
     return b;
   }));
@@ -1306,7 +1309,7 @@ $('with-chords').onchange = (e) => {
 $('tab-capo').checked = !!store.tabCapo;
 $('tab-capo').onchange = (e) => { store.tabCapo = e.target.checked; save(); last.semis = null; };
 $('tab-part').onclick = (e) => {
-  const k = e.target.dataset?.kind, tab = S.track?.tab;
+  const k = e.target.closest?.('button')?.dataset.kind, tab = S.track?.tab;
   if (!k || !tab || tab.tracks[S.part]?.kind === k) return;
   const last = store['part:' + k];
   pickPart(tab.tracks[last]?.kind === k ? last : firstOf(tab, k));
@@ -1809,7 +1812,7 @@ function paintPlaylists() {
         const img = p.cover ? el('img', { className: 'cover', alt: '', src: p.cover, onerror: (e) => { e.target.removeAttribute('src'); } })
           : p.items[0] ? coverImg(p.items[0].id, true) : el('img', { className: 'cover none', alt: '' });
         const li = el('li', { className: S.pl?.id === p.id ? 'on' : '' }, img,
-          el('span', { className: 'meta' }, el('b', { textContent: p.name }), el('small', { textContent: `${p.items.length} songs` })));
+          el('span', { className: 'meta' }, el('b', { textContent: p.name }), el('small', { textContent: [`${p.items.length} songs`, totalTime(p.items)].filter(Boolean).join(' · ') })));
         li.onclick = () => { plView = p.id; plAdding = false; paintPlaylists(); };
         return li;
       }))] : [el('p', { className: 'note', textContent: 'No playlists yet. Name one above.' })]));
@@ -1845,7 +1848,7 @@ function paintPlaylists() {
       const img = coverImg(it.id, n < 12);
       const li = el('li', { className: `${S.track?.id === it.id ? 'on' : ''}${model ? '' : ' wait'}` }, img,
         el('span', { className: 'meta' }, el('b', { textContent: `${n + 1}. ${it.title || it.id}` }),
-          el('small', { textContent: model ? `${it.channel || ''}${it.channel ? ' · ' : ''}${fmt(it.duration)}` : 'Not ready on the host yet' })));
+          el('small', { textContent: model ? `${it.channel || ''}${it.channel ? ' · ' : ''}${fmt(playTime(it))}` : 'Not ready on the host yet' })));
       if (model) li.onclick = () => playSong(it.id, model, pl);
       li.append(...[keepBtn(it.id, model)].filter(Boolean));
       return li;

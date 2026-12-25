@@ -104,7 +104,7 @@ const ctx = {{currentTime: 0, state: 'running',
   createOscillator: () => ({{frequency:param, connect(){{}}, start(t){{clicks.push(t)}}, stop(){{}}, disconnect(){{}}}}),
   createGain: () => ({{gain:param, connect(to){{wired.add(to)}}}})}};
 const player = Object.assign(new EventTarget(), {{ctx, master:'master', out:'out', duration:60, position:0, tempo:1, playing:false,
-  async play(opts){{this.playing=true; starts.push(opts?.at ?? null)}}, pause(){{this.playing=false}}}});
+  async play(opts){{this.playing=true; starts.push(opts?.at ?? null)}}, pause(){{this.playing=false}}, seek(t){{this.position=t}}}});
 const m = createMetronome({{ui:false, player}});
 for (const pos of [0, 8, 60]) {{
   player.position=pos;
@@ -122,3 +122,25 @@ console.log(JSON.stringify({{starts, clicks, wired:[...wired]}}));
     assert len(got["clicks"]) == 11
     assert got["clicks"][:4] == pytest.approx([0.15, 0.65, 1.15, 1.65])
     assert got["wired"] == ["out"]  # past the song's volume knob
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_scrubbed_back_to_about_the_start_counts_in_from_where_the_song_begins():
+    got = run(f"""
+const {{createMetronome}} = await import({str(WEB / 'metronome.js')!r});
+globalThis.cancelAnimationFrame = () => {{}};
+const param = {{setValueAtTime(){{}}, exponentialRampToValueAtTime(){{}}}};
+const ctx = {{currentTime: 0, state: 'running',
+  createOscillator: () => ({{frequency:param, connect(){{}}, start(){{}}, stop(){{}}, disconnect(){{}}}}),
+  createGain: () => ({{gain:param, connect(){{}}}})}};
+const starts = [];
+const player = Object.assign(new EventTarget(), {{ctx, out:'out', duration:60, position:0, tempo:1, playing:false, skips:[], loop:null,
+  async play(opts){{this.playing=true; starts.push([this.position, opts?.at != null])}}, pause(){{this.playing=false}}, seek(t){{this.position=t}}}});
+const m = createMetronome({{ui:false, player}});
+const go = async (pos, skips = [], loop = null) => {{ Object.assign(player, {{position:pos, skips, loop}}); await m.play(); m.cancelCountIn(); player.pause(); }};
+const opening = [{{s:0, e:12}}];
+await go(0.6); await go(3); await go(0, opening); await go(12.4, opening); await go(20, opening); await go(60, opening);
+await go(20.3, [], {{a:20, b:30}});
+console.log(JSON.stringify(starts));
+""")
+    assert got == [[0, True], [3, False], [12, True], [12, True], [20, False], [12, True], [20.3, False]]

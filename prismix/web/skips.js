@@ -64,6 +64,12 @@ export function editedDuration(ranges, duration) {
   return Math.max(0, duration - totalCut(ranges));
 }
 
+/** Where playback of the whole song begins: 0:00, or the end of the skipped stretch the song opens with. */
+export function songStart(ranges) {
+  const first = ranges?.[0];
+  return first && first.s <= 0.05 ? first.e : 0;
+}
+
 const EDGE = 0.3; // a bar line this close to the start or the end of the song is that start or end
 
 /** Every place a skip may begin or end: the bar lines, plus the two ends of the song. Empty when the song has no bars yet. */
@@ -166,7 +172,7 @@ export function createSkips({ player, bars = () => [], onChange = () => {} }) {
         const done = drag;
         drag = null;
         if (ev.type === 'pointercancel') { draw(); return; }
-        if (!done) { if (part === 'all') player.seek(at(ev)); return; } // a plain click on the block still seeks
+        if (!done) { player.seek(at(ev)); return; } // a plain click still seeks, on a border too: one sits right at 0:00 when the opening is skipped
         // the song or its skips may have changed under the drag (another song opened, a sync)
         if (player.skips[idx]?.s !== base.s || player.skips[idx]?.e !== base.e) { draw(); return; }
         setRanges(player.skips.map((r, k) => (k === idx ? { s: done.s, e: done.e } : r)));
@@ -244,7 +250,7 @@ export function createSkips({ player, bars = () => [], onChange = () => {} }) {
     }));
     const cut = totalCut(ranges);
     $('skip-note').textContent = !ranges.length
-      ? 'Right-click any section above the seek bar to skip or loop it, or Shift-drag on the seek bar.'
+      ? 'Right-click a section above the seek bar to skip or loop it (Shift-click picks several), or Shift-drag on the seek bar.'
       : `Skips cut ${fmt(cut)} — the clock shows ${fmt(editedDuration(ranges, player.duration))} of ${fmt(player.duration)}. Drag a block or its borders on the seek bar, or edit times above. Borders stay on bar lines.`;
   }
 
@@ -307,22 +313,18 @@ export function createSkips({ player, bars = () => [], onChange = () => {} }) {
       const covers = (a) => player.skips.some((r) => r.s <= a.s + 0.05 && r.e >= a.e - 0.05);
       return covers({ s, e }) || covers(snap({ s, e }));
     },
-    /** Toggle skipping `[s, e]`: remove any skip covering it (splitting if needed), or add it. */
-    toggleRange(s, e) {
+    /** Skip every one of `list` ({s, e}), or play them all again: skips that only partly cover them are cut, not dropped. */
+    setSkipped(list, on) {
       if (!id) return;
-      const raw = { s: Math.min(s, e), e: Math.max(s, e) };
-      const { s: a, e: b } = snap(raw);
-      if (this.isSkipped(raw.s, raw.e)) {
-        const next = [];
-        for (const r of player.skips) {
-          if (r.e <= a + 0.05 || r.s >= b - 0.05) { next.push(r); continue; }
-          if (r.s < a - 0.05) next.push({ s: r.s, e: a });
-          if (r.e > b + 0.05) next.push({ s: b, e: r.e });
-        }
-        setRanges(next);
-      } else {
-        setRanges([...player.skips, { s: a, e: b }]);
+      let next = player.skips;
+      for (const { s: a, e: b } of list.map(snap)) {
+        if (on) { next = [...next, { s: a, e: b }]; continue; }
+        next = next.flatMap((r) => {
+          if (r.e <= a + 0.05 || r.s >= b - 0.05) return [r];
+          return [...(r.s < a - 0.05 ? [{ s: r.s, e: a }] : []), ...(r.e > b + 0.05 ? [{ s: b, e: r.e }] : [])];
+        });
       }
+      setRanges(next);
     },
     /** Show the stretch being dragged on the scale, or clear it with null. */
     preview(range) {
