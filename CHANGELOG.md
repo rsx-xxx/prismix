@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.14
+
+- The band cloud web player now shows and plays a shared playlist's songs in the playlist's own order — the same order on every device. The cloud server sends a guest's playlist songs in playlist order and marks the list as ordered, and the player keeps that order instead of sorting by artist and title. The deployed `server/bandauth.py` and `server/web/` must be updated to get this.
+
 ## 0.105.13
 
 - The lyric line being sung and the tab or chord row being played now stay in the middle of their panes, from the first bar to the last. With a page scale other than 100% (Ctrl +/−) on Windows they used to drift off screen as the song went on; classic tabs could do so at any scale.
