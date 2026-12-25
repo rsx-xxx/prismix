@@ -25,7 +25,7 @@ async function openMic({ player, onHit }) {
       const ts = c.getOutputTimestamp?.();
       return ts && ts.performanceTime > 0 ? ts.performanceTime + (t - ts.contextTime) * 1000 : performance.now() + (t - c.currentTime) * 1000;
     };
-    // the stems' loudness, measured where they leave the player; re-tapped when a new song makes a new audio context
+    // what the speakers play (stems and metronome), measured where it leaves the player; re-tapped when a new song makes a new audio context
     const follow = async () => {
       const pc = player.ctx;
       if (!pc || tap.ctx === pc) return;
@@ -33,9 +33,9 @@ async function openMic({ player, onHit }) {
       try {
         await pc.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url));
         const node = new AudioWorkletNode(pc, 'band-meter', { numberOfOutputs: 0 });
-        player.master.connect(node);
+        player.out.connect(node);
         node.port.onmessage = (e) => bleed.push(perfOf(pc, e.data.t), e.data.b);
-        tap.stop = () => { try { player.master.disconnect(node); } catch { /* the context is gone */ } };
+        tap.stop = () => { try { player.out.disconnect(node); } catch { /* the context is gone */ } };
       } catch { tap.ctx = null; }
     };
     meter.port.onmessage = (e) => {

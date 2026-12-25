@@ -11,9 +11,9 @@ import { describe } from './band.js';
 import { timeLine, splitAt } from './lyrics.js';
 import { createSocket } from './socket.js';
 import { createNotes } from './notes.js';
-import { toAlphaTex, timeline, transposeFrets } from './alphatex.js';
+import { toAlphaTex, timeline, transposeFrets, pianoPart } from './alphatex.js';
 import { createNotation } from './notation.js';
-import { scoreLayout, paintScore, segmentsOf } from './studio-staff.js';
+import { scoreLayout, paintScore, segmentsOf, partFifths } from './studio-staff.js';
 import { createTuner } from './tuner.js';
 import { createMetronome } from './metronome.js';
 
@@ -602,6 +602,12 @@ function tabWords(t) {
 // bars per row; a drum bar holds up to sixteen notes, so it wants about twice the room of a fret bar
 const tabRows = (stage, drums) => Math.max(1, Math.floor(stage.clientWidth / (TAB_BAR_MIN * (drums ? 2 : 1) * parseFloat(getComputedStyle(document.documentElement).fontSize))));
 
+// A guitar or bass part can be read as piano notation instead of tab, like on the desktop.
+const fretted = (part) => part.kind === 'guitar' || part.kind === 'bass';
+const wantsPiano = (part) => fretted(part) && localStorage.getItem('prismix.tabPiano') === '1';
+const pianoSwitch = (part, piano) => (fretted(part) ? [' · ', el('button', { type: 'button', className: 'link pat-sw', textContent: piano ? 'Tab' : 'Piano score', title: piano ? 'Back to the tab with fret numbers' : 'Show this part as piano notation, in the key the song is playing in',
+  onclick: () => { localStorage.setItem('prismix.tabPiano', piano ? '0' : '1'); render(); } })] : []);
+
 const drumPatterns = () => localStorage.getItem('stems:tab-pattern') !== '0';
 
 // Drums in pattern mode: the pattern that is playing stays put while a line sweeps its bars and a countdown runs; a few bars before it
@@ -647,6 +653,8 @@ function renderTab(stage, t) {
   tab.map.forEach((j, i) => { if (j != null && !of.has(j) && i < part.bars.length) of.set(j, i); });
   const first = [...of.keys()].reduce((a, b) => Math.min(a, b), Infinity);
   const last = [...of.keys()].reduce((a, b) => Math.max(a, b), -1);
+  const piano = wantsPiano(part) && !notationFailed.has(`${t.id}:${S.part}:piano`);
+  if (piano && renderNotation(stage, t, pianoPart(part))) return;
   if (part.kind !== 'drums' && !notationFailed.has(`${t.id}:${S.part}`) && localStorage.getItem('prismix.tabEngine') !== 'classic' && renderNotation(stage, t, part)) return;
   const drums = part.kind === 'drums';
   const pat = drums && drumPatterns(); // like the desktop: a repeated drum pattern is drawn once, with a bar countdown, and nothing scrolls
@@ -658,7 +666,7 @@ function renderTab(stage, t) {
   box.append(el('p', { className: 'tab-src' },
     `${part.name.split('|').at(-1).trim() || S.part} · tab from `,
     link ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: srcName }) : srcName,
-    ' · original key',
+    ' · original key', ...pianoSwitch(part, false),
     ...(syncedPart(part) ? [el('span', { className: 'sync-chip', textContent: '☁ synced', title: 'Shared through the band cloud' })] : []),
     ...(drums ? [el('button', { type: 'button', className: 'link pat-sw', textContent: pat ? 'Scroll' : 'Patterns', title: 'Drums: show each repeated pattern once with a bar countdown, or scroll the whole chart',
       onclick: () => { localStorage.setItem('stems:tab-pattern', pat ? '0' : '1'); render(); } })] : [])));
@@ -749,25 +757,28 @@ function renderNotation(stage, t, part) {
   const diffs = bars.slice(1).map((b, i) => b - bars[i]).sort((a, b) => a - b);
   const bpb = diffs.length ? diffs[diffs.length >> 1] : 4;
   const barEnd = (j) => bars[j + 1] ?? bars[j] + bpb;
-  const tex = toAlphaTex(transposeFrets(part, tabShift()), {
-    title: tab.title, artist: tab.artist, bpm: st.bpm,
+  const by = part.piano ? chordShift() : tabShift(); // a piano is read as it sounds: no capo
+  const moved = transposeFrets(part, by);
+  const label = (c) => (part.piano ? chordName(c, by, useFlats(st.key, by)) : cname(c));
+  const tex = toAlphaTex(moved, {
+    title: tab.title, artist: tab.artist, bpm: st.bpm, fifths: part.piano ? partFifths(moved, st.key, by) : null,
     chords: (i) => {
       if (!S.tabChords) return [];
       const j = tab.map[i];
       const named = j == null || !t.chords ? [] : t.chords.filter((c) => c.b >= bars[j] - 0.01 && c.b < barEnd(j) - 0.01)
-        .map((c) => ({ name: cname(c), f: (c.b - bars[j]) / (barEnd(j) - bars[j]) }));
-      return named.length ? named : (part.bars[i]?.ch || []).map(([f, name]) => ({ name, f }));
+        .map((c) => ({ name: label(c), f: (c.b - bars[j]) / (barEnd(j) - bars[j]) }));
+      return named.length ? named : (part.piano && by ? [] : part.bars[i]?.ch || []).map(([f, name]) => ({ name, f }));
     },
   });
   if (!tex) return false;
   const recEnds = t.barT.map((_, j) => t.beatSec(barEnd(j)));
   const { starts, ends } = timeline(tab.map, part.bars.length, t.barT, recEnds);
   const box = el('div', { className: 'tab notation' });
-  box.append(el('p', { className: 'tab-src' }, `${part.name.split('|').at(-1).trim() || S.part} · tab from `, sourceName(tab, part), ' · original key'));
+  box.append(el('p', { className: 'tab-src' }, `${part.name.split('|').at(-1).trim() || S.part} · tab from `, sourceName(tab, part), by ? ` · ${by > 0 ? '+' : '−'}${Math.abs(by)} semitones` : ' · original key', ...pianoSwitch(tab.tracks[S.part], !!part.piano)));
   const host = el('div', { className: 'at-host' });
   box.append(host, el('div', { className: 'pad' }));
   stage.append(box);
-  const failed = () => { notationFailed.add(`${t.id}:${S.part}`); render(); };
+  const failed = () => { notationFailed.add(`${t.id}:${S.part}${part.piano ? ':piano' : ''}`); render(); };
   const api = createNotation(host, { onRendered: () => { last.tb = null; update(); }, onError: failed });
   try { api.load(tex, 0.8); } catch { return false; }
   nodes.at = { api, host, starts, ends, tex };

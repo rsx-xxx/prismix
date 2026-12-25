@@ -98,12 +98,12 @@ def test_one_bar_at_start_and_replay_but_no_count_on_resume():
     got = run(f"""
 const {{createMetronome}} = await import({str(WEB / 'metronome.js')!r});
 globalThis.cancelAnimationFrame = () => {{}};
-const starts = [], clicks = [];
+const starts = [], clicks = [], wired = new Set();
 const param = {{setValueAtTime(){{}}, exponentialRampToValueAtTime(){{}}}};
 const ctx = {{currentTime: 0, state: 'running',
   createOscillator: () => ({{frequency:param, connect(){{}}, start(t){{clicks.push(t)}}, stop(){{}}, disconnect(){{}}}}),
-  createGain: () => ({{gain:param, connect(){{}}}})}};
-const player = Object.assign(new EventTarget(), {{ctx, duration:60, position:0, tempo:1, playing:false,
+  createGain: () => ({{gain:param, connect(to){{wired.add(to)}}}})}};
+const player = Object.assign(new EventTarget(), {{ctx, master:'master', out:'out', duration:60, position:0, tempo:1, playing:false,
   async play(opts){{this.playing=true; starts.push(opts?.at ?? null)}}, pause(){{this.playing=false}}}});
 const m = createMetronome({{ui:false, player}});
 for (const pos of [0, 8, 60]) {{
@@ -116,8 +116,9 @@ player.position=0; player.tempo=1.5;
 await m.play(); m.cancelCountIn(); player.pause();
 m.set({{countIn:false}});
 await m.play(); m.dispose();
-console.log(JSON.stringify({{starts, clicks}}));
+console.log(JSON.stringify({{starts, clicks, wired:[...wired]}}));
 """)
     assert got["starts"] == [2.15, None, 2.15, 1.15, None]
     assert len(got["clicks"]) == 11
     assert got["clicks"][:4] == pytest.approx([0.15, 0.65, 1.15, 1.65])
+    assert got["wired"] == ["out"]  # past the song's volume knob

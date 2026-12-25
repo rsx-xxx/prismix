@@ -2,6 +2,11 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.11
+
+- The main volume no longer changes the metronome or the count-in: the click has its own volume, and stays audible when the song is muted.
+- Guitar and bass tabs have a "Piano score" button (computer and phone): the same part as piano notation, on two staves when both hands play, in the key the song is playing in. Capo and guitar tuning do not affect it.
+
 ## 0.105.10
 
 - Fixed lyrics auto-follow: mouse-wheel scrolling over the lyrics pane now pauses auto-follow for 6 seconds instead of permanently, and side-by-side lockstep following now tracks the live lit line directly instead of a cached position map.

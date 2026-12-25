@@ -56,6 +56,7 @@ export function createScore({ player, api, notice, onSetup }) {
   const flats = () => cur?.data && useFlats(cur.data.structure.key, nameShift());
   const shown = (c) => (opts.simple ? simplify(c) : c);
   const name = (c) => chordName(shown(c), nameShift(), flats());
+  const nameOf = name;
   const capoFret = () => {
     if (!cur?.data || capoMode === 'off') return 0;
     return capoMode === 'auto' ? capoInfo().capo : Number(capoMode);
@@ -191,9 +192,11 @@ export function createScore({ player, api, notice, onSetup }) {
     });
   }
 
-  /** Chord names sounding in bar j with where each starts (0..1 of the bar), as shown (transposed, capo applied). */
-  function chordsIn(j) {
+  /** Chord names sounding in bar j with where each starts (0..1 of the bar), as shown (transposed, capo applied);
+   *  `sounding` leaves the capo and the guitar's tuning out, for a part read at concert pitch. */
+  function chordsIn(j, sounding = false) {
     if (!cur?.data) return [];
+    const name = (c) => (sounding ? chordName(shown(c), shift(), useFlats(cur.data.structure.key, shift())) : nameOf(c));
     const { chords, bars } = cur.data.structure;
     if (j < 0 || j >= bars.length) return [];
     const b0 = bars[j], b1 = j + 1 < bars.length ? bars[j + 1] : b0 + (j ? b0 - bars[j - 1] : 4);

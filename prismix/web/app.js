@@ -74,7 +74,7 @@ const player = new StemPlayer();
 const rehearse = createRehearse({ player, onChange: () => syncFollow() });
 window.stemPlayer = player; // debug handle
 const score = createScore({ player, api, notice: (m, k) => notice(m, k), onSetup: () => saveSetup() });
-const tabView = createTab({ player, chordsIn: (j) => score.chordsIn(j), shapeShift: () => score.tabShift() });
+const tabView = createTab({ player, chordsIn: (j, sounding) => score.chordsIn(j, sounding), shapeShift: () => score.tabShift(), soundShift: () => player.chordShift });
 document.addEventListener('tab:seek', (e) => player.seek(e.detail));
 const lyrics = createLyrics({ player, api, chords: () => score.timeline() });
 const sources = createSources({

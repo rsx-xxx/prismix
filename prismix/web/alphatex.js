@@ -34,11 +34,32 @@ function timeSig(len) {
   return [slots, SLOTS];
 }
 
+const KS = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#']; // major key by fifths, -7..7
+const MIDDLE_C = 60; // the hands split here on a grand staff
+
+/** A guitar or bass part as a piano plays it: the same sounding notes on a keys part, without what only strings can do. */
+export function pianoPart(part) {
+  const bars = part.bars.map((b) => ({
+    ...b,
+    n: b.n.flatMap(([pos, dur, notes]) => {
+      const seen = new Set();
+      const keep = notes.filter(([s, f, flags = '']) => {
+        const m = part.tuning[s] + f;
+        if (flags.includes('x') || !Number.isFinite(m) || seen.has(m)) return false; // a dead note has no pitch; two strings in unison are one key
+        seen.add(m);
+        return true;
+      }).map(([s, f, flags = '']) => (flags.includes('t') ? [s, f, 't'] : [s, f]));
+      return keep.length ? [[pos, dur, keep]] : [];
+    }),
+  }));
+  return { ...part, kind: 'keys', piano: true, bars };
+}
+
 const quote = (s) => `"${String(s).replace(/["\\\r\n]/g, ' ')}"`;
 
 /**
  * @param part      { kind, name, tuning, bars: [{ len, n: [[pos, dur, [[string, fret, flags]], extra]], sig, mark }] }
- * @param opts      { title, artist, bpm, chords: (bar) => [{ name, f }] }
+ * @param opts      { title, artist, bpm, fifths (key signature, -7..7), chords: (bar) => [{ name, f }] }
  * @returns {string|null} alphaTex, or null when the part cannot be shown (drums, nothing to show)
  */
 export function toAlphaTex(part, opts = {}) {
@@ -49,12 +70,32 @@ export function toAlphaTex(part, opts = {}) {
   if (opts.title) lines.push(`\\title (${quote(opts.title)})`);
   if (opts.artist) lines.push(`\\artist (${quote(opts.artist)})`);
   if (opts.bpm) lines.push(`\\tempo (${Math.round(opts.bpm)})`);
-  lines.push('.', `\\track (${quote(part.name || part.kind)})`, `\\staff{${fretted ? 'tabs' : 'score'}}`);
+  lines.push('.', `\\track (${quote(part.name || part.kind)})`);
+  const ks = opts.fifths == null ? [] : [`\\ks (${KS[opts.fifths + 7]})`, '\\accidentals auto'];
+  if (part.piano) {
+    const mids = part.bars.flatMap((b) => b.n.flatMap((n) => n[2].map(([s, f]) => pitchOf(s, f))));
+    const low = mids.filter((m) => m < MIDDLE_C).length / (mids.length || 1);
+    if (low > 0.08 && low < 0.92) { // both hands have something to play: a grand staff
+      const hand = (left) => ({ ...part, bars: part.bars.map((b) => ({
+        ...b, mark: left ? '' : b.mark,
+        n: b.n.map(([pos, dur, notes]) => [pos, dur, notes.filter(([s, f]) => (pitchOf(s, f) < MIDDLE_C) === left)]).filter((n) => n[2].length),
+      })) });
+      return `${[...lines, '\\staff{score}', '\\clef (G2)', ...ks].join('\n')}\n${barsTex(hand(false), opts)}\n${['\\staff{score}', '\\clef (F4)', ...ks].join('\n')}\n${barsTex(hand(true), {})}\n`;
+    }
+  }
+  lines.push(`\\staff{${fretted ? 'tabs' : 'score'}}`);
   if (fretted) lines.push(`\\tuning (${part.tuning.map(noteName).join(' ')})`);
   else {
     const all = part.bars.flatMap((b) => b.n.flatMap((n) => n[2].map(([s, f]) => pitchOf(s, f)))).sort((a, b) => a - b);
-    lines.push(`\\clef (${all.length && all[all.length >> 1] < 55 ? 'F4' : 'G2'})`);
+    lines.push(`\\clef (${all.length && all[all.length >> 1] < 55 ? 'F4' : 'G2'})`, ...ks);
   }
+  return `${lines.join('\n')}\n${barsTex(part, opts)}\n`;
+}
+
+/** The bars of one staff. */
+function barsTex(part, opts) {
+  const fretted = part.kind === 'guitar' || part.kind === 'bass';
+  const pitchOf = (s, f) => part.tuning[s] + f;
 
   // A hammer-on or pull-off is flagged on the note it arrives at; alphaTab wants it on the note it leaves.
   const origin = new Set();
@@ -103,7 +144,7 @@ export function toAlphaTex(part, opts = {}) {
         if (flags.includes('s')) fx.push('sl');
         if (flags.includes('m')) fx.push('pm');
         if (origin.has(`${i}:${k}:${m}`)) fx.push('h');
-        if (fretted && flags.includes('t')) fx.push('t'); // ties are only written on a tab staff; a pitched staff shows the note again
+        if ((fretted || part.piano) && flags.includes('t')) fx.push('t'); // other pitched parts show a tied note again
         const dead = flags.includes('x');
         const body = fretted ? `${dead ? 'x' : f}.${s + 1}` : noteName(pitchOf(s, f));
         return `${body}${fx.length ? `{${fx.join(' ')}}` : ''}`;
@@ -118,7 +159,7 @@ export function toAlphaTex(part, opts = {}) {
     if (!beats.length) beats.push(...restOf(slots));
     out.push(`${head.length ? `${head.join(' ')} ` : ''}${beats.join(' ')} |`);
   });
-  return `${lines.join('\n')}\n${out.join('\n')}\n`;
+  return out.join('\n');
 }
 
 // Start and end second of every tab bar. Bars the recording match skipped (repeats, an intro) are spread over the gap around them.

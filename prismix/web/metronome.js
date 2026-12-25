@@ -178,7 +178,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
       await ctx.audioWorklet.addModule(url);
       if (player.ctx !== ctx) return null; // the song changed while it loaded
       const n = new AudioWorkletNode(ctx, 'prismix-metronome', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
-      n.connect(player.master || ctx.destination);
+      n.connect(player.out || ctx.destination); // past the song's volume: the click has its own
       n.port.onmessage = (e) => { flashes.push({ t: e.data.frame / ctx.sampleRate, strong: e.data.strong }); };
       node?.disconnect();
       node = n;
@@ -322,7 +322,7 @@ export function createMetronome({ player: first = null, $, ui = true, onChange, 
       gain.gain.setValueAtTime(vol * (strong ? 1 : 0.6), when);
       gain.gain.exponentialRampToValueAtTime(0.0001, when + snd.decay);
       osc.connect(gain);
-      gain.connect(player.master || ctx.destination);
+      gain.connect(player.out || ctx.destination);
       osc.start(when);
       osc.stop(when + snd.decay + 0.01);
       countNodes.push(osc);

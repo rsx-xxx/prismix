@@ -8,9 +8,9 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 import { glide, cancelGlide, offsetIn, lockstep, anchorAt, stepY, settle, unaim, LEAD } from './scroll.js';
-import { SCORE_KINDS, scoreLayout, paintScore, clefColumn, segmentsOf } from './studio-staff.js';
+import { SCORE_KINDS, scoreLayout, paintScore, clefColumn, segmentsOf, movedKey, partFifths } from './studio-staff.js';
 import { openRoll } from './roll.js';
-import { toAlphaTex, timeline, transposeFrets } from './alphatex.js';
+import { toAlphaTex, timeline, transposeFrets, pianoPart } from './alphatex.js';
 import { createNotation } from './notation.js';
 import { audibleKinds, partKind } from './instruments.js';
 const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -57,7 +57,7 @@ function floorIndex(arr, x) {
 }
 
 
-export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 }) {
+export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, soundShift = () => 0 }) {
   const root = $('tabview'), body = $('tab-body'), credit = $('tab-credit'), pick = $('tab-part'), variants = $('tab-variant'), tools = $('tab-tools');
   let zoom = Number(localStorage.getItem('prismix.tabZoom')) || 1.25;
   const applyZoom = (d = 0) => {
@@ -76,6 +76,9 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
   let width = 0;
   let follow = true;
   const isPat = () => !!cur && cur.tab.tracks[part]?.kind === 'drums' && localStorage.getItem('stems:tab-pattern') !== '0';
+  // A guitar or bass part can be read as piano notation instead of tab; the choice is kept for every song.
+  const FRETTED = new Set(['guitar', 'bass']);
+  const asPiano = (p) => !editing && FRETTED.has(p?.kind) && localStorage.getItem('prismix.tabPiano') === '1';
   let editing = false;
   let sel = null; // { i: tab bar, slot, s: string } while editing
   let typed = { at: 0, fret: 0 };
@@ -111,18 +114,21 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
   let at = null, atHost = null, atKey = '';
   const engine = () => (localStorage.getItem('prismix.tabEngine') === 'classic' ? 'classic' : 'notation');
   const failed = new Set(); // parts alphaTab could not read this session: they are drawn the classic way, the rest stay on notation
-  const notationPart = (p) => engine() === 'notation' && !editing && p.kind !== 'drums' && !failed.has(`${cur?.id}:${part}`);
+  const notationPart = (p) => engine() === 'notation' && !editing && p.kind !== 'drums' && !failed.has(failKey(p));
+  const failKey = (p) => `${cur?.id}:${part}${p?.piano ? ':piano' : ''}`;
   function destroyNotation() { at?.destroy(); at = null; atHost = null; atKey = ''; if (cur) cur.at = false; }
   const hostTop = () => offsetIn(body, atHost) + body.scrollTop;
   /** Draws the part with alphaTab. False when it cannot (the caller then draws the classic view). */
   function renderNotation(p) {
     const { tab, st } = cur;
-    const tex = toAlphaTex(transposeFrets(p, shapeShift()), {
-      title: tab.title, artist: tab.artist, bpm: st.bpm,
+    const by = p.piano ? soundShift() : shapeShift(); // a piano is read as it sounds: no capo, no tuning
+    const moved = transposeFrets(p, by);
+    const tex = toAlphaTex(moved, {
+      title: tab.title, artist: tab.artist, bpm: st.bpm, fifths: p.piano ? partFifths(moved, st.key, by) : null,
       chords: (i) => {
         const j = tab.map[i];
-        const named = j != null ? chordsIn(j) : [];
-        return (named.length ? named : (p.bars[i]?.ch || []).map(([f, name]) => ({ name, f }))).map((c) => ({ name: c.name, f: c.f }));
+        const named = j != null ? chordsIn(j, p.piano) : [];
+        return (named.length ? named : (p.piano && by ? [] : p.bars[i]?.ch || []).map(([f, name]) => ({ name, f }))).map((c) => ({ name: c.name, f: c.f }));
       },
     });
     if (!tex) return false;
@@ -134,7 +140,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
       body.replaceChildren(atHost);
       at = createNotation(atHost, {
         onRendered: () => { trackKey = ''; if (cur) { cur.now = -1; frame(player.position); } },
-        onError: (e) => { console.warn('alphaTab', e); failed.add(`${cur?.id}:${part}`); render(); },
+        onError: (e) => { console.warn('alphaTab', e); failed.add(failKey(p)); render(); },
       });
       atHost.addEventListener('click', (e) => {
         const r = atHost.getBoundingClientRect(), i = at.barAt(e.clientX - r.left, e.clientY - r.top);
@@ -221,7 +227,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
   function render() {
     if (!cur) return;
     const { tab, st, rec: secs } = cur;
-    const p = tab.tracks[part];
+    let p = tab.tracks[part];
     const src = p.auto ? 'auto' : p.source || tab.source;
     credit.replaceChildren(...(src === 'auto'
       ? [`${shortName(p, part)} · written from the recording by the app, check it by ear`]
@@ -247,6 +253,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
     cur.rows = [];
     cur.segs = null;
     cur.iv = null;
+    if (asPiano(p)) p = pianoPart(p);
     if (notationPart(p) && renderNotation(p)) {
       width = body.clientWidth;
       cur.row = -1; cur.now = -1; cur.shown = -2; cur.lit = null;
@@ -255,7 +262,8 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
     }
     destroyNotation();
     const strings = p.tuning.length;
-    const lay = SCORE_KINDS.has(p.kind) ? scoreLayout(p, st.key) : null;
+    const by = p.piano ? soundShift() : 0;
+    const lay = SCORE_KINDS.has(p.kind) ? scoreLayout(transposeFrets(p, by), movedKey(st.key, by)) : null;
     cur.lay = lay;
     const pat = isPat();
     const aligned = alignedMode() && !pat;
@@ -311,10 +319,10 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
       if (tb.sig) hd.append(el('span', { className: 'sig', textContent: `${tb.sig[0]}/${tb.sig[1]}` }));
       const chs = el('div', { className: 'tch' });
       if (p.kind !== 'drums') {
-        const heard = j != null ? chordsIn(j) : [];
+        const heard = j != null ? chordsIn(j, p.piano) : [];
         // detected chords are timed to the recording; chord names written into the file fill in where none were heard
-        const named = heard.length ? heard : (tb.ch || []).map(([f, name]) => ({ name, f }));
-        let before = heard.length && j > 0 ? chordsIn(j - 1).at(-1)?.name : '';
+        const named = heard.length ? heard : (by ? [] : tb.ch || []).map(([f, name]) => ({ name, f }));
+        let before = heard.length && j > 0 ? chordsIn(j - 1, p.piano).at(-1)?.name : '';
         for (const c of named) {
           chs.append(el('span', { className: c.name === before ? 'same' : '', textContent: c.name, style: `left:${(cell._x ? cell._x(c.f) : c.f) * 100}%` }));
           before = c.name;
@@ -512,7 +520,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
       remember();
       openRoll({ part: part_(), title: `${shortName(p, key)} · notes`, onChange: () => { part_().edited = true; queueSave(); } }).addEventListener('close', () => { flush(); render(); });
     });
-    const kids = p.kind === 'drums' ? [] : SCORE_KINDS.has(p.kind) ? [roll] : [edit];
+    const kids = p.kind === 'drums' ? [] : SCORE_KINDS.has(p.kind) ? [roll] : asPiano(p) ? [] : [edit]; // frets are edited on the tab
     if (SCORE_KINDS.has(p.kind) && p.kind !== 'drums' && p.edited) kids.push(btn('Original', 'Throw away your edits of this part', revert));
     if (p.kind === 'drums') kids.unshift(btn(isPat() ? 'Scroll' : 'Patterns', 'Drums: show each repeated pattern once with a bar countdown, or scroll the whole chart', () => { localStorage.setItem('stems:tab-pattern', isPat() ? '0' : '1'); render(); }));
     if (editing) {
@@ -521,6 +529,10 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0 })
       kids.push(u);
       if (p.edited) kids.push(btn('Original', 'Throw away your edits of this part', revert));
       kids.push(el('span', { className: 'muted tab-status', textContent: status }));
+    }
+    if (FRETTED.has(p.kind) && !editing) {
+      const piano = asPiano(p);
+      kids.unshift(btn(piano ? 'Tab' : 'Piano score', piano ? 'Back to the tab with fret numbers' : 'Show this part as piano notation, in the key the song is playing in', () => { localStorage.setItem('prismix.tabPiano', piano ? '0' : '1'); render(); resume(); frame(player.position); }));
     }
     if (p.kind !== 'drums' && !editing) {
       const classic = engine() === 'classic';

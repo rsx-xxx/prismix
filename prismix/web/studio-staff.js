@@ -76,11 +76,16 @@ function fitFifths(mids, key) {
   return mids.length ? best : want;
 }
 
+const pitches = (p) => p.bars.flatMap((b) => b.n.flatMap((beat) => beat[2].filter(([s]) => p.tuning[s] != null).map(([s, f]) => p.tuning[s] + f)));
+/** Key signature (fifths, -7..7) of a piano version: the song's key moved by `by` semitones, or a guess from its notes (already moved) without one. */
+export const partFifths = (p, key, by = 0) => (key ? fifthsFor(key, by) : fitFifths(pitches(p), null));
+export const movedKey = (key, by) => (key ? { ...key, tonic: (((key.tonic + by) % 12) + 12) % 12 } : key);
+
 export function scoreLayout(p, key) {
   const drums = p.kind === 'drums';
   const mids = [];
   if (!drums) for (const b of p.bars) for (const beat of b.n) for (const [s, f] of beat[2]) if (p.tuning[s] != null) mids.push(p.tuning[s] + f);
-  const fifths = drums ? 0 : fitFifths(mids, key);
+  const fifths = drums ? 0 : p.piano ? partFifths(p, key) : fitFifths(mids, key);
   const lay = { drums, fifths, flats: fifths < 0 || (fifths === 0 && useFlats(key, 0)), p, sig: signature(fifths), bars: [] };
   if (drums) {
     lay.staves = [{ y0: 0, T: 0 }];
