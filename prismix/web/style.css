@@ -552,7 +552,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 
 /* lyrics */
 .lyrics { margin-top: 0; }
-.ly-body { position: relative; overscroll-behavior: contain; height: var(--pane-h); overflow-y: auto; padding: calc(var(--pane-h) * 0.45) 8px; scroll-behavior: auto; mask-image: linear-gradient(transparent, #000 4%, #000 86%, transparent); }
+.ly-body { position: relative; overscroll-behavior: contain; height: var(--pane-h); overflow-y: auto; padding: calc(var(--pane-h) * 0.5) 8px; scroll-behavior: auto; mask-image: linear-gradient(transparent, #000 4%, #000 86%, transparent); }
 .ly-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: start; padding: 0 0 120px; }
 .ly-line { max-width: 100%; overflow-wrap: anywhere; box-sizing: border-box; cursor: pointer; outline-offset: 4px; font-size: clamp(20px, 3.2vw, 30px); font-weight: 750; line-height: 1.25; color: var(--muted); opacity: .55; transition: color .25s, opacity .25s; }
 .ly-line.gap { font-size: 18px; }
@@ -746,7 +746,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
   .split[hidden], .panes.solo > .split { display: none; }
   .panes.solo > .block { grid-column: 1; }
 }
-.chart.aligned { display: grid; grid-template-columns: 1fr; gap: 6px; align-content: start; box-sizing: border-box; padding: 8px 8px 144px; mask-image: linear-gradient(transparent, #000 4%, #000 86%, transparent); }
+.chart.aligned { display: grid; grid-template-columns: 1fr; gap: 6px; align-content: start; box-sizing: border-box; padding: calc(var(--pane-h) * 0.5) 8px; mask-image: linear-gradient(transparent, #000 4%, #000 86%, transparent); }
 .ly-body { box-sizing: border-box; }
 .arow { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 8px; box-sizing: border-box; }
 .arow .cell { flex: 0 1 132px; }
@@ -817,7 +817,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .seg-btns { display: inline-flex; gap: 4px; }
 .seg-btns[hidden] { display: none; }
 .seg-btns button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
-.tab-body { --row: 1.2rem; position: relative; height: var(--pane-h); overflow-y: auto; overscroll-behavior: contain; padding: 8px 4px; mask-image: linear-gradient(transparent, #000 3%, #000 97%, transparent); }
+.tab-body { --row: 1.2rem; position: relative; height: var(--pane-h); overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--pane-h) * 0.5) 4px; /* the first and the last row can sit in the middle too */ mask-image: linear-gradient(transparent, #000 3%, #000 97%, transparent); }
 .tabview #tab-credit a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .tab-body:has(.tab.pat) { overflow: hidden; mask-image: none; padding: 10px 4px; }
 .tab.pat { display: flex; flex-direction: column; gap: 22px; }
@@ -1197,7 +1197,7 @@ svg.piano { display: block; color: var(--text); }
 }
 
 /* tab bars share a row with the lyric line they are played under */
-.tab.aligned { display: grid; gap: 6px; align-content: start; padding: 120px 0; }
+.tab.aligned { display: grid; gap: 6px; align-content: start; }
 .arow.tarow { display: flex; flex-direction: column; flex-wrap: nowrap; justify-content: center; align-items: stretch; gap: 0; }
 .tarow .trow { margin-bottom: 0; }
 .tarow .trow + .trow { margin-top: 14px; }

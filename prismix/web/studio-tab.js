@@ -7,7 +7,7 @@ const el = (tag, props = {}, ...kids) => {
   n.append(...kids);
   return n;
 };
-import { glide, cancelGlide, offsetIn, lockstep, anchorAt, stepY, settle, unaim, LEAD } from './scroll.js';
+import { cancelGlide, middleIn, offsetIn, scaleOf, lockstep, anchorAt, settle, unaim, holdFor, ROW_LEAD } from './scroll.js';
 import { SCORE_KINDS, scoreLayout, paintScore, clefColumn, segmentsOf, movedKey, partFifths } from './studio-staff.js';
 import { openRoll } from './roll.js';
 import { toAlphaTex, timeline, transposeFrets, pianoPart } from './alphatex.js';
@@ -72,9 +72,8 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
   let cur = null; // { id, tab, st, secs: bar start seconds, cells: [], row: -1 }
   let part = null;
   let lastId = null; // the song the tab view was last open on: a different song starts on its imported tab
-  let holdUntil = 0;
+  const hold = holdFor(player);
   let width = 0;
-  let follow = true;
   const isPat = () => !!cur && cur.tab.tracks[part]?.kind === 'drums' && localStorage.getItem('stems:tab-pattern') !== '0';
   // A guitar or bass part can be read as piano notation instead of tab; the choice is kept for every song.
   const FRETTED = new Set(['guitar', 'bass']);
@@ -139,11 +138,11 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
       atHost = el('div', { className: 'at-host' });
       body.replaceChildren(atHost);
       at = createNotation(atHost, {
-        onRendered: () => { trackKey = ''; if (cur) { cur.now = -1; frame(player.position); } },
+        onRendered: () => { unaim(body); if (cur) { cur.now = -1; frame(player.position); } },
         onError: (e) => { console.warn('alphaTab', e); failed.add(failKey(p)); render(); },
       });
       atHost.addEventListener('click', (e) => {
-        const r = atHost.getBoundingClientRect(), i = at.barAt(e.clientX - r.left, e.clientY - r.top);
+        const r = atHost.getBoundingClientRect(), k = scaleOf(body), i = at.barAt((e.clientX - r.left) / k, (e.clientY - r.top) / k);
         if (i >= 0 && cur.secs[i] != null) document.dispatchEvent(new CustomEvent('tab:seek', { detail: cur.secs[i] }));
       });
       atKey = key;
@@ -792,21 +791,20 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
   }, true);
   addEventListener('beforeunload', flush);
 
-  // Content-space y of a row's middle, measured from rects: offsetTop ignores the zoom the pane's children carry.
-  const yIn = (n) => offsetIn(body, n) + body.scrollTop + n.getBoundingClientRect().height / 2;
-  const centre = (cell, soft) => {
-    const r = cell.parentElement, want = yIn(r) - anchorAt(body, 0.4);
-    soft ? glide(body, want) : body.scrollTo({ top: want });
-  };
-
-  // Continuous follow: the pane drifts so the playing moment stays at the anchor, rows slide up as their time comes (no jumps).
-  let trackKey = '', trackPts = null;
-  function glideTo(pos) {
-    const key = `${body.scrollHeight}/${body.clientHeight}/${cur.cells.length}`;
-    if (key !== trackKey || !trackPts) { trackKey = key; trackPts = api.pane().track(); }
-    const y = stepY(trackPts, pos + LEAD);
-    if (y != null) settle(body, y - anchorAt(body, 0.4)); // the playing row holds one spot; the next slides in when its time comes
+  /** Content y of the middle of the row to keep in the middle at `pos` (the first row before the song's first bar); null when nothing is drawn. */
+  function rowY(pos) {
+    if (!cur) return null;
+    const j = Math.max(0, floorIndex(cur.secs, pos + ROW_LEAD));
+    if (cur.at) { const s = at?.ready() ? at.systemOf(j) : null; return s && hostTop() + s.y + s.h / 2; }
+    const row = cur.cells[j]?.parentElement;
+    return row?.isConnected ? middleIn(body, row) : null;
   }
+  /** The playing row holds the middle of the pane; the next one eases in when its time comes. */
+  function centre(pos, soft) {
+    const y = rowY(pos);
+    if (y != null) settle(body, y - anchorAt(body, 0.5), soft);
+  }
+  const free = () => !lockstep.on && !hold.held();
 
   // Drums: a pattern that repeats stays put while a line sweeps its bars and a countdown runs; a few bars before it ends
   // the next pattern appears dimmed below, and takes its place when its time comes. Nothing scrolls.
@@ -834,11 +832,12 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
   function frameNotation(pos) {
     const j = floorIndex(cur.secs, pos);
     paintPlaying(pos);
-    if (j < 0 || !at?.ready()) return;
+    if (!at?.ready()) return;
+    if (free()) centre(pos);
+    if (j < 0) return;
     cur.now = j;
     const f = Math.min(1, Math.max(0, (pos - cur.secs[j]) / Math.max(1e-6, cur.ends[j] - cur.secs[j])));
     cur.atAt = at.place(j, f);
-    if (cur.atAt && !lockstep.on && follow && Date.now() >= holdUntil) glideTo(pos);
   }
 
   function frame(pos) {
@@ -856,57 +855,44 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
       cell?.classList.add('now');
     }
     if (cur.segs) { if (cell && j !== cur.shown) { cur.shown = j; patternTo(j); } }
-    else if (cell && !lockstep.on && follow && Date.now() >= holdUntil) glideTo(pos);
+    else if (free()) centre(pos);
     if (cell) {
       const f = Math.min(1, Math.max(0, (pos - cur.secs[j]) / Math.max(1e-6, cur.ends[j] - cur.secs[j])));
       cell.querySelector('.cursor').parentElement.style.setProperty('--x', `${(cell._x ? cell._x(f) : f) * 100}%`); // on the staff: the cursor and the played-glow both read it
     }
   }
 
-  const manual = () => { holdUntil = Date.now() + 4000; follow = false; cancelGlide(body); unaim(body); };
+  const manual = () => { hold.grab(); cancelGlide(body); unaim(body); };
   for (const ev of ['wheel', 'touchmove']) body.addEventListener(ev, manual, { passive: true });
+  body.addEventListener('pointerdown', (e) => { if (e.target === body) manual(); }, { passive: true }); // the scrollbar
   document.addEventListener('chords:change', () => { if (cur && !root.hidden) { const n = cur.now; render(); cur.now = -1; if (n >= 0) frame(cur.secs[n]); } });
-  const resume = () => { follow = true; holdUntil = 0; unaim(body); };
-  player.addEventListener('seek', resume);
-  let wasPlaying = false;
-  player.addEventListener('state', () => { if (player.playing && !wasPlaying) resume(); wasPlaying = player.playing; });
+  player.addEventListener('seek', () => unaim(body));
 
   const api = {
     open, close, frame,
     pane: () => ({
-      root: $('tabview'), anchor: 0.4,
+      root: $('tabview'), anchor: 0.5,
       box: () => body,
       active: () => !!cur && !root.hidden && !root.classList.contains('off') && body.offsetParent !== null && !cur.segs,
       hold: manual,
-      following: () => follow && Date.now() >= holdUntil,
+      following: () => !hold.held(),
+      currentY: rowY,
       track: () => {
         if (cur?.at) return atTrack();
         const point = ({ row, first }) => {
-          return { y: yIn(row), t: cur.secs[first] };
+          return { y: middleIn(body, row), t: cur.secs[first] };
         };
         const rows = cur?.rows ?? [];
         if (!body.querySelector('.tab.aligned')) return rows.map((x) => point(x));
         // aligned: a row of the lyrics' own height maps to the line's start, so both panes agree on every moment
         return [...body.querySelector('.tab').children].flatMap((r) => (r.hidden ? [] : r.dataset.free || !r.dataset.t
           ? rows.map((x, i) => [x, i]).filter(([x]) => x.row.parentElement === r).map(([x]) => point(x))
-          : [{ y: yIn(r), t: Number(r.dataset.t) }]));
+          : [{ y: middleIn(body, r), t: Number(r.dataset.t) }]));
       },
-      resume: () => {
-        resume();
-        if (cur?.at) { if (cur.atAt) glide(body, hostTop() + cur.atAt.y + cur.atAt.h / 2 - anchorAt(body, 0.4)); return; }
-        const c = cur?.cells[cur.now];
-        if (c) centre(c, true);
-      },
+      resume: () => { hold.release(); if (cur && !cur.segs) centre(player.position, true); },
       away: () => {
-        if (cur?.at) {
-          if (!cur.atAt) return false;
-          const m = offsetIn(body, atHost) + cur.atAt.y + cur.atAt.h / 2;
-          return m < 0 || m > body.clientHeight;
-        }
-        const c = cur?.cells[cur.now];
-        if (!c) return false;
-        const m = offsetIn(body, c.parentElement) + c.parentElement.offsetHeight / 2;
-        return m < 0 || m > body.clientHeight;
+        const y = cur?.segs ? null : rowY(player.position);
+        return y != null && (y < body.scrollTop || y > body.scrollTop + body.clientHeight);
       },
     }),
   };

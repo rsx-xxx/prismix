@@ -24,10 +24,23 @@ export function snapDelta({ top, bottom, areaTop, areaBottom, dir }) {
   const seen = Math.min(bottom, areaBottom) - Math.max(top, areaTop);
   if (seen < Math.min(bottom - top, area) * SEEN) return 0; // mostly elsewhere: the page is being used for something else
   let d = 0;
-  if (dir > 0 && cutBottom) d = Math.min(bottom - areaBottom, top - areaTop); // scrolling down into it: bring up the rest (never past its top)
+  if (dir > 0 && cutBottom) d = Math.max(0, Math.min(bottom - areaBottom, top - areaTop)); // scrolling down into it: bring up the rest (never past its top)
   else if (dir < 0 && cutTop) d = top - areaTop; // scrolling up into it: bring down its head
   if (Math.abs(d) < tol || Math.abs(d) > area * REACH) return 0;
   return d;
+}
+
+/**
+ * How far to scroll so the pane being followed (`top`..`bottom`) is wholly in the area; 0 when it already is. The whole block, with its
+ * header, is brought in when it fits; otherwise the pane itself is put in the middle.
+ */
+export function seatDelta({ top, bottom, blockTop, blockBottom, areaTop, areaBottom }) {
+  const area = areaBottom - areaTop, tol = 4;
+  if (area <= 0 || bottom <= top) return 0;
+  const fits = bottom - top <= area;
+  if (fits ? top >= areaTop - tol && bottom <= areaBottom + tol : top <= areaTop + tol && bottom >= areaBottom - tol) return 0;
+  const d = blockBottom - blockTop <= area + tol ? blockTop - areaTop : (top + bottom) / 2 - (areaTop + areaBottom) / 2;
+  return Math.abs(d) < tol ? 0 : d;
 }
 
 export function watchSnap() {
@@ -51,6 +64,7 @@ export function watchSnap() {
     dir = 0;
   }
 
+  document.addEventListener('page:seat', () => { holdUntil = performance.now() + 1500; dir = 0; });
   addEventListener('scroll', () => {
     const y = scrollY;
     if (y !== last) { dir = y > last ? 1 : -1; last = y; }

@@ -1,7 +1,7 @@
 // Bars and chords for the open track: ruler, chart, fingering diagrams, and capo.
 import { GUITAR_TUNINGS, bestCapo, capoSavings, chordName, chordPaint, getFingInstrument, keyName, pianoInversions, pianoSequence, pianoVoicing, setFingInstrument, shapeChoiceKey, shapeTuning, tuningById, tuningFromPitches, tuningSavings, useFlats, simplify, voicing, voicingCount } from './theory.js';
 import { createChoices, guitarDiagram, pianoDiagram, pickFingering } from './fingerings.js';
-import { cancelGlide, glide, offsetIn, lockstep, anchorAt } from './scroll.js';
+import { cancelGlide, middleIn, lockstep, anchorAt, settle, unaim, holdFor, ROW_LEAD } from './scroll.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -307,6 +307,7 @@ export function createScore({ player, api, notice, onSetup }) {
     const { structure } = cur.data;
     const chord = structure.chords.findLastIndex((c) => c.b <= Math.max(0, beat));
     if (bi !== last.bar) markBar(bi);
+    if (!lockstep.on && !hold.held()) centre(pos);
     if (chord !== last.chord) markChord(chord);
     if (bi === last.bar && beat === last.beat && chord === last.chord) return;
     last = { bar: bi, beat, chord };
@@ -315,24 +316,28 @@ export function createScore({ player, api, notice, onSetup }) {
     const bar = bi + (structure.bars[0] > 0 ? 0 : 1);
     $('where').replaceChildren(el('span', { textContent: `Bar ${bar} · ${inBar}` }));
   }
-  // Follow playback only until the user scrolls by hand; play or seek picks it up again.
-  let follow = true;
-  const setFollow = (on) => { follow = on; };
-  // only scrolling the chart by hand stops following; moving around the page never does
-  ['wheel', 'touchmove'].forEach((t) => $('sc-body').addEventListener(t, (e) => { if (e.target.closest('.chart')) { setFollow(false); cancelGlide(e.target.closest('.chart')); } }, { passive: true }));
-  player.addEventListener('seek', () => setFollow(true));
-  let wasPlaying = false;
-  player.addEventListener('state', () => { if (player.playing && !wasPlaying) setFollow(true); wasPlaying = player.playing; });
-  let holdUntil = 0;
+  // Follow playback only until the user scrolls by hand; only scrolling the chart does that, moving around the page never does.
+  const hold = holdFor(player);
+  const chartBox = () => $('sc-body').querySelector('.chart');
+  const grab = () => { const c = chartBox(); hold.grab(); if (c) { cancelGlide(c); unaim(c); } };
+  ['wheel', 'touchmove'].forEach((t) => $('sc-body').addEventListener(t, (e) => { if (e.target.closest('.chart')) grab(); }, { passive: true }));
+  $('sc-body').addEventListener('pointerdown', (e) => { if (e.target === chartBox()) grab(); }, { passive: true }); // the scrollbar
+  player.addEventListener('seek', () => { const c = chartBox(); if (c) unaim(c); });
+  /** Content y of the middle of the bar played at `pos`; null when there is no chart on screen. */
+  function barY(pos) {
+    const chart = chartBox();
+    if (!cur?.bars || !chart || chart.offsetParent === null) return null;
+    const cell = chart.querySelector(`.cell[data-bar="${Math.max(0, floorIndex(cur.bars, pos + ROW_LEAD))}"]`);
+    return cell && middleIn(chart, cell);
+  }
+  /** The bar being played holds the middle of the chart. */
+  function centre(pos, soft) {
+    const y = barY(pos), chart = chartBox();
+    if (y != null) settle(chart, y - anchorAt(chart, 0.5), soft);
+  }
   function markBar(bi) {
     const cells = $('sc-body').querySelectorAll('.cell');
     cells.forEach((c) => c.classList.toggle('now', Number(c.dataset.bar) === bi));
-    const now = $('sc-body').querySelector('.cell.now'), chart = now?.closest('.chart');
-    if (!now || lockstep.on || !follow || Date.now() < holdUntil || chart.offsetParent === null) return;
-    // keep the current bar and the next two rows inside the chart, moving only when they would fall out
-    const row = now.offsetHeight + 8, rel = offsetIn(chart, now);
-    if (rel >= 0 && rel + row * 3 <= chart.clientHeight) return;
-    glide(chart, chart.scrollTop + rel - row);
   }
   /** Light up the chord being played: its slot in the chart and its fingering diagram. */
   function markChord(ci) {
@@ -794,21 +799,16 @@ export function createScore({ player, api, notice, onSetup }) {
     tuning: tuningState, shapeShift, tabShift, open, close, retab, frame, tuned, timeline, barChords, chordsIn, refreshRuler: renderRuler,
     // scroll-link adapter: chart rows keyed by song time
     pane: () => ({
-      root: $('score'), anchor: 0.4,
+      root: $('score'), anchor: 0.5,
       box: () => $('sc-body').querySelector('.chart'),
       active: () => !!cur?.data && !$('score').classList.contains('off') && $('sc-body').querySelector('.chart')?.offsetParent !== null,
-      hold: () => { holdUntil = Date.now() + 4000; setFollow(false); },
-      following: () => follow && Date.now() >= holdUntil,
-      resume: () => {
-        setFollow(true); holdUntil = 0;
-        const now = $('sc-body').querySelector('.cell.now'), chart = now?.closest('.chart');
-        if (now && chart.offsetParent !== null) glide(chart, chart.scrollTop + offsetIn(chart, now) + now.offsetHeight / 2 - anchorAt(chart, 0.4));
-      },
+      hold: grab,
+      following: () => !hold.held(),
+      currentY: barY,
+      resume: () => { hold.release(); centre(player.position, true); },
       away: () => {
-        const now = $('sc-body').querySelector('.cell.now'), chart = now?.closest('.chart');
-        if (!now || chart.offsetParent === null) return false;
-        const m = offsetIn(chart, now) + now.offsetHeight / 2;
-        return m < 0 || m > chart.clientHeight;
+        const y = barY(player.position), chart = chartBox();
+        return y != null && (y < chart.scrollTop || y > chart.scrollTop + chart.clientHeight);
       },
       track: () => $('sc-body').querySelector('.chart.aligned')
         ? [...$('sc-body').querySelectorAll('.arow')].flatMap((r) => (r.dataset.free

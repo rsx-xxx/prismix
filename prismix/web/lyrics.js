@@ -2,7 +2,7 @@
 // Lines come from LRCLIB or Genius through the server (first open of a track only); Genius text is timed against the audio, and when nothing is published the words are recognised from the audio.
 
 import { smoothBeats } from './metronome.js';
-import { glide, gliding, cancelGlide, offsetIn, lockstep, anchorAt, visible, settle, unaim } from './scroll.js';
+import { cancelGlide, middleIn, lockstep, anchorAt, settle, unaim, holdFor } from './scroll.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -88,14 +88,8 @@ export function createLyrics({ player, api, chords = () => [] }) {
   let cur = null; // { id, data, nodes: HTMLElement[], active: number }
   let beats = []; // the song's own beats (smoothed like the metronome's): the last bar of a pause counts down on them
   let token = 0;
-  let grabbed = false; // the user scrolled: the view is theirs until playback has run past grabbedUntil, a seek, play or Follow
-  let grabbedUntil = 0;
-  const grab = (ms) => { grabbedUntil = Date.now() + ms; grabbed = true; cancelGlide(body); unaim(body); };
-  const release = () => { grabbed = false; };
-  const held = () => {
-    if (grabbed && player.playing && Date.now() >= grabbedUntil) release();
-    return grabbed;
-  };
+  const hold = holdFor(player);
+  const grab = (ms) => { hold.grab(ms); cancelGlide(body); unaim(body); };
   const body = $('ly-body');
 
   const note = (text, withSearch) => {
@@ -136,7 +130,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
       if (ln.t != null) n.dataset.t = String(ln.t);
       if (!ln.text) n.textContent = '♪';
       if (ok) {
-        const go = () => { release(); player.seek(ln.t); };
+        const go = () => { hold.release(); player.seek(ln.t); };
         n.addEventListener('click', (e) => { if (!e.target.closest('.ch')) go(); });
         n.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
       }
@@ -159,7 +153,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
     b.dataset.ci = String(c.ci);
     b.dataset.at = String(c.t);
     b.style.setProperty('--h', c.h); b.style.setProperty('--l', c.l); b.style.setProperty('--c', c.c);
-    b.addEventListener('click', (e) => { e.stopPropagation(); release(); player.seek(c.t); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); hold.release(); player.seek(c.t); });
     return b;
   }
 
@@ -297,16 +291,15 @@ export function createLyrics({ player, api, chords = () => [] }) {
         if (text) { rest.cnt.classList.remove('tick'); void rest.cnt.offsetWidth; rest.cnt.classList.add('tick'); }
       }
     }
-    if (rest) { // an instrumental: the ♪ row takes the spot, then the chord being played
-      const chips = [...rest.n.querySelectorAll('.ch')];
-      lift(chips.findLast((c) => Number(c.dataset.at) <= pos + LEAD) ?? rest.n);
-    }
+    // what takes the middle of the pane: the lit line, or in an instrumental the chord being played in its ♪ row. Side by side the
+    // chords (and the intro and outro rows) are not drawn here: then the row, or the line sung last, keeps the spot.
+    const drawn = (n) => !!n?.getClientRects().length;
+    const chord = rest && [...rest.n.querySelectorAll('.ch')].findLast((c) => Number(c.dataset.at) <= pos + LEAD);
+    const spot = drawn(chord) ? chord : drawn(rest?.n) ? rest.n : cur.nodes[Math.max(0, i)];
+    cur.spot = spot;
     const resting = !!rest && !rest.own;
     const lit = resting ? -1 : i;
-    if (lit === cur.active && resting === cur.resting) {
-      if (!resting && lit >= 0) keepCentered(cur.nodes[lit]);
-      return;
-    }
+    if (lit === cur.active && resting === cur.resting) { lift(spot); return; }
     cur.active = lit;
     cur.resting = resting;
     cur.nodes.forEach((n, k) => {
@@ -317,7 +310,7 @@ export function createLyrics({ player, api, chords = () => [] }) {
     cur.sungTo = -2;
     dock(lit);
     sing(pos);
-    if (!resting) center(lit);
+    lift(spot);
   }
 
   /** Colour what has been sung in the lit line: whole syllables before the current one, and only the part of the current
@@ -362,23 +355,15 @@ export function createLyrics({ player, api, chords = () => [] }) {
 
   /** Teleprompter: the lit line always sits in the middle (50% of the visible pane);
    *  when the next line is lit the text eases up so that line takes the spot. */
-  const center = (i) => lift(cur.nodes[i]);
-  function lift(n) {
-    if (!n || lockstep.on || held() || body.offsetParent === null) return;
-    settle(body, body.scrollTop + offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.5));
+  function lift(n, soft) {
+    if (!n || lockstep.on || hold.held() || body.offsetParent === null) return;
+    settle(body, middleIn(body, n) - anchorAt(body, 0.5), soft);
   }
-  function keepCentered(n) {
-    if (!n || lockstep.on || gliding(body) || held() || body.offsetParent === null) return;
-    const delta = offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.5);
-    if (Math.abs(delta) > 24) settle(body, body.scrollTop + delta);
-  }
-  window.addEventListener('resize', () => { if (cur && !cur.resting && cur.active >= 0) { unaim(body); lift(cur.nodes[cur.active]); } }, { passive: true });
+  window.addEventListener('resize', () => { if (cur?.spot) { unaim(body); lift(cur.spot); } }, { passive: true });
 
   ['wheel', 'touchmove'].forEach((t) => body.addEventListener(t, () => grab(PAUSE_MS), { passive: true }));
   body.addEventListener('pointerdown', (e) => { if (e.target === body) grab(PAUSE_MS); }, { passive: true }); // the scrollbar
-  player.addEventListener('seek', () => { release(); unaim(body); });
-  let wasPlaying = false;
-  player.addEventListener('state', () => { if (player.playing && !wasPlaying) release(); wasPlaying = player.playing; });
+  player.addEventListener('seek', () => unaim(body));
   document.addEventListener('blocks:change', () => { if (cur) { cur.active = -2; frame(player.position); } });
   document.addEventListener('chords:change', () => { if (cur?.data.synced && cur.nodes.length) { annotate(); cur.active = -2; frame(player.position); } });
 
@@ -427,26 +412,18 @@ export function createLyrics({ player, api, chords = () => [] }) {
       root: $('lyrics'), anchor: 0.5,
       box: () => body,
       active: () => !!cur?.data.synced && !$('lyrics').hidden && !$('lyrics').classList.contains('off') && body.offsetParent !== null,
-      hold: () => grab(4000),
-      following: () => !held(),
-      resume: () => {
-        release();
-        const n = cur?.nodes[cur.active];
-        if (n) glide(body, body.scrollTop + offsetIn(body, n) + n.offsetHeight / 2 - anchorAt(body, 0.5));
-      },
+      hold: () => grab(PAUSE_MS),
+      following: () => !hold.held(),
+      resume: () => { hold.release(); if (cur?.spot && body.offsetParent !== null) settle(body, middleIn(body, cur.spot) - anchorAt(body, 0.5), true); },
       away: () => {
-        const n = cur?.nodes[cur.active];
-        if (!n || body.offsetParent === null) return false;
-        const m = offsetIn(body, n) + n.offsetHeight / 2;
+        const n = cur?.spot;
+        if (!n?.isConnected || body.offsetParent === null) return false;
+        const m = middleIn(body, n) - body.scrollTop;
         return m < 0 || m > body.clientHeight;
       },
-      currentY: () => {
-        if (!cur || cur.resting) return null;
-        const n = cur.nodes[cur.active];
-        return n ? offsetIn(body, n) + body.scrollTop + n.offsetHeight / 2 : null;
-      },
+      currentY: () => (cur?.spot?.isConnected ? middleIn(body, cur.spot) : null),
       track: () => {
-        const mid = (n) => offsetIn(body, n) + body.scrollTop + n.offsetHeight / 2;
+        const mid = (n) => middleIn(body, n);
         return (cur?.timed ?? []).flatMap((tl, i) => {
           const b = cur.brks?.get(i);
           if (!tl) return b?.own ? breakPoints(b, mid) : [];

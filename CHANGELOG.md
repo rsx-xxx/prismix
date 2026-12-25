@@ -2,6 +2,13 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.13
+
+- The lyric line being sung and the tab or chord row being played now stay in the middle of their panes, from the first bar to the last. With a page scale other than 100% (Ctrl +/−) on Windows they used to drift off screen as the song went on; classic tabs could do so at any scale.
+- Pressing play brings lyrics and tabs into view when the page is scrolled past them or the window is short. Scroll elsewhere on the page and it stays there until you press play or Follow.
+- After you scroll lyrics, chords or tabs by hand while playing, following comes back in 6 seconds in all of them.
+- Clicking a bar in the notation picks the right bar at any page scale.
+
 ## 0.105.12
 
 - Lyrics, chords and tabs no longer move by themselves on pause: after you scroll, they stay there until you press play, seek or press Follow.

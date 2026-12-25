@@ -14,7 +14,8 @@ import { createMetronome } from './metronome.js';
 import { createRecorder } from './record.js';
 import { createSources } from './sources.js';
 import { wireEggs } from './eggs.js';
-import { linkScroll, linkFollow } from './scroll.js';
+import { linkScroll, linkFollow, openArea } from './scroll.js';
+import { seatDelta } from './snap.js';
 import { createMarkers } from './markers.js';
 import { createSkips } from './skips.js';
 import { createSplit } from './split.js';
@@ -131,7 +132,7 @@ document.addEventListener('scroll', () => { if (!secMenu.hidden) closeSecMenu();
 // The box beside the lyrics is either Chords or Tabs; one proxy follows whichever is showing.
 const sidePane = () => (blocks.side() === 'tabs' && !$('tabview').hidden ? tabView.pane() : score.pane());
 const right = {
-  root: $('panes'), anchor: 0.4,
+  root: $('panes'), anchor: 0.5, currentY: (pos) => sidePane().currentY(pos),
   box: () => sidePane().box(), active: () => sidePane().active(), hold: () => sidePane().hold(),
   following: () => sidePane().following(), track: () => sidePane().track(),
 };
@@ -1479,24 +1480,46 @@ const followBtn = (() => {
   const btn = $('follow');
   const panes = () => [lyrics.pane(), sidePane()].filter((p) => p.active());
   let next = 0;
-  const away = () => {
-    if (!$('panes').offsetParent) return false; // the song view is not on screen
-    const r = $('panes').getBoundingClientRect();
-    return panes().some((p) => p.away()) || (!!panes().length && r.bottom < 80);
+  const away = () => !!$('panes').offsetParent && panes().some((p) => p.away());
+  /** How far the page has to move so the panes being followed are wholly between the top bar and the dock; 0 when they are. */
+  const pageOff = () => {
+    if (!$('panes').offsetParent) return 0; // the song view is not on screen
+    const rects = panes().map((p) => p.box().getBoundingClientRect());
+    if (!rects.length) return 0;
+    const row = rects.filter((r) => Math.abs(r.top - rects[0].top) < 60); // stacked on a narrow window: the first one is followed
+    const block = $('panes').getBoundingClientRect(), area = openArea();
+    return seatDelta({ top: Math.min(...row.map((r) => r.top)), bottom: Math.max(...row.map((r) => r.bottom)), blockTop: block.top, blockBottom: block.bottom, areaTop: area.top, areaBottom: area.bottom });
+  };
+  const seat = () => {
+    const d = pageOff();
+    if (!d) return;
+    document.dispatchEvent(new Event('page:seat')); // the settling in snap.js stays out of this move
+    scrollBy({ top: d, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   const go = () => {
+    elsewhere = false;
     panes().forEach((p) => p.resume());
-    const r = $('panes').getBoundingClientRect(), bottom = innerHeight - ($('dock').hidden ? 0 : $('dock').offsetHeight);
-    if (r.bottom < 120 || r.top > bottom - 120) $('panes').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    seat();
     btn.hidden = true;
   };
   // Lyrics and the current chord stay in view while playing: a few seconds after the last scroll or touch, whatever drifted away comes back.
-  let touched = 0;
-  for (const ev of ['wheel', 'touchmove', 'pointerdown', 'keydown']) addEventListener(ev, () => { touched = performance.now(); }, { passive: true, capture: true });
+  // The page itself moves only until the user goes somewhere else on it (the mixer, the video); play or Follow brings it back.
+  let touched = 0, elsewhere = false, wasPlaying = false;
+  for (const ev of ['wheel', 'touchmove', 'pointerdown', 'keydown']) addEventListener(ev, (e) => {
+    touched = performance.now();
+    if (ev === 'keydown' ? ['PageUp', 'PageDown', 'Home', 'End'].includes(e.key) : !e.target.closest?.('.ly-body, .chart, .tab-body, #dock, #follow')) elsewhere = true;
+  }, { passive: true, capture: true });
+  player.addEventListener('state', () => {
+    if (player.playing && !wasPlaying && !document.querySelector('dialog[open]')) { elsewhere = false; seat(); }
+    wasPlaying = player.playing;
+  });
   const check = () => {
-    const off = !!state.current && away();
-    if (off && player.playing && performance.now() - touched > 5000 && !document.querySelector('dialog[open]')) { go(); return; }
-    btn.hidden = !off;
+    const off = !!state.current && away(), page = !!state.current && pageOff() !== 0;
+    if (player.playing && performance.now() - touched > 5000 && !document.querySelector('dialog[open]')) {
+      if (off) { panes().forEach((p) => p.resume()); btn.hidden = true; return; }
+      if (page && !elsewhere) { seat(); btn.hidden = true; return; }
+    }
+    btn.hidden = !(off || page);
   };
   let queued = 0;
   btn.addEventListener('click', go);

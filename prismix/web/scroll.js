@@ -23,14 +23,31 @@ export function glide(box, top) {
   running.set(box, requestAnimationFrame(step));
 }
 
+/** The page scale among `known` that explains a measured rect/layout ratio; the ratio itself when none does. Layout heights are
+ *  whole pixels, so the raw ratio is slightly off, and over a tab thousands of pixels long that would add up. */
+export const pickScale = (ratio, known) => known.find((z) => z > 0 && Math.abs(ratio - z) < 0.015 * z) ?? ratio;
+
+/** Rect pixels per scrollTop pixel of `box`. With a page scale (CSS zoom) Chromium reports rects zoomed but scrollTop and
+ *  clientHeight unzoomed; other engines may report both the same way, so it is measured. */
+export function scaleOf(box) {
+  const h = box.offsetHeight;
+  if (!h) return 1;
+  return pickScale(box.getBoundingClientRect().height / h, [1, box.currentCSSZoom, parseFloat(document.documentElement.style.zoom)]);
+}
+
+/** The strip of the window between the top bar and the dock, in rect pixels. */
+export function openArea() {
+  const dock = document.getElementById('dock'), bar = document.querySelector('.topbar');
+  const top = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+  return { top, bottom: Math.min(innerHeight, dock && !dock.hidden ? dock.getBoundingClientRect().top : innerHeight) };
+}
+
 /** The part of `box` actually on screen (the page may be scrolled, topbar/dock cover edges): { top, height } in box pixels. */
 export function visible(box) {
-  const r = box.getBoundingClientRect(), dock = document.getElementById('dock'), bar = document.querySelector('.topbar');
-  const ceil = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
-  const floor = Math.min(innerHeight, dock && !dock.hidden ? dock.getBoundingClientRect().top : innerHeight);
-  const top = Math.max(r.top, ceil), bottom = Math.min(r.bottom, floor);
+  const r = box.getBoundingClientRect(), k = scaleOf(box), area = openArea();
+  const top = Math.max(r.top, area.top), bottom = Math.min(r.bottom, area.bottom);
   if (bottom - top < 120) return { top: 0, height: box.clientHeight };
-  return { top: top - r.top, height: bottom - top };
+  return { top: (top - r.top) / k, height: (bottom - top) / k };
 }
 
 /** Where, in box pixels, the follow anchor (0..1 of what is on screen) sits. */
@@ -39,16 +56,35 @@ export function anchorAt(box, frac) {
   return v.top + v.height * frac;
 }
 
-/** One screen height for two side-by-side panes: the follow anchor over the part of both that is on screen. */
+/** One screen height (rect pixels) for two side-by-side panes: the follow anchor over the part of both that is on screen. */
 export function sharedAnchor(boxes, frac) {
-  const spans = boxes.map((b) => { const r = b.getBoundingClientRect(), v = visible(b); return [r.top + v.top, r.top + v.top + v.height]; });
+  const spans = boxes.map((b) => { const r = b.getBoundingClientRect(), v = visible(b), k = scaleOf(b); return [r.top + v.top * k, r.top + (v.top + v.height) * k]; });
   const top = Math.max(...spans.map((x) => x[0])), bottom = Math.min(...spans.map((x) => x[1]));
   return bottom - top < 120 ? null : top + (bottom - top) * frac;
 }
-const anchorFor = (box, shared, frac) => (shared == null ? anchorAt(box, frac) : shared - box.getBoundingClientRect().top);
+const anchorFor = (box, shared, frac) => (shared == null ? anchorAt(box, frac) : (shared - box.getBoundingClientRect().top) / scaleOf(box));
 
-/** Where `node` sits inside the scrolled `box`, independent of offsetParent. */
-export const offsetIn = (box, node) => node.getBoundingClientRect().top - box.getBoundingClientRect().top;
+/** Where `node` sits inside the scrolled `box`, in box pixels, independent of offsetParent and of any zoom. */
+export const offsetIn = (box, node) => (node.getBoundingClientRect().top - box.getBoundingClientRect().top) / scaleOf(box);
+/** The middle of `node` in the scrolled content of `box`. */
+export const middleIn = (box, node) => offsetIn(box, node) + box.scrollTop + node.getBoundingClientRect().height / 2 / scaleOf(box);
+
+const holds = new WeakMap();
+/** One "the user is reading elsewhere" switch for all panes of a player: a scroll by hand stops the following in every pane.
+ *  It comes back once playback has run for `ms`, on play, on a seek or on Follow; on pause the text stays where it was left. */
+export function holdFor(player) {
+  if (holds.has(player)) return holds.get(player);
+  let on = false, until = 0, was = false;
+  const hold = {
+    grab(ms = 6000) { until = Date.now() + ms; on = true; },
+    release() { on = false; },
+    held() { if (on && player.playing && Date.now() >= until) on = false; return on; },
+  };
+  player.addEventListener('seek', hold.release);
+  player.addEventListener('state', () => { if (player.playing && !was) hold.release(); was = player.playing; });
+  holds.set(player, hold);
+  return hold;
+}
 
 /** Piecewise-linear lookup over ascending anchors: the `to` value at `v` of `from`; null with fewer than two anchors. */
 function lookup(points, from, to, v) {
@@ -72,14 +108,14 @@ export function stepY(points, t) {
 
 const aimed = new WeakMap();
 /** Teleprompter move: the current line owns one fixed spot and the box stays put; when the next line's time comes it
- *  eases (~0.4 s) up into that spot. A box not aimed yet (first frame, after a seek or a manual scroll) jumps. */
-export function settle(box, want) {
+ *  eases (~0.4 s) up into that spot. A box not aimed yet (first frame, after a seek or a manual scroll) jumps, unless `soft`. */
+export function settle(box, want, soft = false) {
   want = Math.round(Math.max(0, Math.min(want, box.scrollHeight - box.clientHeight)));
   const was = aimed.get(box);
   if (was != null && Math.abs(want - was) <= 2 && (running.has(box) || Math.abs(want - box.scrollTop) <= 2)) return;
   aimed.set(box, want);
   const d = Math.abs(want - box.scrollTop);
-  if (was == null && d > 40 || d > 900 || matchMedia('(prefers-reduced-motion: reduce)').matches) { cancelGlide(box); box.scrollTop = want; return; }
+  if (was == null && d > 40 && !soft || d > 900 || matchMedia('(prefers-reduced-motion: reduce)').matches) { cancelGlide(box); box.scrollTop = want; return; }
   if (d < 1) return;
   cancelGlide(box);
   const from = box.scrollTop, t0 = performance.now(), ms = 360;
@@ -121,6 +157,7 @@ export function linkScroll(a, b) {
 
 /** True while two side-by-side panes are driven together, so each pane's own auto-centering stays out of the way. */
 export const LEAD = 0.35; // s: same lead the lyrics use to light a line, so the move and the highlight coincide
+export const ROW_LEAD = 0.12; // s: tabs and chords are played to the end of the row, so it moves away only as the next one begins
 export const lockstep = { on: false };
 
 /**
@@ -144,7 +181,7 @@ export function linkFollow(a, b, player) {
     if (!on) { unaim(a.box()); unaim(b.box()); return; }
     const sh = sharedAnchor([a.box(), b.box()], a.anchor);
     for (const pane of [a, b]) {
-      const box = pane.box(), y = pane.currentY?.() ?? stepY(track(pane), pos + LEAD);
+      const box = pane.box(), y = pane.currentY?.(pos) ?? stepY(track(pane), pos + LEAD);
       if (y == null) continue;
       settle(box, y - anchorFor(box, sh, pane.anchor)); // each pane's current line holds one spot; the next eases into it
     }

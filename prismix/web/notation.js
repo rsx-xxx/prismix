@@ -85,6 +85,11 @@ export function createNotation(host, { onRendered = () => {}, onError = () => {}
       }
       return -1;
     },
+    /** The system (line of music) that holds bar `index`: { y, h } in the host's pixels, or null. */
+    systemOf(index) {
+      const s = (bounds?.staffSystems || []).find((x) => x.bars.some((b) => b.index === index));
+      return s ? { y: s.realBounds.y, h: s.realBounds.h } : null;
+    },
     /** Puts the cursor in bar `index`, `frac` (0..1) of the way through it. Returns the cursor's y within the host, or null. */
     place(index, frac) {
       for (const s of bounds?.staffSystems || []) {
