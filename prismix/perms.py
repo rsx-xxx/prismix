@@ -55,30 +55,56 @@ def quarantined(app: Path | None = None) -> bool:
         return False
 
 
-def _win_rules() -> list[dict[str, str]]:
+def _parse_win_rule(text: str) -> dict[str, object]:
+    """Parse one Windows Firewall registry value; `Profile` may appear several times (e.g. Domain + Private)."""
+    rule: dict[str, object] = {}
+    profiles: set[str] = set()
+    for part in text.split("|"):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        if k == "Profile":
+            profiles.add(v)
+        else:
+            rule[k] = v
+    rule["Profiles"] = profiles
+    return rule
+
+
+def _win_rules() -> list[dict[str, object]]:
     """Windows Firewall's rules, read from where it keeps them: the same in every language, unlike what netsh prints."""
     import winreg
 
     out = []
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, WIN_FW_KEY) as key:
         for i in range(winreg.QueryInfoKey(key)[1]):
-            text = str(winreg.EnumValue(key, i)[1])  # v2.31|Action=Allow|Active=TRUE|Dir=In|App=C:\\...\\Prismix.exe|Name=...|
-            out.append(dict(part.split("=", 1) for part in text.split("|") if "=" in part))
+            out.append(_parse_win_rule(str(winreg.EnumValue(key, i)[1])))
     return out
 
 
+def _win_rule_covers_lan(rule: dict[str, object]) -> bool:
+    """True when a rule applies on both Private and Public Wi-Fi (or Any = no Profile field) and to all protocols."""
+    if rule.get("Protocol"):
+        return False
+    profiles = rule.get("Profiles")
+    if isinstance(profiles, set):
+        return not profiles or {"Private", "Public"} <= profiles
+    prof = str(rule.get("Profile") or "")
+    return not prof or prof.lower() == "any"
+
+
 def win_firewall_ok(exe: Path | None = None) -> bool:
-    """True when this executable is allowed in (host) and out (client), and nothing blocks it: a block rule, which Windows adds
-    when its own question is dismissed, wins over any allow rule."""
+    """True when this executable is allowed in (host) and out (client) on every Wi-Fi profile, and nothing blocks it:
+    a block rule, which Windows adds when its own question is dismissed, wins over any allow rule."""
     target = str((exe or Path(sys.executable)).resolve()).lower()
     try:
-        mine = [r for r in _win_rules() if r.get("Active", "").upper() == "TRUE" and os.path.expandvars(r.get("App", "")).lower() == target]
+        mine = [r for r in _win_rules() if str(r.get("Active", "")).upper() == "TRUE" and os.path.expandvars(str(r.get("App", ""))).lower() == target]
     except OSError:
         log.info("could not read the Windows Firewall rules", exc_info=True)
         return True  # nothing is known to be wrong: no button that would never go away
     if any(r.get("Action") == "Block" for r in mine):
         return False
-    return {"In", "Out"} <= {r.get("Dir") for r in mine if r.get("Action") == "Allow"}
+    return {"In", "Out"} <= {str(r.get("Dir")) for r in mine if r.get("Action") == "Allow" and _win_rule_covers_lan(r)}
 
 
 def _win_firewall_cmd(exe: Path | None = None) -> str:

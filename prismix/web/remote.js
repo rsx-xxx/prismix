@@ -465,6 +465,19 @@ function paintParts() {
     return b;
   }));
   $('tab-variant').hidden = same.length < 2;
+  const part = on ? tab.tracks[S.part] : null;
+  const pbtn = $('tab-piano');
+  if (pbtn) {
+    const show = on && canPiano(part);
+    pbtn.hidden = !show;
+    if (show) {
+      const piano = wantsPiano(part);
+      pbtn.textContent = piano ? 'Tab' : 'Piano score';
+      pbtn.dataset.i = piano ? 'guitar' : 'keys';
+      pbtn.title = piano ? 'Back to the tab with fret numbers' : 'Show this part as piano notation, in the key the song is playing in';
+      pbtn.onclick = () => { localStorage.setItem('prismix.tabPiano', piano ? '0' : '1'); chrome(); render(); };
+    }
+  }
 }
 
 function chrome() {
@@ -602,11 +615,11 @@ function tabWords(t) {
 // bars per row; a drum bar holds up to sixteen notes, so it wants about twice the room of a fret bar
 const tabRows = (stage, drums) => Math.max(1, Math.floor(stage.clientWidth / (TAB_BAR_MIN * (drums ? 2 : 1) * parseFloat(getComputedStyle(document.documentElement).fontSize))));
 
-// A guitar or bass part can be read as piano notation instead of tab, like on the desktop.
-const fretted = (part) => part.kind === 'guitar' || part.kind === 'bass';
-const wantsPiano = (part) => fretted(part) && localStorage.getItem('prismix.tabPiano') === '1';
-const pianoSwitch = (part, piano) => (fretted(part) ? [' · ', el('button', { type: 'button', className: 'link pat-sw', textContent: piano ? 'Tab' : 'Piano score', title: piano ? 'Back to the tab with fret numbers' : 'Show this part as piano notation, in the key the song is playing in',
-  onclick: () => { localStorage.setItem('prismix.tabPiano', piano ? '0' : '1'); render(); } })] : []);
+// Any non-drum part can be read as piano notation instead of tab, like on the desktop.
+const canPiano = (part) => !!part && part.kind !== 'drums';
+const wantsPiano = (part) => canPiano(part) && localStorage.getItem('prismix.tabPiano') === '1';
+const pianoSwitch = (part, piano) => (canPiano(part) ? [' · ', el('button', { type: 'button', className: 'link pat-sw', textContent: piano ? 'Tab' : 'Piano score', title: piano ? 'Back to the tab with fret numbers' : 'Show this part as piano notation, in the key the song is playing in',
+  onclick: () => { localStorage.setItem('prismix.tabPiano', piano ? '0' : '1'); chrome(); render(); } })] : []);
 
 const drumPatterns = () => localStorage.getItem('stems:tab-pattern') !== '0';
 

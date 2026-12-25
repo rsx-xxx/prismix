@@ -40,6 +40,16 @@ def test_windows_firewall_is_checked_and_granted(tmp_path, monkeypatch):
     assert not perms.win_firewall_ok()  # the way out belongs to another program
     rules[:] = [rule("Allow", "In"), rule("Allow", "Out")]
     assert perms.state() == []
+    # Private-only or protocol-only rules still leave Public Wi-Fi or mDNS blocked
+    rules[:] = [{**rule("Allow", "In"), "Profiles": {"Private"}}, rule("Allow", "Out")]
+    assert not perms.win_firewall_ok()
+    rules[:] = [{**rule("Allow", "In"), "Profiles": {"Domain", "Private"}}, rule("Allow", "Out")]
+    assert not perms.win_firewall_ok()
+    rules[:] = [{**rule("Allow", "In"), "Profiles": {"Private", "Public"}}, rule("Allow", "Out")]
+    assert perms.win_firewall_ok()
+    rules[:] = [{**rule("Allow", "In"), "Protocol": "6"}, rule("Allow", "Out")]
+    assert not perms.win_firewall_ok()
+    rules[:] = [rule("Allow", "In"), rule("Allow", "Out")]
     rules.append(rule("Block", "In", active="FALSE"))
     assert perms.win_firewall_ok()
     rules.append(rule("Block", "In"))  # what a dismissed Windows prompt leaves behind wins over the allow rules

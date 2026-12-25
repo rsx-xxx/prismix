@@ -75,9 +75,8 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
   const hold = holdFor(player);
   let width = 0;
   const isPat = () => !!cur && cur.tab.tracks[part]?.kind === 'drums' && localStorage.getItem('stems:tab-pattern') !== '0';
-  // A guitar or bass part can be read as piano notation instead of tab; the choice is kept for every song.
-  const FRETTED = new Set(['guitar', 'bass']);
-  const asPiano = (p) => !editing && FRETTED.has(p?.kind) && localStorage.getItem('prismix.tabPiano') === '1';
+  // Any non-drum part can be read as piano notation instead of tab; the choice is kept for every song.
+  const asPiano = (p) => !editing && !!p && p.kind !== 'drums' && localStorage.getItem('prismix.tabPiano') === '1';
   let editing = false;
   let sel = null; // { i: tab bar, slot, s: string } while editing
   let typed = { at: 0, fret: 0 };
@@ -529,7 +528,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
       if (p.edited) kids.push(btn('Original', 'Throw away your edits of this part', revert));
       kids.push(el('span', { className: 'muted tab-status', textContent: status }));
     }
-    if (FRETTED.has(p.kind) && !editing) {
+    if (p.kind !== 'drums' && !editing) {
       const piano = asPiano(p);
       kids.unshift(btn(piano ? 'Tab' : 'Piano score', piano ? 'Back to the tab with fret numbers' : 'Show this part as piano notation, in the key the song is playing in', () => { localStorage.setItem('prismix.tabPiano', piano ? '0' : '1'); render(); resume(); frame(player.position); }));
     }

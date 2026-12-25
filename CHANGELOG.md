@@ -2,6 +2,12 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.15
+
+- Fixed the Band cloud button showing a stray square beside the band logo when signed in (`[data-i=""]` no longer draws a mask box), and added symbols for the remaining desktop and mobile buttons (lock, notes, piano score, pause, play, tuner, sync, download, and mobile tabs/links).
+- Made the Windows Firewall check require allow rules that cover both Private and Public Wi-Fi profiles and all protocols (TCP + UDP), so a Private-only or protocol-restricted rule no longer hides the firewall setup prompt when Windows is still unreachable on LAN.
+- Enabled the Piano score toggle on mobile and desktop for all non-drum tab parts, with a dedicated toolbar button on the mobile view.
+
 ## 0.105.14
 
 - The band cloud web player now shows and plays a shared playlist's songs in the playlist's own order — the same order on every device. The cloud server sends a guest's playlist songs in playlist order and marks the list as ordered, and the player keeps that order instead of sorting by artist and title. The deployed `server/bandauth.py` and `server/web/` must be updated to get this.

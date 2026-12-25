@@ -82,6 +82,7 @@
       </div>
       <div class="seg" id="tab-part" hidden></div>
       <div class="seg" id="tab-variant" hidden></div>
+      <button id="tab-piano" class="btn small" type="button" data-i="keys" hidden>Piano score</button>
       <label class="switch" id="chord-sw">
         <input type="checkbox" id="with-chords">
         <span class="track"></span>
@@ -123,7 +124,7 @@
   <dialog id="songs">
     <div class="sheet-bar"><h2>Songs</h2><button id="songs-close" class="icon" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
     <div class="sheet-body">
-      <div class="seg wide" id="song-tabs" role="tablist"><button role="tab" data-tab="lists" aria-selected="true">Playlists</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="find" aria-selected="false" id="find-tab">Find</button></div>
+      <div class="seg wide" id="song-tabs" role="tablist"><button role="tab" data-tab="lists" data-i="list" aria-selected="true">Playlists</button><button role="tab" data-tab="songs" data-i="music" aria-selected="false">Songs</button><button role="tab" data-tab="find" data-i="search" aria-selected="false" id="find-tab">Find</button></div>
       <div id="song-tools" class="pl-top" hidden>
         <input id="song-q" class="search" type="search" placeholder="Search songs" autocomplete="off" aria-label="Search songs">
         <select id="song-sort" class="search" aria-label="Sort songs"><option value="alpha">A–Z</option><option value="added">Last added</option></select>
@@ -268,9 +269,9 @@
 
       <section class="group">
         <h3>This device</h3>
-        <div class="row-between"><span id="me">–</span><button id="change-me" class="link" type="button">Change</button></div>
+        <div class="row-between"><span id="me">–</span><button id="change-me" class="link" type="button" data-i="pencil">Change</button></div>
         <div class="row-between"><span>Host</span><b id="host-name">–</b></div>
-        <div class="row-between" id="host-row" hidden><span>Connection</span><button id="switch-host" class="link" type="button">Hosts &amp; band cloud</button></div>
+        <div class="row-between" id="host-row" hidden><span>Connection</span><button id="switch-host" class="link" type="button" data-i="cloud">Hosts &amp; band cloud</button></div>
         <div class="row-between" id="app-ver-row" hidden><span>App version</span><b id="app-ver">–</b></div>
         <p id="net" class="hint"></p>
       </section>

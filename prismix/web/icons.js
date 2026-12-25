@@ -33,7 +33,17 @@ const RULES = [
   [/^load more|^more/i, 'chevron-down'],
   [/^back|^←|^‹/i, 'arrow-left'],
   [/^open/i, 'external'],
-  [/chords|^notes|music/i, 'music'],
+  [/^piano score|^piano$/i, 'keys'],
+  [/^tab$/i, 'guitar'],
+  [/lock/i, 'lock'],
+  [/^notes$/i, 'pin'],
+  [/^pause$/i, 'pause'],
+  [/^listen|^play/i, 'play'],
+  [/^tuner$/i, 'sliders'],
+  [/^select all|^on$/i, 'check'],
+  [/^original audio|^all stems/i, 'download'],
+  [/^re-?sync|^sync/i, 'refresh'],
+  [/chords|music/i, 'music'],
   [/sound off/i, 'volume-x'],
 ];
 
