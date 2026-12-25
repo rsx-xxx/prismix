@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.10
+
+- Fixed lyrics auto-follow: mouse-wheel scrolling over the lyrics pane now pauses auto-follow for 6 seconds instead of permanently, and side-by-side lockstep following now tracks the live lit line directly instead of a cached position map.
+
 ## 0.105.9
 
 - Clamped the mix settings popover, metronome popover, floating popups, and dialogs to the viewport height with vertical scrolling so controls never clip off-screen.

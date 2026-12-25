@@ -15,7 +15,7 @@ const DOCK_MAX = 150; // a longer line would grow the player: it stays in the ly
 const LEAD = 0.35; // light a line slightly early: reading is faster than singing
 const MAX_WORD = 6; // seconds; no sung word or silence between words is longer
 const BREAK_S = 4; // a pause between sung lines at least this long gets a ♪ row, lit with a countdown while it plays
-const PAUSE_MS = Infinity; // after the user scrolls by hand, leave the view alone until play, a seek or the Follow button
+const PAUSE_MS = 6000; // after the user scrolls by hand, pause auto-follow briefly so mouse-wheel scrolling never kills it permanently
 
 const VOWELS = 'aeiouyаеёиоуыэюяіїєäöüéèêàâîôû';
 const SYL = new RegExp(`[^${VOWELS}]*[${VOWELS}]+(?:[^${VOWELS}]+$)?`, 'gi');
@@ -432,6 +432,11 @@ export function createLyrics({ player, api, chords = () => [] }) {
         if (!n || body.offsetParent === null) return false;
         const m = offsetIn(body, n) + n.offsetHeight / 2;
         return m < 0 || m > body.clientHeight;
+      },
+      currentY: () => {
+        if (!cur || cur.resting) return null;
+        const n = cur.nodes[cur.active];
+        return n ? offsetIn(body, n) + body.scrollTop + n.offsetHeight / 2 : null;
       },
       track: () => {
         const mid = (n) => offsetIn(body, n) + body.scrollTop + n.offsetHeight / 2;

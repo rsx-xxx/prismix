@@ -144,7 +144,7 @@ export function linkFollow(a, b, player) {
     if (!on) { unaim(a.box()); unaim(b.box()); return; }
     const sh = sharedAnchor([a.box(), b.box()], a.anchor);
     for (const pane of [a, b]) {
-      const box = pane.box(), y = stepY(track(pane), pos + LEAD);
+      const box = pane.box(), y = pane.currentY?.() ?? stepY(track(pane), pos + LEAD);
       if (y == null) continue;
       settle(box, y - anchorFor(box, sh, pane.anchor)); // each pane's current line holds one spot; the next eases into it
     }
