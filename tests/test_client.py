@@ -2,7 +2,9 @@ import socket
 import threading
 import time
 import types
+from pathlib import Path
 
+import httpx
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
@@ -94,30 +96,31 @@ def test_prefs_are_kept_for_the_window(tmp_path):
     assert "me" in TestClient(server.create_app()).get("/api/client/prefs").json()
 
 
-def test_resume_reopens_the_last_band_once(host, monkeypatch):
+def test_the_last_band_is_remembered_until_you_leave_it(host, monkeypatch):
     monkeypatch.setattr(client, "lan", types.SimpleNamespace(host_id=lambda: "me", HTTPS_PORT=lan.HTTPS_PORT, SERVICE=lan.SERVICE))
     c = TestClient(server.create_app())
-    assert c.post("/api/client/resume").json() == {"resumed": False}  # never joined: the main menu
-    c = TestClient(server.create_app())
     c.post("/api/client/connect", json={"host": f"127.0.0.1:{host}"}).raise_for_status()
-    assert c.get("/api/client/prefs").json()["resume"] == {"mode": "join", "host": f"127.0.0.1:{host}"}
-    fresh = TestClient(server.create_app())  # the app was restarted
-    r = fresh.post("/api/client/resume").json()
-    assert r["resumed"] is True and r["connected"] is True
-    assert fresh.get("/api/client").json()["connected"] is True
+    fresh = TestClient(server.create_app())  # the app was restarted: nothing is joined, the window only knows where to look
+    assert fresh.get("/api/client").json() == {"connected": False}
+    assert fresh.get("/api/client/prefs").json()["resume"] == {"mode": "join", "host": f"127.0.0.1:{host}"}
     fresh.post("/api/client/disconnect")
-    assert TestClient(server.create_app()).post("/api/client/resume").json() == {"resumed": False}  # left on purpose: stays local
+    assert fresh.get("/api/client/prefs").json()["resume"] == {"mode": "local"}  # left on purpose: not looked for again
 
 
-def test_resume_falls_back_to_the_menu_when_the_host_is_gone(monkeypatch):
-    from prismix import prefs
+def test_startup_never_waits_for_a_host():
+    js = (Path(server.__file__).parent / "web" / "app.js").read_text(encoding="utf-8")
+    boot = js[js.index("(async function init()"):]
+    boot = boot[: boot.index("})();")]
+    assert boot.index("loadLibrary()") < boot.index("watchBand()")
+    assert "await watchBand" not in js and "Could not reach ${" not in js
 
-    prefs.merge({"resume": {"mode": "join", "host": "127.0.0.1:1"}})
+
+def test_probe_reports_host_availability(host, monkeypatch):
+    monkeypatch.setattr(client, "lan", types.SimpleNamespace(host_id=lambda: "me", HTTPS_PORT=lan.HTTPS_PORT, SERVICE=lan.SERVICE))
     c = TestClient(server.create_app())
-    r = c.post("/api/client/resume").json()
-    assert r["resumed"] is False and r["host"] == "127.0.0.1:1"
-    assert c.post("/api/client/resume").json() == {"resumed": False}  # one try per start
-    assert c.get("/api/client").json() == {"connected": False}
+    assert c.get("/api/client/probe", params={"host": "127.0.0.1:1"}).json() == {"available": False}
+    got = c.get("/api/client/probe", params={"host": f"127.0.0.1:{host}"}).json()
+    assert got["available"] is True and got["address"] == f"127.0.0.1:{host}"
 
 
 def test_hosts_are_found_without_mdns(host, monkeypatch):
@@ -143,3 +146,19 @@ def test_neighbours_are_the_private_networks_only(monkeypatch):
     near = client._neighbours()
     assert len(near) == 2 * 253 and "192.168.1.7" not in near
     assert {a.rsplit(".", 1)[0] for a in near} == {"192.168.1", "10.20.30"}
+
+
+def test_a_joined_window_still_hears_about_updates():
+    web = Path(server.__file__).parent / "web"
+    assert "watchUpdates(" in (web / "remote.js").read_text(encoding="utf-8")
+    assert "/api/update" in client.LOCAL_API and "/api/version" in client.LOCAL_API  # answered by this computer, not the host
+
+
+def test_an_offline_update_check_does_not_claim_to_be_current(monkeypatch):
+    from prismix import updates
+
+    monkeypatch.setattr(updates, "_cache", {"at": 0.0, "ttl": 0, "data": None, "etag": None})
+    down = httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(503)))
+    assert updates.check(force=True, client=down)["failed"] is True
+    up = httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200, json=[])))
+    assert "failed" not in updates.check(force=True, client=up)

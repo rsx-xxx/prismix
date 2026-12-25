@@ -410,7 +410,6 @@ html.split .stage { padding: 0 clamp(12px, 3vw, 64px); }
 .tab.pat .trow.next { opacity: .4; }
 .tab-count { position: sticky; top: 0; z-index: 2; width: max-content; margin: 0 0 .2rem auto; padding: 0 1rem; border-radius: 1.1rem; font-size: 2.6rem; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; background: var(--accent); color: var(--on-accent); transition: background-color .25s; }
 .tab-count.counted { background: oklch(0.74 0.19 var(--cd, 145)); color: oklch(0.16 0.02 var(--cd, 145)); }
-.tab-src .pat-sw { margin-left: .6rem; padding: 0 .3rem; min-height: 0; font-size: .72rem; }
 .stage:has(.tab.pat) { mask-image: none; overflow-y: auto; }
 
 /* chord fingerings: the strip in the dock and the grid in the Chords tab */
@@ -464,3 +463,20 @@ html.split .stage { padding: 0 clamp(12px, 3vw, 64px); }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0 .75rem; }
 .chips .chip { padding: .45rem .8rem; border-radius: 999px; border: 1px solid var(--line, rgb(255 255 255 / .16)); background: var(--surface); color: var(--ink-2); font: inherit; font-size: .85rem; }
 .chips .chip[aria-pressed="true"] { background: var(--accent); color: #000; border-color: transparent; }
+
+/* tab controls: instruments wear the colour of their stem, the way of writing has its own */
+[data-kind=vocals] { --gh: 350; } [data-kind=drums] { --gh: 70; } [data-kind=bass] { --gh: 210; } [data-kind=guitar] { --gh: 150; } [data-kind=keys] { --gh: 300; } [data-kind=other] { --gh: 255; }
+#tabs [data-view=lyrics] { --gh: 350; } #tabs [data-view=chords] { --gh: 70; } #tabs [data-view=tab] { --gh: 150; }
+#tab-view { --gh: 285; }
+#tabs button, #tab-part button, #tab-view button { --c: light-dark(oklch(.5 .15 var(--gh, 285)), oklch(.8 .14 var(--gh, 285))); }
+#tabs button::before, #tab-view button::before { background: var(--c); }
+#tab-part svg { color: var(--c); }
+:is(#tabs, #tab-part, #tab-view) button[aria-selected=true] { background: color-mix(in oklab, var(--c) 20%, var(--surface)); }
+.stf.score .alt { color: light-dark(oklch(.5 .15 var(--h)), oklch(.8 .14 var(--h))); }
+
+/* an update of this computer's app, offered while it is joined to a host */
+.upd-card { position: fixed; right: 1rem; bottom: calc(env(safe-area-inset-bottom) + 7rem); z-index: 45; display: grid; gap: .3rem; width: min(22rem, calc(100vw - 2rem)); padding: 1rem 1.1rem; border-radius: 18px; background: var(--surface); border: 1px solid var(--line, #8884); box-shadow: 0 18px 50px -12px #0008; }
+.upd-card[hidden], .upd-card [hidden] { display: none !important; }
+.upd-card span { font-size: .85rem; color: var(--ink-2); }
+.upd-card div { display: flex; gap: .5rem; margin-top: .5rem; }
+.upd-card .btn { flex: 1 1 auto; white-space: nowrap; text-decoration: none; cursor: pointer; }

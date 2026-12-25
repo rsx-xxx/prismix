@@ -2,6 +2,17 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.18
+
+- The app opens straight to the library. A band joined last time is looked for in the background, at its old address and across the network, and a pop-up offers to connect when a host is found. The "Could not reach…" message and the wait before the menu are gone.
+- Click the app version to check for updates, on the computer and on the phone. Settings also link to the project on GitHub. A check made without internet now says so instead of "latest version".
+- Updates are announced while joined to a LAN host too: the computer shows a card on the band page, and on Android an update and a found host can be offered at the same time. A failed check on Android no longer blocks the next one for six hours.
+- The Android start screen has a symbol on every button, and the band cloud button carries the band's logo.
+- The tabs toolbar is grouped into blocks (instrument, part, way of writing, editing, size), each with its own colour and a symbol on every button. "Piano score" is now a Tab | Score switch for guitar and bass; keys, voices and other parts are always a score at sounding pitch. Tabs have their own symbol everywhere.
+- Chord names above tabs and scores are coloured by the circle of fifths, like the chords elsewhere. In scores, notes written with a sharp or a flat take the colour of their pitch; naturals and tab numbers stay as they were.
+- Picking another part after scrolling the tab by hand follows the playback again.
+- The top bar shows the previous and next songs of a playlist with their covers, and the playlist button opens a short list with a way to the full one.
+
 ## 0.105.17
 
 - Pick several song parts at once: Shift-click takes every part from the first one to the one clicked, Cmd/Ctrl-click adds or removes a single part. The menu then loops or skips them together. Looping a part the playhead is not in now jumps to it.

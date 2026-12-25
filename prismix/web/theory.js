@@ -37,6 +37,9 @@ const QUALITY_SUFFIX = {
   min6: 'm6', maj6: '6', dim7: 'dim7', m7b5: 'm7♭5', mmaj7: 'm(maj7)',
 };
 
+/** The colour (hue) of a pitch: its place on the circle of fifths, so notes and chords that belong together look related. */
+export const pitchHue = (midi) => ((mod12(midi) * 7) % 12) * 30 + 20;
+
 /**
  * Colour of a chord (sounding root, so it follows transposition), in OKLCH so lightness is perceptual.
  * Hue: position on the circle of fifths, so closely related chords get neighbouring hues and a
@@ -44,7 +47,7 @@ const QUALITY_SUFFIX = {
  * darker, diminished darkest. Chroma: 7ths richer, suspended and diminished muted.
  */
 export function chordPaint(c, semitones = 0) {
-  const hue = ((mod12(c.r + semitones) * 7) % 12) * 30 + 20;
+  const hue = pitchHue(c.r + semitones);
   const q = c.q;
   const minor = q.startsWith('min') || q === 'm7b5' || q === 'mmaj7';
   const dim = q === 'dim' || q === 'dim7' || q === 'm7b5';
@@ -455,4 +458,11 @@ export function pianoSequence(chords, semitones = 0) {
     last = c;
   }
   return out;
+}
+
+/** The hue of a chord written by name ("B♭m7", "F#", "Ebmaj7/G"), or null when the text is not a chord name. */
+export function nameHue(name) {
+  const m = /^([A-G])([#♯b♭]?)(?=$|[^a-z]|m|dim|aug|sus|add)/.exec(name || '');
+  if (!m) return null;
+  return pitchHue(STEP_PC['CDEFGAB'.indexOf(m[1])] + (m[2] === '' ? 0 : '#♯'.includes(m[2]) ? 1 : -1));
 }

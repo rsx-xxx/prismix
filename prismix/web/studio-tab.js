@@ -12,6 +12,7 @@ import { SCORE_KINDS, scoreLayout, paintScore, clefColumn, segmentsOf, movedKey,
 import { openRoll } from './roll.js';
 import { toAlphaTex, timeline, transposeFrets, pianoPart } from './alphatex.js';
 import { createNotation } from './notation.js';
+import { nameHue } from './theory.js';
 import { audibleKinds, instrumentIcon, partKind } from './instruments.js';
 const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const BAR_MIN = 11; // rem a bar needs before a row takes one more
@@ -58,7 +59,7 @@ function floorIndex(arr, x) {
 
 
 export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, soundShift = () => 0 }) {
-  const root = $('tabview'), body = $('tab-body'), credit = $('tab-credit'), pick = $('tab-part'), variants = $('tab-variant'), tools = $('tab-tools');
+  const root = $('tabview'), body = $('tab-body'), credit = $('tab-credit'), pick = $('tab-part'), variants = $('tab-variant'), view = $('tab-view'), tools = $('tab-tools');
   let zoom = Number(localStorage.getItem('prismix.tabZoom')) || 1.25;
   const applyZoom = (d = 0) => {
     zoom = Math.min(2.5, Math.max(0.8, Math.round((zoom + d) * 20) / 20));
@@ -75,8 +76,8 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
   const hold = holdFor(player);
   let width = 0;
   const isPat = () => !!cur && cur.tab.tracks[part]?.kind === 'drums' && localStorage.getItem('stems:tab-pattern') !== '0';
-  // Any non-drum part can be read as piano notation instead of tab; the choice is kept for every song.
-  const asPiano = (p) => !editing && !!p && p.kind !== 'drums' && localStorage.getItem('prismix.tabPiano') === '1';
+  // Keys, voices and other pitched parts are always a score at sounding pitch; guitar and bass can be read as one too, a choice kept for every song.
+  const asPiano = (p) => !!p && p.kind !== 'drums' && (SCORE_KINDS.has(p.kind) || (!editing && localStorage.getItem('prismix.tabPiano') === '1'));
   let editing = false;
   let sel = null; // { i: tab bar, slot, s: string } while editing
   let typed = { at: 0, fret: 0 };
@@ -102,6 +103,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
     body.replaceChildren();
     pick.replaceChildren();
     variants.replaceChildren();
+    view.replaceChildren();
     tools.replaceChildren();
     credit.replaceChildren();
     delete root.dataset.kind;
@@ -121,12 +123,16 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
     const { tab, st } = cur;
     const by = p.piano ? soundShift() : shapeShift(); // a piano is read as it sounds: no capo, no tuning
     const moved = transposeFrets(p, by);
+    const hues = new Map();
     const tex = toAlphaTex(moved, {
       title: tab.title, artist: tab.artist, bpm: st.bpm, fifths: p.piano ? partFifths(moved, st.key, by) : null,
       chords: (i) => {
         const j = tab.map[i];
         const named = j != null ? chordsIn(j, p.piano) : [];
-        return (named.length ? named : (p.piano && by ? [] : p.bars[i]?.ch || []).map(([f, name]) => ({ name, f }))).map((c) => ({ name: c.name, f: c.f }));
+        return (named.length ? named : (p.piano && by ? [] : p.bars[i]?.ch || []).map(([f, name]) => ({ name, f, hue: nameHue(name) }))).map((c) => {
+          if (c.hue != null) hues.set(c.name, c.hue);
+          return { name: c.name, f: c.f };
+        });
       },
     });
     if (!tex) return false;
@@ -145,7 +151,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
         if (i >= 0 && cur.secs[i] != null) document.dispatchEvent(new CustomEvent('tab:seek', { detail: cur.secs[i] }));
       });
       atKey = key;
-      at.load(tex, scale);
+      at.load(tex, scale, hues);
     } else if (!body.contains(atHost)) body.replaceChildren(atHost);
     cur.at = true;
     return true;
@@ -319,10 +325,10 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
       if (p.kind !== 'drums') {
         const heard = j != null ? chordsIn(j, p.piano) : [];
         // detected chords are timed to the recording; chord names written into the file fill in where none were heard
-        const named = heard.length ? heard : (by ? [] : tb.ch || []).map(([f, name]) => ({ name, f }));
+        const named = heard.length ? heard : (by ? [] : tb.ch || []).map(([f, name]) => ({ name, f, hue: nameHue(name) }));
         let before = heard.length && j > 0 ? chordsIn(j - 1, p.piano).at(-1)?.name : '';
         for (const c of named) {
-          chs.append(el('span', { className: c.name === before ? 'same' : '', textContent: c.name, style: `left:${(cell._x ? cell._x(c.f) : c.f) * 100}%` }));
+          chs.append(el('span', { className: `${c.name === before ? 'same' : ''}${c.hue != null ? ' hued' : ''}`, textContent: c.name, style: `left:${(cell._x ? cell._x(c.f) : c.f) * 100}%;--h:${c.hue ?? 0}` }));
           before = c.name;
         }
       }
@@ -393,12 +399,21 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
   };
   const shortName = (p, key) => p.name.split('|').at(-1).trim() || `${cap(p.kind || kindOf(key))}`;
 
+  // a dropdown cannot draw a symbol itself, so it sits beside one
+  const withIcon = (select, kind) => {
+    const w = el('label', { className: 'sel-ico', innerHTML: instrumentIcon(kind) });
+    w.dataset.kind = kind;
+    w.append(select);
+    return w;
+  };
+
   function paintPicker() {
     const keys = Object.keys(cur.tab.tracks);
     const kind = cur.tab.tracks[part].kind;
     const kinds = KINDS.filter((k) => keys.some((x) => cur.tab.tracks[x].kind === k));
     const ofKind = (k) => keys.filter((x) => cur.tab.tracks[x].kind === k);
     const nameOf = (k) => (cur.tab.tracks[k].name.replaceAll(' | ', ' · ') || cap(cur.tab.tracks[k].kind)) + tagOf(cur.tab.tracks[k]);
+    root.dataset.kind = kind;
     pick.replaceChildren(...kinds.map((k) => {
       const mine = ofKind(k);
       if (k === 'other' && mine.length > 1) { // several unnamed instruments: one dropdown to pick each
@@ -408,7 +423,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
         mine.forEach((x) => s.append(el('option', { value: x, selected: x === part, textContent: nameOf(x) })));
         if (k !== kind) s.prepend(el('option', { value: '', selected: true, disabled: true, textContent: 'Others' }));
         s.addEventListener('change', () => choose(s.value));
-        return s;
+        return withIcon(s, k);
       }
       const label = k === 'other' ? nameOf(mine[0]) : cap(k); // a lone instrument is called by its own name
       const b = el('button', { type: 'button', className: 'btn small ghost', innerHTML: instrumentIcon(k) });
@@ -432,7 +447,7 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
       sel.append(el('option', { value: k, selected: k === part, textContent: `${dup ? `${i + 1}. ` : ''}${names[i]}${t.edited ? ' ✎' : ''}${t.synced ? ' ☁' : ''}` }));
     });
     sel.addEventListener('change', () => choose(sel.value));
-    variants.replaceChildren(sel);
+    variants.replaceChildren(withIcon(sel, kind));
     variants.hidden = same.length < 2 || kind === 'other'; // Others have their own dropdown above
   }
 
@@ -501,44 +516,62 @@ export function createTab({ player, chordsIn = () => [], shapeShift = () => 0, s
     if (SCORE_KINDS.has(cur.tab.tracks[k].kind)) editing = false;
     try { localStorage.setItem(PART_KEY, k); localStorage.setItem(`${PART_KEY}:${cur.tab.tracks[k].kind}`, k); } catch { /* ignore */ }
     render();
-    resume();
+    hold.release();
     frame(player.position); // land on what is playing right now
   }
 
+  // The toolbar's last blocks: how the part is written (tab or score, drum patterns), then what can be done to it.
   function paintTools() {
-    const p = cur.tab.tracks[part];
-    const btn = (text, title, on) => {
+    const p = cur.tab.tracks[part], drums = p.kind === 'drums', score = SCORE_KINDS.has(p.kind);
+    const btn = (icon, text, title, on, pressed) => {
       const b = el('button', { type: 'button', className: 'btn small ghost', textContent: text, title });
+      b.dataset.i = icon;
+      if (pressed != null) b.setAttribute('aria-pressed', String(pressed));
       b.addEventListener('click', on);
       return b;
     };
-    const edit = btn(editing ? 'Done' : 'Edit', 'Edit this tab: click a spot on the staff, type a fret number. Arrows move, Backspace deletes, Ctrl/⌘+Z undoes. Changes are saved.', () => { editing = !editing; if (!editing) { flush(); sel = null; } render(); });
-    edit.setAttribute('aria-pressed', String(editing));
-    const roll = btn('Edit notes', 'Open the piano roll: click to add a note, click a note to remove it. Changes are saved.', () => {
-      const key = part;
-      remember();
-      openRoll({ part: part_(), title: `${shortName(p, key)} · notes`, onChange: () => { part_().edited = true; queueSave(); } }).addEventListener('close', () => { flush(); render(); });
-    });
-    const kids = p.kind === 'drums' ? [] : SCORE_KINDS.has(p.kind) ? [roll] : asPiano(p) ? [] : [edit]; // frets are edited on the tab
-    if (SCORE_KINDS.has(p.kind) && p.kind !== 'drums' && p.edited) kids.push(btn('Original', 'Throw away your edits of this part', revert));
-    if (p.kind === 'drums') kids.unshift(btn(isPat() ? 'Scroll' : 'Patterns', 'Drums: show each repeated pattern once with a bar countdown, or scroll the whole chart', () => { localStorage.setItem('stems:tab-pattern', isPat() ? '0' : '1'); render(); }));
+    const keep = (key, value) => () => {
+      if (localStorage.getItem(key) === value) return;
+      localStorage.setItem(key, value);
+      render();
+      hold.release();
+      frame(player.position);
+    };
+    const looks = [];
+    if (drums) {
+      looks.push(btn('repeat', 'Patterns', 'Show each repeated pattern once, with a bar countdown', keep('stems:tab-pattern', '1'), isPat()),
+        btn('scroll', 'Scroll', 'Scroll through the whole chart', keep('stems:tab-pattern', '0'), !isPat()));
+    } else if (!editing) {
+      if (!score) {
+        looks.push(btn('tab', 'Tab', 'Fret numbers on the strings', keep('prismix.tabPiano', '0'), !asPiano(p)),
+          btn('score', 'Score', 'Standard notation in the key the song is playing in, for any instrument', keep('prismix.tabPiano', '1'), asPiano(p)));
+      }
+      const classic = engine() === 'classic';
+      if (looks.length) looks.push(el('i', { className: 'sep' }));
+      looks.push(btn('lines', 'Classic', classic ? 'Back to full notation: rhythm, techniques and chords' : 'The compact view, level with the lyric lines', keep('prismix.tabEngine', classic ? 'notation' : 'classic'), classic));
+    }
+    view.replaceChildren(...looks);
+    view.hidden = !looks.length;
+
+    const kids = [];
+    if (score && !drums) {
+      kids.push(btn('pencil', 'Edit notes', 'Open the piano roll: click to add a note, click a note to remove it. Changes are saved.', () => {
+        const key = part;
+        remember();
+        openRoll({ part: part_(), title: `${shortName(p, key)} · notes`, onChange: () => { part_().edited = true; queueSave(); } }).addEventListener('close', () => { flush(); render(); });
+      }));
+    } else if (!score && !asPiano(p)) { // frets are edited on the tab
+      kids.push(btn(editing ? 'check' : 'pencil', editing ? 'Done' : 'Edit', 'Edit this tab: click a spot on the staff, type a fret number. Arrows move, Backspace deletes, Ctrl/⌘+Z undoes. Changes are saved.', () => { editing = !editing; if (!editing) { flush(); sel = null; } render(); }, editing));
+    }
     if (editing) {
-      const u = btn('Undo', 'Undo (Ctrl/⌘+Z)', undo);
+      const u = btn('undo', 'Undo', 'Undo (Ctrl/⌘+Z)', undo);
       u.disabled = !hist.length;
       kids.push(u);
-      if (p.edited) kids.push(btn('Original', 'Throw away your edits of this part', revert));
-      kids.push(el('span', { className: 'muted tab-status', textContent: status }));
     }
-    if (p.kind !== 'drums' && !editing) {
-      const piano = asPiano(p);
-      kids.unshift(btn(piano ? 'Tab' : 'Piano score', piano ? 'Back to the tab with fret numbers' : 'Show this part as piano notation, in the key the song is playing in', () => { localStorage.setItem('prismix.tabPiano', piano ? '0' : '1'); render(); resume(); frame(player.position); }));
-    }
-    if (p.kind !== 'drums' && !editing) {
-      const classic = engine() === 'classic';
-      kids.push(btn(classic ? 'Notation' : 'Classic', classic ? 'Draw this part as proper notation (alphaTab): rhythm, techniques and chords' : 'Back to the compact classic tab, level with the lyric lines', () => { localStorage.setItem('prismix.tabEngine', classic ? 'notation' : 'classic'); render(); frame(player.position); }));
-    }
+    if (p.edited && !drums && (editing || score)) kids.push(btn('refresh', 'Original', 'Throw away your edits of this part', revert));
+    if (editing) kids.push(el('span', { className: 'muted tab-status', textContent: status }));
     tools.replaceChildren(...kids);
-    tools.hidden = false;
+    tools.hidden = !kids.length;
     body.classList.toggle('editing', editing);
   }
 

@@ -98,7 +98,7 @@ def check(*, force: bool = False, client: httpx.Client | None = None) -> dict:
             held = _cache["etag"] if _cache["data"] is not None else None
             r = c.get(API, headers={"If-None-Match": held} if held else {})
             if r.status_code == 304 and _cache["data"] is not None:
-                data = _cache["data"]
+                data = {k: v for k, v in _cache["data"].items() if k != "failed"}
             else:
                 r.raise_for_status()
                 data = _choose(r.json())
@@ -106,7 +106,8 @@ def check(*, force: bool = False, client: httpx.Client | None = None) -> dict:
         ttl = TTL
     except (httpx.HTTPError, ValueError) as e:
         log.info("update check failed: %s", e)
-        data = _cache["data"] or {"available": False, "latest": None, "url": f"{REPO}/releases", "download": None}
+        known = _cache["data"] or {"available": False, "latest": None, "url": f"{REPO}/releases", "download": None}
+        data = {**known, "failed": True}  # so a check asked for by hand does not claim "up to date" while offline
         ttl = RETRY
     _cache.update(at=now, ttl=ttl, data=data)
     return data

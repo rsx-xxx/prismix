@@ -33,29 +33,25 @@
       <span>Prismix</span>
     </a>
     <div id="studio-nav" class="studio-nav" role="group" aria-label="Songs" hidden>
-      <button type="button" id="sn-back" class="sn-btn sn-back" title="Back to the playlist" aria-label="Back to the playlist" hidden>
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="sn-label"><b>Playlist</b></span>
-      </button>
-      <button type="button" id="sn-prev" class="sn-btn sn-prev" title="Previous song">
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="sn-label"><small>Previous</small><b id="sn-prev-title"></b></span>
-      </button>
       <div class="sn-pl-wrap">
-        <button type="button" id="sn-pl-btn" class="sn-pl-btn" aria-haspopup="true" aria-expanded="false" title="Open compact playlist">
+        <button type="button" id="sn-pl-btn" class="sn-pl-btn" aria-haspopup="true" aria-expanded="false" title="Open mini-playlist">
           <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span id="sn-pl-name"></span>
           <span id="sn-pl-pos" class="muted"></span>
           <svg class="sn-chev" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div id="sn-pl-pop" class="sn-pl-pop" role="dialog" aria-label="Playlist" hidden>
-          <div class="sn-pl-head"><b id="sn-pl-pop-title"></b><span id="sn-pl-pop-count" class="muted"></span></div>
+          <div class="sn-pl-head">
+            <div class="sn-pl-head-info"><b id="sn-pl-pop-title"></b><span id="sn-pl-pop-count" class="muted"></span></div>
+            <button type="button" id="sn-pl-full" class="sn-pl-full" hidden>Full playlist</button>
+          </div>
           <ul id="sn-pl-list" class="sn-pl-list"></ul>
         </div>
       </div>
-      <button type="button" id="sn-next" class="sn-btn sn-next" title="Next song">
-        <span class="sn-label"><small>Next</small><b id="sn-next-title"></b></span>
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <button type="button" id="sn-prev" class="sn-btn sn-prev" title="Previous song">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <img id="sn-prev-cover" class="sn-cover" alt="" hidden>
+        <span class="sn-label"><small>Previous</small><b id="sn-prev-title"></b></span>
       </button>
     </div>
     <form id="omni" class="omni" autocomplete="off">
@@ -64,6 +60,11 @@
       <button class="btn primary" type="submit" data-ico="split">Split</button>
       <div id="results" class="results" role="listbox" aria-label="Search results" hidden></div>
     </form>
+    <button type="button" id="sn-next" class="sn-btn sn-next" title="Next song" hidden>
+      <span class="sn-label"><small>Next</small><b id="sn-next-title"></b></span>
+      <img id="sn-next-cover" class="sn-cover" alt="" hidden>
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
     <button class="btn ghost" id="up-btn" type="button" data-i="upload" title="Upload an audio or video file from this computer">Upload</button>
     <input id="up-file" type="file" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma,.aif,.aiff,.mkv,.m4b" hidden>
     <button class="btn ghost" id="pl-btn" type="button" data-i="list" title="Pick from YouTube or Spotify playlists">Playlists</button>
@@ -229,12 +230,13 @@
           <div class="score-head block-head">
             <h2>Tabs</h2>
             <span id="tab-credit" class="muted"></span>
-            <span id="tab-part" class="seg-btns" role="group" aria-label="Instrument"></span>
-            <span id="tab-variant" class="seg-btns" role="group" aria-label="Part"></span>
-            <span id="tab-tools" class="seg-btns" role="group" aria-label="Edit tab"></span>
-            <span class="seg-btns" role="group" aria-label="Tab size">
-              <button id="tab-zoom-out" type="button" class="btn small" aria-label="Smaller tabs" title="Smaller tabs">A−</button>
-              <button id="tab-zoom-in" type="button" class="btn small" aria-label="Larger tabs" title="Larger tabs">A+</button>
+            <span id="tab-part" class="seg-btns tb-grp" role="group" aria-label="Instrument"></span>
+            <span id="tab-variant" class="seg-btns tb-grp" role="group" aria-label="Part"></span>
+            <span id="tab-view" class="seg-btns tb-grp" role="group" aria-label="How it is written"></span>
+            <span id="tab-tools" class="seg-btns tb-grp" role="group" aria-label="Edit"></span>
+            <span id="tab-size" class="seg-btns tb-grp" role="group" aria-label="Size">
+              <button id="tab-zoom-out" type="button" class="btn small ghost icon-only" data-i="minus" aria-label="Smaller tabs" title="Smaller"></button>
+              <button id="tab-zoom-in" type="button" class="btn small ghost icon-only" data-i="plus" aria-label="Larger tabs" title="Larger"></button>
             </span>
           </div>
         </div>
@@ -674,8 +676,9 @@
       <details class="dsec">
         <summary><i data-ic="info"></i>About</summary>
         <div class="set-row"><span>Shortcuts</span><button class="btn small ghost" id="help-btn" type="button">Show</button></div>
-        <div class="set-row"><span>Version</span><a class="ver" id="ver" href="https://github.com/rsx-xxx/prismix/releases" target="_blank" rel="noopener" title="Release notes" hidden></a></div>
-        <div class="set-row"><span>Update</span><div class="upd-box"><a class="btn small primary upd" id="upd" href="https://github.com/rsx-xxx/prismix/releases/latest" target="_blank" rel="noopener" hidden></a><div class="bar" id="upd-bar" hidden><i></i></div><small class="muted upd-msg" id="upd-msg" hidden></small><span class="muted" id="upd-none">Up to date</span><button class="btn small ghost" id="upd-check" type="button">Check</button></div></div>
+        <div class="set-row"><span>Version</span><button class="btn small ghost" id="ver" type="button" data-i="refresh" title="Check for updates" hidden></button></div>
+        <div class="set-row"><span>Project</span><span class="about-links"><a class="btn small ghost" href="https://github.com/rsx-xxx/prismix" target="_blank" rel="noopener" data-i="github">GitHub</a><a class="btn small ghost" id="ver-notes" href="https://github.com/rsx-xxx/prismix/releases" target="_blank" rel="noopener" data-i="file">Release notes</a></span></div>
+        <div class="set-row"><span>Update</span><div class="upd-box"><a class="btn small primary upd" id="upd" href="https://github.com/rsx-xxx/prismix/releases/latest" target="_blank" rel="noopener" hidden></a><div class="bar" id="upd-bar" hidden><i></i></div><small class="muted upd-msg" id="upd-msg" hidden></small><span class="muted" id="upd-none">Up to date</span><button class="btn small ghost" id="upd-check" type="button">Check for updates</button></div></div>
       </details>
     </div>
   </aside>

@@ -2,7 +2,7 @@ import { touchLock } from './touch-lock.js';
 // Band mode, phone side. Follows the host's player over a WebSocket (server clock as the shared
 // timeline), shows lyrics (optionally with chords above the syllables they land on) or the bar chart,
 // and can drive the host, hear it locally, or go solo.
-import { TUNINGS, chordName, chordPaint, keyName, useFlats, getAccidentals, setAccidentals, shapeChoiceKey, simplify, voicing, pianoInversions, pianoSequence, pianoVoicing } from './theory.js';
+import { TUNINGS, chordName, chordPaint, keyName, nameHue, useFlats, getAccidentals, setAccidentals, shapeChoiceKey, simplify, voicing, pianoInversions, pianoSequence, pianoVoicing } from './theory.js';
 import { createChoices, guitarDiagram, hasServerPrefs, pianoDiagram, pickFingering, saveServerPrefs, serverPrefs } from './fingerings.js';
 import { createMedia } from './media.js';
 import { offsetIn } from './scroll.js';
@@ -17,6 +17,7 @@ import { scoreLayout, paintScore, segmentsOf, partFifths } from './studio-staff.
 import { createTuner } from './tuner.js';
 import { createMetronome } from './metronome.js';
 import { instrumentIcon } from './instruments.js';
+import { newestRelease, watchUpdates } from './updates.js';
 import { playTime, totalTime } from './playlist-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -54,6 +55,15 @@ const droid = window.PrismixShell || window.Android; // bridge from the native s
 {
   const v = String(droid?.appVersion?.() || '');
   if (v) { $('app-ver').textContent = v; $('app-ver-row').hidden = false; }
+  $('app-ver').onclick = async () => {
+    if (hasServerPrefs) return updates.check();
+    if (droid?.checkUpdate) return droid.checkUpdate(); // the Android app downloads the update and offers to install it
+    notice('Checking for updates…');
+    try {
+      const u = await newestRelease(v);
+      notice(u.newer ? `Prismix ${u.version} is available on GitHub` : `Prismix ${v} is the latest version`);
+    } catch { notice('Could not reach GitHub to check for updates'); }
+  };
 }
 
 // Who you are follows you to every computer: each one is its own origin with its own empty storage, so the name and part are also kept
@@ -78,6 +88,8 @@ function floorIndex(arr, x) {
 
 // The hub's PIN rides along on every same-origin request, including the player's stem fetches.
 const rawFetch = window.fetch.bind(window);
+// The desktop window shows this page while it is joined to a host: its own updates are still offered here.
+const updates = hasServerPrefs ? watchUpdates({ fetch: (...a) => rawFetch(...a), notice: (t) => notice(t), onVersion: (v) => { $('app-ver').textContent = v; $('app-ver-row').hidden = false; } }) : null;
 window.fetch = (input, init = {}) => {
   if (store.pin && typeof input === 'string' && input.startsWith('/')) {
     init = { ...init, headers: { ...init.headers, 'x-band-token': store.pin } };
@@ -470,18 +482,17 @@ function paintParts() {
   }));
   $('tab-variant').hidden = same.length < 2;
   const part = on ? tab.tracks[S.part] : null;
-  const pbtn = $('tab-piano');
-  if (pbtn) {
-    const show = on && canPiano(part);
-    pbtn.hidden = !show;
-    if (show) {
-      const piano = wantsPiano(part);
-      pbtn.textContent = piano ? 'Tab' : 'Piano score';
-      pbtn.dataset.i = piano ? 'guitar' : 'keys';
-      pbtn.title = piano ? 'Back to the tab with fret numbers' : 'Show this part as piano notation, in the key the song is playing in';
-      pbtn.onclick = () => { localStorage.setItem('prismix.tabPiano', piano ? '0' : '1'); chrome(); render(); };
-    }
-  }
+  // how the part is written: tab or score for strings, repeated patterns or the whole chart for drums
+  const looks = !part ? [] : part.kind === 'drums'
+    ? [['repeat', 'Patterns', 'stems:tab-pattern', '1', drumPatterns()], ['scroll', 'Scroll', 'stems:tab-pattern', '0', !drumPatterns()]]
+    : FRETTED.has(part.kind)
+      ? [['tab', 'Tab', 'prismix.tabPiano', '0', !wantsPiano(part)], ['score', 'Score', 'prismix.tabPiano', '1', wantsPiano(part)]] : [];
+  $('tab-view').replaceChildren(...looks.map(([icon, text, key, value, on]) => {
+    const b = mk(text, { i: icon }, on);
+    b.onclick = () => { if (on) return; localStorage.setItem(key, value); chrome(); render(); };
+    return b;
+  }));
+  $('tab-view').hidden = !looks.length;
 }
 
 function chrome() {
@@ -619,11 +630,9 @@ function tabWords(t) {
 // bars per row; a drum bar holds up to sixteen notes, so it wants about twice the room of a fret bar
 const tabRows = (stage, drums) => Math.max(1, Math.floor(stage.clientWidth / (TAB_BAR_MIN * (drums ? 2 : 1) * parseFloat(getComputedStyle(document.documentElement).fontSize))));
 
-// Any non-drum part can be read as piano notation instead of tab, like on the desktop.
-const canPiano = (part) => !!part && part.kind !== 'drums';
-const wantsPiano = (part) => canPiano(part) && localStorage.getItem('prismix.tabPiano') === '1';
-const pianoSwitch = (part, piano) => (canPiano(part) ? [' · ', el('button', { type: 'button', className: 'link pat-sw', textContent: piano ? 'Tab' : 'Piano score', title: piano ? 'Back to the tab with fret numbers' : 'Show this part as piano notation, in the key the song is playing in',
-  onclick: () => { localStorage.setItem('prismix.tabPiano', piano ? '0' : '1'); chrome(); render(); } })] : []);
+// Keys, voices and other pitched parts are always a score at sounding pitch; guitar and bass can be read as one too, like on the desktop.
+const FRETTED = new Set(['guitar', 'bass']);
+const wantsPiano = (part) => !!part && part.kind !== 'drums' && (!FRETTED.has(part.kind) || localStorage.getItem('prismix.tabPiano') === '1');
 
 const drumPatterns = () => localStorage.getItem('stems:tab-pattern') !== '0';
 
@@ -683,10 +692,8 @@ function renderTab(stage, t) {
   box.append(el('p', { className: 'tab-src' },
     `${part.name.split('|').at(-1).trim() || S.part} · tab from `,
     link ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: srcName }) : srcName,
-    ' · original key', ...pianoSwitch(part, false),
-    ...(syncedPart(part) ? [el('span', { className: 'sync-chip', textContent: '☁ synced', title: 'Shared through the band cloud' })] : []),
-    ...(drums ? [el('button', { type: 'button', className: 'link pat-sw', textContent: pat ? 'Scroll' : 'Patterns', title: 'Drums: show each repeated pattern once with a bar countdown, or scroll the whole chart',
-      onclick: () => { localStorage.setItem('stems:tab-pattern', pat ? '0' : '1'); render(); } })] : [])));
+    ' · original key',
+    ...(syncedPart(part) ? [el('span', { className: 'sync-chip', textContent: '☁ synced', title: 'Shared through the band cloud' })] : [])));
   nodes.bars = [];
   nodes.tabWords = [];
   nodes.tabCells = [];
@@ -777,27 +784,30 @@ function renderNotation(stage, t, part) {
   const by = part.piano ? chordShift() : tabShift(); // a piano is read as it sounds: no capo
   const moved = transposeFrets(part, by);
   const label = (c) => (part.piano ? chordName(c, by, useFlats(st.key, by)) : cname(c));
+  const hues = new Map();
   const tex = toAlphaTex(moved, {
     title: tab.title, artist: tab.artist, bpm: st.bpm, fifths: part.piano ? partFifths(moved, st.key, by) : null,
     chords: (i) => {
       if (!S.tabChords) return [];
       const j = tab.map[i];
       const named = j == null || !t.chords ? [] : t.chords.filter((c) => c.b >= bars[j] - 0.01 && c.b < barEnd(j) - 0.01)
-        .map((c) => ({ name: label(c), f: (c.b - bars[j]) / (barEnd(j) - bars[j]) }));
-      return named.length ? named : (part.piano && by ? [] : part.bars[i]?.ch || []).map(([f, name]) => ({ name, f }));
+        .map((c) => ({ name: label(c), f: (c.b - bars[j]) / (barEnd(j) - bars[j]), hue: hueOf(c) }));
+      const shown = named.length ? named : (part.piano && by ? [] : part.bars[i]?.ch || []).map(([f, name]) => ({ name, f, hue: nameHue(name) }));
+      for (const c of shown) if (c.hue != null) hues.set(c.name, c.hue);
+      return shown.map(({ name, f }) => ({ name, f }));
     },
   });
   if (!tex) return false;
   const recEnds = t.barT.map((_, j) => t.beatSec(barEnd(j)));
   const { starts, ends } = timeline(tab.map, part.bars.length, t.barT, recEnds);
   const box = el('div', { className: 'tab notation' });
-  box.append(el('p', { className: 'tab-src' }, `${part.name.split('|').at(-1).trim() || S.part} · tab from `, sourceName(tab, part), by ? ` · ${by > 0 ? '+' : '−'}${Math.abs(by)} semitones` : ' · original key', ...pianoSwitch(tab.tracks[S.part], !!part.piano)));
+  box.append(el('p', { className: 'tab-src' }, `${part.name.split('|').at(-1).trim() || S.part} · tab from `, sourceName(tab, part), by ? ` · ${by > 0 ? '+' : '−'}${Math.abs(by)} semitones` : ' · original key'));
   const host = el('div', { className: 'at-host' });
   box.append(host, el('div', { className: 'pad' }));
   stage.append(box);
   const failed = () => { notationFailed.add(`${t.id}:${S.part}${part.piano ? ':piano' : ''}`); render(); };
   const api = createNotation(host, { onRendered: () => { last.tb = null; update(); }, onError: failed });
-  try { api.load(tex, 0.8); } catch { return false; }
+  try { api.load(tex, 0.8, hues); } catch { return false; }
   nodes.at = { api, host, starts, ends, tex };
   tabCols = Math.floor(stage.clientWidth);
   return true;

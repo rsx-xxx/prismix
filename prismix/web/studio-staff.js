@@ -1,7 +1,7 @@
 // Staff notation for the parts that are not guitar or bass: keys and other pitched instruments on a treble, bass or grand staff,
 // drums on a percussion staff. Every bar is built as a list of items in half-staff-space units (`hs`), so a row of bars can share
 // one height; painting turns the items into absolutely positioned spans (`left` is the position in the bar, in percent).
-import { fifthsFor, useFlats } from './theory.js';
+import { fifthsFor, pitchHue, useFlats } from './theory.js';
 
 const el = (tag, props = {}, ...kids) => {
   const n = Object.assign(document.createElement(tag), props);
@@ -222,6 +222,7 @@ function voice(list, vi, stave, tb, lay, items) {
       e.bot = Math.max(...e.ys);
     }
     const beamY = up ? Math.min(...run.map((e) => e.top)) - STEM : Math.max(...run.map((e) => e.bot)) + STEM;
+    const hueOf = (n) => (!drums && n.alter ? pitchHue(n.midi) : null); // a sharp or flat wears its pitch's colour, naturals stay ink
     const sdx = up ? NW / 2 - 0.15 : -NW / 2 + 0.15;
     for (const e of run) {
       e.dir = dir;
@@ -236,7 +237,7 @@ function voice(list, vi, stave, tb, lay, items) {
         const dx = shift ? (up ? NW : -NW) : 0;
         const open = e.v >= 1 / 2;
         const cross = drums && CYMBALS.has(n.midi);
-        items.push({ cls: `nh${open ? ' open' : ''}${e.v >= 1 ? ' whole' : ''}${cross || n.flags.includes('x') ? ' cross' : ''}`, x: e.pos, y: y - 1, dx, h: 2, text: cross || n.flags.includes('x') ? '×' : '' });
+        items.push({ cls: `nh${open ? ' open' : ''}${e.v >= 1 ? ' whole' : ''}${cross || n.flags.includes('x') ? ' cross' : ''}`, x: e.pos, y: y - 1, dx, h: 2, text: cross || n.flags.includes('x') ? '×' : '', hue: hueOf(n) });
         if (drums && n.midi === 46) items.push({ cls: 'ho', x: e.pos, y: y - 3.4, text: 'o', h: 2 });
         if (!drums) {
           // ledger lines between the note and its staff
@@ -251,7 +252,7 @@ function voice(list, vi, stave, tb, lay, items) {
         }
         last.set(n.midi, e.pos);
       }
-      (e.accs || []).forEach((n, i) => items.push({ cls: 'acc', x: e.pos, y: yOf(n) - 1.8, dx: -(NW / 2 + 1.6 + (i % 3) * 2.3), h: 3.6, text: SIGN[n.alter] }));
+      (e.accs || []).forEach((n, i) => items.push({ cls: 'acc', x: e.pos, y: yOf(n) - 1.8, dx: -(NW / 2 + 1.6 + (i % 3) * 2.3), h: 3.6, text: SIGN[n.alter], hue: hueOf(n) }));
       // stem
       if (e.v < 1) {
         const from = up ? e.bot : e.top;
@@ -307,6 +308,7 @@ export function paintScore(stf, i, lay) {
     else if (it.w) css += `width:calc(${it.w.toFixed(2)} * var(--hs));`;
     if (it.h) css += `height:calc(${it.h.toFixed(2)} * var(--hs));`;
     n.style.cssText = css;
+    if (it.hue != null) { n.classList.add('alt'); n.style.setProperty('--h', it.hue); }
     stf.append(n);
   }
   stf.append(el('span', { className: 'cursor' }));

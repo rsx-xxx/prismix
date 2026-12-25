@@ -20,6 +20,13 @@ final class Trust: NSObject, URLSessionDelegate, WKNavigationDelegate {
             done(.useCredential, URLCredential(trust: t))
         } else { done(.performDefaultHandling, nil) }
     }
+    /// Links that leave the band page (GitHub, a tab's source) open in the browser.
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if a.navigationType == .linkActivated, let u = a.request.url, u.host != host, u.scheme == "https" || u.scheme == "http" {
+            UIApplication.shared.open(u)
+            decisionHandler(.cancel)
+        } else { decisionHandler(.allow) }
+    }
     func urlSession(_ s: URLSession, didReceive ch: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) { accept(ch, completionHandler) }
     func webView(_ w: WKWebView, didReceive ch: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) { accept(ch, completionHandler) }
 }
@@ -27,13 +34,26 @@ final class Trust: NSObject, URLSessionDelegate, WKNavigationDelegate {
 @MainActor final class Model: ObservableObject {
     @Published var hosts: [Host] = []
     @Published var current: Host?
+    @Published var offer: Host?
     @Published var busy = false
     @Published var error = ""
     let trust = Trust()
     private var browser: NWBrowser?
     private var seen = Set<String>()
+    private var watchHost: String?
+    private var watchTask: Task<Void, Never>?
+    private var declined = Set<String>()
 
-    init() { if let a = UserDefaults.standard.string(forKey: "host") { Task { await connect(a) } } }
+    init() {
+        if let a = UserDefaults.standard.string(forKey: "host") {
+            if UserDefaults.standard.bool(forKey: "hostFailed") {
+                watchHost = a
+                startWatching(a)
+            } else {
+                Task { await connect(a, isResume: true) }
+            }
+        }
+    }
 
     /// Prismix announces `_prismix._tcp` on the LAN; each hit is resolved to an address and asked who it is.
     func discover() {
@@ -64,6 +84,35 @@ final class Trust: NSObject, URLSessionDelegate, WKNavigationDelegate {
     private func probe(_ addr: String) async {
         guard let h = await hello(addr), seen.insert(h.id).inserted else { return }
         hosts.append(h)
+        if watchHost == addr && current == nil && !declined.contains(h.id) {
+            stopWatching()
+            offer = h
+        }
+    }
+
+    private func startWatching(_ addr: String) {
+        watchTask?.cancel()
+        watchTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard !Task.isCancelled, let self, self.current == nil, !self.busy else { continue }
+                if let h = await self.hello(addr), !self.declined.contains(h.id) {
+                    self.offer = h
+                    self.watchTask = nil
+                    return
+                }
+            }
+        }
+    }
+
+    private func stopWatching() {
+        watchTask?.cancel()
+        watchTask = nil
+    }
+
+    func declineOffer() {
+        if let h = offer { declined.insert(h.id) }
+        offer = nil
     }
 
     func hello(_ addr: String) async -> Host? {
@@ -77,16 +126,28 @@ final class Trust: NSObject, URLSessionDelegate, WKNavigationDelegate {
         return Host(id: j["id"] as? String ?? addr, name: j["name"] as? String ?? addr, addr: addr)
     }
 
-    func connect(_ raw: String) async {
+    func connect(_ raw: String, isResume: Bool = false) async {
         let a = Model.address(raw)
         busy = true; error = ""
         defer { busy = false }
-        guard !a.isEmpty, let h = await hello(a) else { error = "No Prismix found at \(a.isEmpty ? "that address" : a)."; return }
+        guard !a.isEmpty, let h = await hello(a) else {
+            if !a.isEmpty {
+                UserDefaults.standard.set(true, forKey: "hostFailed")
+                watchHost = a
+                startWatching(a)
+            }
+            if !isResume { error = "No Prismix found at \(a.isEmpty ? "that address" : a)." }
+            return
+        }
         UserDefaults.standard.set(a, forKey: "host")
+        UserDefaults.standard.set(false, forKey: "hostFailed")
+        watchHost = nil
+        stopWatching()
+        offer = nil
         current = h
     }
 
-    func leave() { UserDefaults.standard.removeObject(forKey: "host"); current = nil; discover() }
+    func leave() { UserDefaults.standard.removeObject(forKey: "host"); UserDefaults.standard.removeObject(forKey: "hostFailed"); watchHost = nil; stopWatching(); offer = nil; current = nil; discover() }
 
     /// Accepts an IP, a host name, or a scanned link: https://host:8443/remote, prismix://host/remote (`?ip=` wins for .local names).
     static func address(_ s: String) -> String {
@@ -106,6 +167,14 @@ final class Trust: NSObject, URLSessionDelegate, WKNavigationDelegate {
                 else { ConnectView().environmentObject(model) }
             }
             .onOpenURL { u in Task { await model.connect(u.absoluteString) } }
+            .alert(item: $model.offer) { h in
+                Alert(
+                    title: Text("\(h.name) is available"),
+                    message: Text("Join it to play live with the band, in sync with the computer."),
+                    primaryButton: .default(Text("Connect")) { Task { await model.connect(h.addr) } },
+                    secondaryButton: .cancel(Text("Not now")) { model.declineOffer() }
+                )
+            }
             .task { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default); try? AVAudioSession.sharedInstance().setActive(true) }
         }
     }
@@ -153,10 +222,10 @@ struct ConnectView: View {
             Button { scanning = true } label: { Label("Scan the QR code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large)
             TextField("Address, like 192.168.1.20", text: $typed).textFieldStyle(.roundedBorder).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .onSubmit { Task { await model.connect(typed) } }
-            Button("Connect") { Task { await model.connect(typed) } }.buttonStyle(.bordered).disabled(typed.isEmpty || model.busy)
+            Button { Task { await model.connect(typed) } } label: { Label("Connect", systemImage: "arrow.right.circle") }.buttonStyle(.bordered).disabled(typed.isEmpty || model.busy)
             if model.busy { ProgressView() }
             if !model.error.isEmpty { Text(model.error).foregroundStyle(.red).font(.footnote) }
-            Button("Search again") { model.discover() }
+            Button { model.discover() } label: { Label("Search again", systemImage: "arrow.clockwise") }
         }
         .sheet(isPresented: $scanning) {
             Scanner { code in scanning = false; Task { await model.connect(code) } }.ignoresSafeArea()

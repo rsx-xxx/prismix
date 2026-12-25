@@ -180,6 +180,20 @@ def _hello(at: tuple[str, int]) -> dict | None:
             "pin": bool(hello.get("pin")), "address": f"{ip}:{port}"}
 
 
+def probe(text: str) -> dict | None:
+    """Check whether one specific host address is answering right now, without connecting."""
+    try:
+        host, ports = parse_address(text)
+    except ConnectError:
+        return None
+    me = lan.host_id()
+    for port in ports:
+        h = _hello((host, port))
+        if h and h.get("id") != me:
+            return h
+    return None
+
+
 def discover(timeout: float = 2.0) -> list[dict]:
     """Prismix hosts on this network, this computer left out. Asked over mDNS and, because routers and firewalls often drop
     multicast, by knocking on the port of every neighbour too, like the phone app does."""

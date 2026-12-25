@@ -344,7 +344,6 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Prismix", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.band = band = Band()
     app.state.upstream = None  # the host this desktop has joined, if any
-    app.state.resume_tried = False  # the last session is reopened once per start, never again after the player left it
 
     @app.middleware("http")
     async def own_hosts_only(request: Request, call_next):
@@ -503,6 +502,12 @@ def create_app() -> FastAPI:
         own_window(request)
         return client.discover()
 
+    @app.get("/api/client/probe")
+    async def client_probe(host: str, request: Request):
+        own_window(request)
+        h = await asyncio.to_thread(client.probe, host)
+        return {"available": bool(h), **(h or {})}
+
     @app.post("/api/client/connect")
     async def client_connect(body: JoinRequest, request: Request):
         own_window(request)
@@ -513,7 +518,7 @@ def create_app() -> FastAPI:
         old, app.state.upstream = app.state.upstream, up
         if old:
             await old.http.aclose()
-        prefs_mod.merge({"resume": {"mode": "join", "host": body.host.strip()}})  # the next start opens this band again
+        prefs_mod.merge({"resume": {"mode": "join", "host": body.host.strip()}})  # the next start looks for this band again
         return up.status()
 
     @app.post("/api/client/disconnect")
@@ -524,26 +529,6 @@ def create_app() -> FastAPI:
             await old.http.aclose()
         prefs_mod.merge({"resume": {"mode": "local"}})
         return {"connected": False}
-
-    @app.post("/api/client/resume")
-    async def client_resume(request: Request):
-        """Once per start: reopen the band this window joined last time. Anything unreachable leaves the main menu as it is."""
-        own_window(request)
-        if app.state.upstream:
-            return {"resumed": True, **app.state.upstream.status()}
-        if app.state.resume_tried:
-            return {"resumed": False}
-        app.state.resume_tried = True
-        last = prefs_mod.load().get("resume") or {}
-        host = str(last.get("host") or "")
-        if last.get("mode") != "join" or not host:
-            return {"resumed": False}
-        try:
-            up = await asyncio.wait_for(client.connect(host), timeout=7)
-        except (client.ConnectError, TimeoutError):
-            return {"resumed": False, "host": host}
-        app.state.upstream = up
-        return {"resumed": True, **up.status()}
 
     @app.get("/api/client/prefs")
     def client_prefs(request: Request):

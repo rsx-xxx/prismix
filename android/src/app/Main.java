@@ -13,6 +13,8 @@ import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
 import android.graphics.drawable.RippleDrawable;
@@ -113,9 +115,11 @@ public class Main extends Activity {
     private NsdManager nsd;
     private NsdManager.DiscoveryListener nsdListener;
     private FrameLayout root;
-    private Nearby nearby; // looks for a LAN host while the cloud player is on screen
-    private Host pending; // a host the cloud player has not yet been offered to switch to
+    private Nearby nearby; // looks for a LAN host while the cloud player or fallback screen is on
+    private String watchHost; // last host that failed to connect: watched in the background
+    private Host pending; // a host the user has not yet been offered to switch to
     private final Set<String> declined = new HashSet<>(); // hosts the user said "not now" to, until the app is closed
+    private LinearLayout cards; // offers at the bottom of the screen, stacked
     private View suggestion;
     private View updateCard;
     private final Set<String> updateDeclined = new HashSet<>(); // versions the user said "later" to, until the app is closed
@@ -174,6 +178,12 @@ public class Main extends Activity {
         root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        cards = new LinearLayout(this);
+        cards.setOrientation(LinearLayout.VERTICAL);
+        cards.setClipChildren(false);
+        cards.setClipToPadding(false);
+        cards.setPadding(dp(12), 0, dp(12), dp(16));
+        root.addView(cards, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
         bindWifi();
         Intent first = getIntent();
@@ -194,6 +204,10 @@ public class Main extends Activity {
         if ("host".equals(mode)) {
             String a = prefs.getString("host", "");
             if (a.isEmpty() || !isLocal(a)) return false;
+            if (prefs.getBoolean("hostFailed", false)) {
+                watchHost = a;
+                return false;
+            }
             go(a); // a host that does not answer lands on the menu by itself
             return true;
         }
@@ -240,9 +254,13 @@ public class Main extends Activity {
         }, "recheck").start();
     }
 
-    /** A new Wi-Fi network: look again for a host, if the cloud player is what is showing. */
+    private boolean shouldWatchNearby() {
+        return (cloudMode && web.getVisibility() == View.VISIBLE) || (watchHost != null && !connecting && host.isEmpty());
+    }
+
+    /** A new Wi-Fi network: look again for a host, if we are watching in the background. */
     private void rewatch() {
-        if (cloudMode && web.getVisibility() == View.VISIBLE) nearby.watch();
+        if (shouldWatchNearby()) nearby.watch();
     }
 
     private void netUp() {
@@ -419,7 +437,7 @@ public class Main extends Activity {
         refreshPerms(); // back from a settings page: show what was just allowed
         Updater.check(this); // throttled; also brings back a ready update card that was hidden behind another one
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(HOST_NOTE);
-        if (cloudMode && web.getVisibility() == View.VISIBLE) {
+        if (shouldWatchNearby()) {
             nearby.watch(); // the network may have changed while we were away
             if (pending != null) suggest(pending);
         }
@@ -508,6 +526,7 @@ public class Main extends Activity {
         @JavascriptInterface public String appVersion() {
             try { return m.getPackageManager().getPackageInfo(m.getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
         }
+        @JavascriptInterface public void checkUpdate() { m.ui.post(m::checkUpdate); }
         @JavascriptInterface public void setBars(final String bg, final boolean darkIcons) {
             m.ui.post(() -> { try { m.bars(bg, darkIcons); m.web.setBackgroundColor(Color.parseColor(bg)); } catch (RuntimeException e) { /* bad colour */ } });
         }
@@ -837,6 +856,26 @@ public class Main extends Activity {
         return b;
     }
 
+    /** A button with a symbol at its start: `res/drawable/ic_<icon>.xml`, in the colour of the label. */
+    private Button button(String label, boolean primary, String icon) {
+        Button b = button(label, primary);
+        int id = getResources().getIdentifier("ic_" + icon, "drawable", getPackageName()); // the build makes no R class
+        Drawable d = id == 0 ? null : getDrawable(id);
+        if (d != null) {
+            d = d.mutate();
+            d.setTint(b.getCurrentTextColor());
+            symbol(b, d, dp(22), dp(22));
+        }
+        return b;
+    }
+
+    private void symbol(Button b, Drawable d, int width, int height) {
+        d.setBounds(0, 0, width, height);
+        b.setCompoundDrawablesRelative(d, null, null, null);
+        b.setCompoundDrawablePadding(dp(8));
+        b.setPaddingRelative(dp(18), 0, dp(18), 0);
+    }
+
     private void screen(String title, String sub) {
         cloudMode = false;
         nearby.stop();
@@ -858,7 +897,7 @@ public class Main extends Activity {
     }
 
     private void scanButton() {
-        Button b = button("Scan QR code", false);
+        Button b = button("Scan QR code", false, "qr");
         b.setOnClickListener(v -> startActivityForResult(new Intent(this, ScanActivity.class), 5));
         panel.addView(b);
     }
@@ -873,7 +912,7 @@ public class Main extends Activity {
     private void offlineButton() {
         int n = Offline.list(getApplicationContext()).length();
         if (n == 0) return;
-        Button b = button("Play saved songs (" + n + ")", false);
+        Button b = button("Play saved songs (" + n + ")", false, "play");
         b.setOnClickListener(v -> goOffline());
         panel.addView(b);
     }
@@ -897,7 +936,12 @@ public class Main extends Activity {
 
     private void cloudButton() {
         Cloud.Credential have = Cloud.load(prefs);
-        Button b = button(have == null ? "Band cloud" : have.title(), false);
+        Button b = button(have == null ? "Band cloud" : have.title(), false, "cloud");
+        Bitmap logo = have == null ? null : logoOf(have);
+        if (logo != null) { // the band's own logo instead of the plain cloud
+            int h = dp(30);
+            symbol(b, new BitmapDrawable(getResources(), logo), Math.min(dp(72), h * logo.getWidth() / logo.getHeight()), h);
+        }
         b.setOnClickListener(v -> showCloud(null));
         panel.addView(b);
     }
@@ -914,21 +958,21 @@ public class Main extends Activity {
         if (have != null) addLogo(have);
         final TextView err = text(problem == null ? "" : problem, 14, Color.parseColor("#ff6b5b"), 8);
         if (have != null) {
-            Button open = button("Open " + have.title(), true);
+            Button open = button("Open " + have.title(), true, "play");
             open.setOnClickListener(v -> openCloud(have));
             panel.addView(open);
-            Button invite = button("Invite someone", false);
+            Button invite = button("Invite someone", false, "users");
             invite.setOnClickListener(v -> inviteToCloud(have, err, invite, false));
             panel.addView(invite);
-            Button code = button("Make a code", false);
+            Button code = button("Make a code", false, "keyboard");
             code.setOnClickListener(v -> inviteToCloud(have, err, code, true));
             panel.addView(code);
-            Button out = button("Sign out", false);
+            Button out = button("Sign out", false, "logout");
             out.setOnClickListener(v -> signOutCloud());
             panel.addView(out);
         }
         final EditText link = field("Code or invite link");
-        final Button in = button(have == null ? "Sign in" : "Sign in with another invite", have == null);
+        final Button in = button(have == null ? "Sign in" : "Sign in with another invite", have == null, "login");
         in.setOnClickListener(v -> {
             in.setEnabled(false);
             err.setText("");
@@ -938,25 +982,30 @@ public class Main extends Activity {
         panel.addView(link, fieldParams());
         panel.addView(in);
         panel.addView(err);
-        Button lan = button("LAN connections", false);
+        Button lan = button("LAN connections", false, "wifi");
         lan.setOnClickListener(v -> discover());
         panel.addView(lan);
     }
 
-    /** The band's logo, from the page's own files, under the app name. */
-    private void addLogo(Cloud.Credential c) {
-        if (c.logo().isEmpty()) return;
+    /** The band's logo from the page's own files, or null when it has none. */
+    private Bitmap logoOf(Cloud.Credential c) {
+        if (c.logo().isEmpty()) return null;
         try (InputStream in = getAssets().open("web/" + c.logo())) {
-            Bitmap bmp = BitmapFactory.decodeStream(in);
-            if (bmp == null) return;
-            ImageView img = new ImageView(this);
-            img.setImageBitmap(bmp);
-            img.setAdjustViewBounds(true);
-            img.setContentDescription(c.title());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(84));
-            lp.bottomMargin = dp(10);
-            panel.addView(img, Math.min(1, panel.getChildCount()), lp);
-        } catch (java.io.IOException | RuntimeException e) { /* no logo: the name alone */ }
+            return BitmapFactory.decodeStream(in);
+        } catch (java.io.IOException | RuntimeException e) { return null; }
+    }
+
+    /** The logo under the app name. */
+    private void addLogo(Cloud.Credential c) {
+        Bitmap bmp = logoOf(c);
+        if (bmp == null) return;
+        ImageView img = new ImageView(this);
+        img.setImageBitmap(bmp);
+        img.setAdjustViewBounds(true);
+        img.setContentDescription(c.title());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(84));
+        lp.bottomMargin = dp(10);
+        panel.addView(img, Math.min(1, panel.getChildCount()), lp);
     }
 
     // ── a LAN host turned up while in the cloud ──
@@ -964,14 +1013,34 @@ public class Main extends Activity {
     private static final int HOST_NOTE = 7;
 
     private void onNearby(Host h) {
-        if (!cloudMode || web.getVisibility() != View.VISIBLE || declined.contains(h.id) || h.addr.equals(host)) return;
+        if (!shouldWatchNearby() || declined.contains(h.id) || h.addr.equals(host)) return;
+        if (!cloudMode && watchHost != null && !watchHost.equals(h.addr)) return;
         pending = h;
         if (resumed) suggest(h); else notifyHost(h);
     }
 
     /** A card over the player: join the host, or stay in the cloud. */
     private void suggest(final Host h) {
-        if (suggestion != null) root.removeView(suggestion);
+        if (suggestion != null) cards.removeView(suggestion);
+        Button no = button("Not now", false, "x"), yes = button("Connect", true, "login");
+        no.setOnClickListener(v -> { declined.add(h.id); clearSuggestion(); });
+        yes.setOnClickListener(v -> { clearSuggestion(); go(h.addr); });
+        suggestion = card(h.name + " is on this Wi-Fi", "Join it to play live with the band, in sync with the computer.", no, yes);
+    }
+
+    /** A newer APK is downloaded: offer to install it (once per version per run; Later keeps playing undisturbed). It stacks with a host's card. */
+    void updateReady(final String version) {
+        ui.post(() -> {
+            if (updateCard != null || updateDeclined.contains(version) || isFinishing()) return;
+            Button no = button("Later", false, "x"), yes = button("Install", true, "download");
+            no.setOnClickListener(v -> { updateDeclined.add(version); clearUpdate(); });
+            yes.setOnClickListener(v -> { clearUpdate(); Updater.install(this); });
+            updateCard = card("Prismix " + version + " is ready", "Install it now. The app closes for a moment and the update keeps your songs and settings.", no, yes);
+        });
+    }
+
+    /** Slides an offer in at the bottom of the screen, above any other one. */
+    private View card(String title, String sub, Button no, Button yes) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(20), dp(18), dp(20), dp(14));
@@ -982,79 +1051,36 @@ public class Main extends Activity {
         card.setBackground(bg);
         card.setElevation(dp(12));
         card.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        TextView t = text(h.name + " is on this Wi-Fi", 17, Color.WHITE, 4);
+        TextView t = text(title, 17, Color.WHITE, 4), s = text(sub, 14, Color.parseColor("#9b948b"), 12);
         t.setGravity(Gravity.START);
-        TextView sub = text("Join it to play live with the band, in sync with the computer.", 14, Color.parseColor("#9b948b"), 12);
-        sub.setGravity(Gravity.START);
+        s.setGravity(Gravity.START);
         card.addView(t);
-        card.addView(sub);
+        card.addView(s);
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        Button no = button("Not now", false);
-        Button yes = button("Connect", true);
         for (Button b : new Button[] { no, yes }) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
-            lp.topMargin = 0;
             lp.leftMargin = b == yes ? dp(10) : 0;
             b.setLayoutParams(lp);
             row.addView(b);
         }
         card.addView(row);
-        no.setOnClickListener(v -> { declined.add(h.id); clearSuggestion(); });
-        yes.setOnClickListener(v -> { clearSuggestion(); go(h.addr); });
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        lp.setMargins(dp(12), 0, dp(12), dp(16));
-        root.addView(card, lp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(10);
+        cards.addView(card, 0, lp);
         card.setTranslationY(dp(220));
         card.animate().translationY(0).setDuration(240).start();
-        suggestion = card;
-    }
-
-    /** A newer APK is downloaded: offer to install it (once per version per run; Not now keeps playing undisturbed). */
-    void updateReady(final String version) {
-        ui.post(() -> {
-            if (updateCard != null || suggestion != null || updateDeclined.contains(version) || isFinishing()) return;
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(20), dp(18), dp(20), dp(14));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(Color.parseColor("#1d1b19"));
-            bg.setStroke(dp(1), Color.parseColor("#3a3632"));
-            bg.setCornerRadius(dp(22));
-            card.setBackground(bg);
-            card.setElevation(dp(12));
-            card.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            TextView t = text("Prismix " + version + " is ready", 17, Color.WHITE, 4);
-            t.setGravity(Gravity.START);
-            TextView sub = text("Install it now. The app closes for a moment and the update keeps your songs and settings.", 14, Color.parseColor("#9b948b"), 12);
-            sub.setGravity(Gravity.START);
-            card.addView(t);
-            card.addView(sub);
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            Button no = button("Later", false);
-            Button yes = button("Install", true);
-            for (Button b : new Button[] { no, yes }) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
-                lp.topMargin = 0;
-                lp.leftMargin = b == yes ? dp(10) : 0;
-                b.setLayoutParams(lp);
-                row.addView(b);
-            }
-            card.addView(row);
-            no.setOnClickListener(v -> { updateDeclined.add(version); clearUpdate(); });
-            yes.setOnClickListener(v -> { clearUpdate(); Updater.install(this); });
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-            lp.setMargins(dp(12), 0, dp(12), dp(16));
-            root.addView(card, lp);
-            card.setTranslationY(dp(220));
-            card.animate().translationY(0).setDuration(240).start();
-            updateCard = card;
-        });
+        return card;
     }
 
     private void clearUpdate() {
-        if (updateCard != null) { root.removeView(updateCard); updateCard = null; }
+        if (updateCard != null) { cards.removeView(updateCard); updateCard = null; }
+    }
+
+    /** Asked for from the page's version label: look now, even if it was put off or looked for a moment ago. */
+    void checkUpdate() {
+        updateDeclined.clear();
+        toast(this, "Checking for updates…");
+        Updater.check(this, true);
     }
 
     static void toast(final Context ctx, final String msg) {
@@ -1063,7 +1089,7 @@ public class Main extends Activity {
 
     private void clearSuggestion() {
         pending = null;
-        if (suggestion != null) { root.removeView(suggestion); suggestion = null; }
+        if (suggestion != null) { cards.removeView(suggestion); suggestion = null; }
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(HOST_NOTE);
     }
 
@@ -1235,13 +1261,13 @@ public class Main extends Activity {
             JSONObject past = hist.optJSONObject(h.id);
             String note = past == null ? "New" : "Connected before · " + DateUtils.getRelativeTimeSpanString(past.optLong("last"),
                     System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
-            Button b = button(h.name + "\n" + h.addr + " · " + note, first && past != null);
+            Button b = button(h.name + "\n" + h.addr + " · " + note, first && past != null, "computer");
             b.getLayoutParams().height = dp(72);
             b.setOnClickListener(v -> go(h.addr));
             panel.addView(b);
             first = false;
         }
-        Button again = button("Search again", false);
+        Button again = button("Search again", false, "refresh");
         again.setOnClickListener(v -> discover());
         panel.addView(again);
         scanButton();
@@ -1258,13 +1284,14 @@ public class Main extends Activity {
 
     private void showNone(String what, String why) {
         screen(what, why);
-        Button retry = button("Search again", true);
+        Button retry = button("Search again", true, "refresh");
         retry.setOnClickListener(v -> discover());
         panel.addView(retry);
         scanButton();
         offlineButton();
         cloudButton();
         manualEntry();
+        if (shouldWatchNearby()) nearby.watch();
     }
 
     /** A host typed by name (prismix.local, or any domain that points at it) or by address. */
@@ -1280,7 +1307,7 @@ public class Main extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(24);
         panel.addView(in, lp);
-        Button go = button("Connect", false);
+        Button go = button("Connect", false, "login");
         go.setOnClickListener(v -> connect(in.getText().toString()));
         in.setOnEditorActionListener((v, a, ev) -> { connect(in.getText().toString()); return true; });
         panel.addView(go);
@@ -1289,7 +1316,7 @@ public class Main extends Activity {
     private void showConnecting(String name) {
         screen("Connecting to " + name + "…", "Opening the band page on your local network.");
         panel.addView(spinner());
-        Button other = button("Pick another host", false);
+        Button other = button("Pick another host", false, "list");
         other.setOnClickListener(v -> discover());
         panel.addView(other);
     }
@@ -1344,8 +1371,16 @@ public class Main extends Activity {
             final Host seen = h;
             ui.post(() -> {
                 if (g != gen) return;
-                if (seen == null) { connecting = false; discover(); return; } // not there (any more): look again
-                SharedPreferences.Editor ed = prefs.edit().putString("host", a).putString("name", seen.name).putString("mode", "host");
+                if (seen == null) {
+                    connecting = false;
+                    host = "";
+                    prefs.edit().putBoolean("hostFailed", true).apply();
+                    watchHost = a;
+                    discover();
+                    return;
+                } // not there (any more): look again
+                watchHost = null;
+                SharedPreferences.Editor ed = prefs.edit().putString("host", a).putString("name", seen.name).putString("mode", "host").putBoolean("hostFailed", false);
                 try {
                     JSONObject hist = history();
                     hist.put(seen.id, new JSONObject().put("name", seen.name).put("addr", a).put("last", System.currentTimeMillis()));
@@ -1353,7 +1388,15 @@ public class Main extends Activity {
                 } catch (JSONException e) { /* history is a nicety */ }
                 ed.apply();
                 web.loadUrl("https://" + a + ":" + PORT + "/remote");
-                ui.postDelayed(() -> { if (g == gen && connecting) { connecting = false; discover(); } }, 15000);
+                ui.postDelayed(() -> {
+                    if (g == gen && connecting) {
+                        connecting = false;
+                        host = "";
+                        prefs.edit().putBoolean("hostFailed", true).apply();
+                        watchHost = a;
+                        discover();
+                    }
+                }, 15000);
             });
         }, "hello").start());
     }
@@ -1364,7 +1407,7 @@ public class Main extends Activity {
         resuming = false;
         scroll.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
-        if (cloudMode) nearby.watch();
+        if (shouldWatchNearby()) nearby.watch();
     }
 
     @Override

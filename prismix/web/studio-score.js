@@ -192,7 +192,7 @@ export function createScore({ player, api, notice, onSetup }) {
     });
   }
 
-  /** Chord names sounding in bar j with where each starts (0..1 of the bar), as shown (transposed, capo applied);
+  /** Chord names sounding in bar j with where each starts (0..1 of the bar) and their colour, as shown (transposed, capo applied);
    *  `sounding` leaves the capo and the guitar's tuning out, for a part read at concert pitch. */
   function chordsIn(j, sounding = false) {
     if (!cur?.data) return [];
@@ -201,11 +201,12 @@ export function createScore({ player, api, notice, onSetup }) {
     if (j < 0 || j >= bars.length) return [];
     const b0 = bars[j], b1 = j + 1 < bars.length ? bars[j + 1] : b0 + (j ? b0 - bars[j - 1] : 4);
     const k = chords.findLastIndex((c) => c.b <= b0);
-    const out = k >= 0 ? [{ f: 0, name: name(chords[k]) }] : [];
+    const hue = (c) => chordPaint(shown(c), shift()).hue;
+    const out = k >= 0 ? [{ f: 0, name: name(chords[k]), hue: hue(chords[k]) }] : [];
     for (const c of chords) {
       if (c.b <= b0 || c.b >= b1) continue;
       const n = name(c);
-      if (n !== out.at(-1)?.name) out.push({ f: (c.b - b0) / (b1 - b0), name: n });
+      if (n !== out.at(-1)?.name) out.push({ f: (c.b - b0) / (b1 - b0), name: n, hue: hue(c) });
     }
     return out;
   }
@@ -536,6 +537,7 @@ export function createScore({ player, api, notice, onSetup }) {
   // The guitar's fingering panel is hidden while the tab on screen is a bass, drums, keys or anything else; a piano's never is
   // (the chords are the same whatever the tab). A chip in the block bar (or the × in the panel) shows or hides it.
   const fingChip = Object.assign(el('button', { type: 'button', className: 'chip', textContent: 'Fingering', title: 'Show or hide the chord fingerings' }), { hidden: true });
+  fingChip.dataset.i = 'guitar';
   fingChip.addEventListener('click', () => { fingOn = !fingOn; try { localStorage.setItem('stems:sc-fingShow', fingOn ? '1' : '0'); } catch { /* ignore */ } syncFing(); });
   let fingOn = flag('fingShow', true);
   function fingIsGuitar() {

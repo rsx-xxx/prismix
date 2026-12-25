@@ -2,6 +2,7 @@
 // what the Tabs view needs: load a score from alphaTex, tell where each bar landed, and paint a cursor.
 // alphaTab shows a small "♪ alphaTab.net" credit above the first system of a long score; it must stay visible (see its attribution terms).
 import * as alphaTab from './vendor/alphatab/alphaTab.min.mjs';
+import { pitchHue, spell } from './theory.js';
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
@@ -17,11 +18,33 @@ const rgb = (color, fallback) => {
   return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
 };
 
+// Chord names get a size of their own: that is how they are told from section names, tuning and other text in the drawing.
+const CHORD_SIZE = 13.5;
+const dark = () => {
+  const theme = document.documentElement.dataset.theme;
+  return theme ? theme !== 'light' : matchMedia('(prefers-color-scheme: dark)').matches;
+};
+const tint = (hue) => rgb(dark() ? `oklch(0.8 0.14 ${hue})` : `oklch(0.5 0.16 ${hue})`, dark() ? '#f4f4f5' : '#1a1a1a');
+
+/** Colours the notes written with a sharp or a flat (from the key signature or beside the note) by their pitch. Naturals keep the ink, so the
+ *  colour always means "a black key", and tab numbers are left alone. */
+function paintAltered(score) {
+  const { NoteStyle, NoteSubElement, Color } = alphaTab.model;
+  for (const track of score.tracks) for (const staff of track.staves) {
+    if (staff.isPercussion || !staff.showStandardNotation) continue;
+    for (const bar of staff.bars) for (const voice of bar.voices) for (const beat of voice.beats) for (const note of beat.notes) {
+      if (!spell(note.realValue, bar.keySignature).alter) continue;
+      const c = Color.fromJson(tint(pitchHue(note.realValue)));
+      note.style = new NoteStyle();
+      note.style.colors.set(NoteSubElement.StandardNotationNoteHead, c);
+      note.style.colors.set(NoteSubElement.StandardNotationAccidentals, c);
+    }
+  }
+}
+
 export function createNotation(host, { onRendered = () => {}, onError = () => {} } = {}) {
   const colors = () => {
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    const theme = document.documentElement.dataset.theme;
-    const onDark = theme ? theme !== 'light' : dark;
+    const onDark = dark();
     const c = (v) => alphaTab.model.Color.fromJson(v);
     return {
       ink: c(rgb(css('--text', css('--ink', '')), onDark ? '#f4f4f5' : '#1a1a1a')),
@@ -35,7 +58,8 @@ export function createNotation(host, { onRendered = () => {}, onError = () => {}
       player: { enablePlayer: false },
       display: {
         scale, layoutMode: alphaTab.LayoutMode.Page, barsPerRow: -1, padding: [6, 6, 6, 6],
-        resources: { staffLineColor: line, barSeparatorColor: line, barNumberColor: line, mainGlyphColor: ink, secondaryGlyphColor: ink, scoreInfoColor: ink },
+        resources: { staffLineColor: line, barSeparatorColor: line, barNumberColor: line, mainGlyphColor: ink, secondaryGlyphColor: ink, scoreInfoColor: ink,
+          elementFonts: new Map([[alphaTab.NotationElement.EffectChordNames, `bold ${CHORD_SIZE}px system-ui, sans-serif`]]) },
       },
       // no "TAB" clef at the start of every line: the fret numbers on six lines say it, and the tuning is written once at the top
       notation: { elements: new Map([[alphaTab.NotationElement.ScoreTitle, false], [alphaTab.NotationElement.ScoreSubTitle, false], [alphaTab.NotationElement.ScoreArtist, false], [alphaTab.NotationElement.GuitarTabsClef, false]]) },
@@ -44,15 +68,28 @@ export function createNotation(host, { onRendered = () => {}, onError = () => {}
   let api = null;
   let scale = 1;
   let tex = '';
+  let hues = new Map(); // chord name -> hue
   let bounds = null;
   const cursor = document.createElement('div');
   cursor.className = 'at-cursor';
+  // alphaTab has no colour setting for chord names, and draws its lines as they come into view: each new piece is coloured on arrival
+  const paintChords = () => {
+    if (!hues.size) return;
+    for (const t of host.querySelectorAll('svg text:not([data-hue])')) {
+      const hue = Math.abs(parseFloat(getComputedStyle(t).fontSize) - CHORD_SIZE * scale) < 0.2 ? hues.get(t.textContent.trim()) : undefined;
+      t.dataset.hue = hue ?? '';
+      if (hue !== undefined) t.style.fill = tint(hue);
+    }
+  };
+  const drawn = new MutationObserver(paintChords);
+  drawn.observe(host, { childList: true, subtree: true });
   const build = () => {
     api?.destroy();
     host.replaceChildren();
     host.append(cursor);
     api = new alphaTab.AlphaTabApi(host, settingsFor(scale));
-    api.postRenderFinished.on(() => { bounds = api.renderer.boundsLookup; onRendered(); });
+    api.scoreLoaded.on(paintAltered);
+    api.postRenderFinished.on(() => { paintChords(); bounds = api.renderer.boundsLookup; onRendered(); });
     api.error.on((e) => onError(e));
     if (tex) api.tex(tex);
   };
@@ -61,8 +98,10 @@ export function createNotation(host, { onRendered = () => {}, onError = () => {}
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (api && tex) build(); });
 
   return {
-    load(text, scaleTo) {
+    /** `chords` maps a chord name to its hue. */
+    load(text, scaleTo, chords = new Map()) {
       tex = text;
+      hues = chords;
       scale = scaleTo;
       bounds = null;
       build();
@@ -102,6 +141,6 @@ export function createNotation(host, { onRendered = () => {}, onError = () => {}
       cursor.style.display = 'none';
       return null;
     },
-    destroy() { theme.disconnect(); api?.destroy(); api = null; host.replaceChildren(); },
+    destroy() { theme.disconnect(); drawn.disconnect(); api?.destroy(); api = null; host.replaceChildren(); },
   };
 }

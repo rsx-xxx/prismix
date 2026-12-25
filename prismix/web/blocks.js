@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const KEY = 'stems:blocks-hidden';
 const SIDE_KEY = 'stems:side';
-const ICON = { video: 'play', stems: 'layers', lyrics: 'lines', chords: 'music', tabs: 'guitar' };
+const ICON = { video: 'play', stems: 'layers', lyrics: 'lines', chords: 'music', tabs: 'tab' };
 const NAMES = { video: 'Video', stems: 'Stems', lyrics: 'Lyrics', chords: 'Chords', tabs: 'Tabs' };
 const nodes = { video: $('video'), stems: $('stems'), lyrics: $('lyrics'), chords: $('score'), tabs: $('tabview') };
 const own = ['stems', 'lyrics', 'chords', 'tabs']; // video visibility belongs to video.js
@@ -143,6 +143,7 @@ export function createBlocks() {
     for (const k of ['chords', 'tabs']) {
       const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small ghost', textContent: NAMES[k] });
       b.dataset.side = k;
+      b.dataset.i = ICON[k];
       b.addEventListener('click', () => setSide(k));
       w.append(b);
     }

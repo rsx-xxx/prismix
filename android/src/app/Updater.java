@@ -46,30 +46,41 @@ final class Updater {
     private Updater() { }
 
     /** Looks for a release (at most every few hours) and tells the activity when one is downloaded and ready to install. */
-    static synchronized void check(final Main m) {
-        if (busy) return;
+    static void check(final Main m) { check(m, false); }
+
+    /** `asked`: the user wants to know now, so the wait between looks is skipped and every outcome is told. */
+    static synchronized void check(final Main m, final boolean asked) {
+        if (busy) { if (asked) Main.toast(m, "An update is already being downloaded"); return; }
         if (readyFile != null && readyFile.isFile()) { m.updateReady(readyVersion); return; }
         long now = System.currentTimeMillis();
         SharedPreferences prefs = m.getSharedPreferences("band", Context.MODE_PRIVATE);
         long last = Math.max(checkedAt, prefs.getLong("updChecked", 0));
-        if (now - last < EVERY && now >= last) return;
+        if (!asked && now - last < EVERY && now >= last) return;
         checkedAt = now;
         prefs.edit().putLong("updChecked", now).apply();
         busy = true;
         final Context app = m.getApplicationContext();
         POOL.execute(() -> {
             try {
-                run(app, m);
+                String found = run(app, m);
+                if (asked && found == null) Main.toast(app, "Prismix " + version(app) + " is the latest version");
             } catch (Exception e) {
-                checkedAt = 0; // a failed look (offline) is retried at the next start
+                checkedAt = 0; // a failed look (offline, or Wi-Fi without internet) is retried at the next start
+                prefs.edit().remove("updChecked").apply();
+                if (asked) Main.toast(app, "Could not check for updates");
             } finally {
                 synchronized (Updater.class) { busy = false; }
             }
         });
     }
 
-    private static void run(Context ctx, Main m) throws Exception {
-        String current = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+    private static String version(Context ctx) throws PackageManager.NameNotFoundException {
+        return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+    }
+
+    /** Returns the newer version now ready to install, or null when this one is the latest. */
+    private static String run(Context ctx, Main m) throws Exception {
+        String current = version(ctx);
         JSONArray all = new JSONArray(fetch(API));
         int[] best = null;
         JSONObject pick = null;
@@ -80,11 +91,11 @@ final class Updater {
             if (best == null || compare(v, best) > 0) { best = v; pick = r; }
         }
         File dir = new File(ctx.getCacheDir(), "update");
-        if (pick == null || compare(best, parse(current)) <= 0) { wipe(dir, null); return; }
+        if (pick == null || compare(best, parse(current)) <= 0) { wipe(dir, null); return null; }
         String version = pick.getString("tag_name").replaceFirst("^v", "");
         JSONObject a = asset(pick);
         String url = a.getString("browser_download_url");
-        if (!url.startsWith(ALLOWED)) return;
+        if (!url.startsWith(ALLOWED)) throw new IllegalStateException("unexpected download address");
         File apk = new File(dir, "Prismix-" + version + ".apk");
         wipe(dir, apk);
         if (!apk.isFile()) {
@@ -94,9 +105,10 @@ final class Updater {
             download(url, part, digest.startsWith("sha256:") ? digest.substring(7) : null);
             if (!part.renameTo(apk)) throw new IllegalStateException("cannot keep the download");
         }
-        if (!trusted(ctx, apk)) { apk.delete(); return; }
+        if (!trusted(ctx, apk)) { apk.delete(); throw new IllegalStateException("signed with another key"); }
         synchronized (Updater.class) { readyFile = apk; readyVersion = version; }
         m.updateReady(version);
+        return version;
     }
 
     private static JSONObject asset(JSONObject release) {

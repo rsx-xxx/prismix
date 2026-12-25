@@ -801,6 +801,7 @@ function showHome(inPlaylist = false) {
   video.hide(); // gives the stems back if the video's sound was on, so saved prefs are the real mix
   $('nt-toggle').hidden = true;
   $('studio-nav').hidden = true;
+  $('sn-next').hidden = true;
   closeStudioPlaylist();
   if (state.current) {
     savePrefs();
@@ -1128,9 +1129,9 @@ function offerVoiceSplit(id, model) {
 api('/api/version').then((v) => {
   const a = $('ver');
   a.textContent = `v${v.version}`;
-  a.href = v.url;
-  a.title = `Release notes for Prismix ${v.version}`;
+  a.title = `Prismix ${v.version}: click to check for updates`;
   a.hidden = false;
+  $('ver-notes').href = v.url;
   wireEggs({ label: a, version: v.version, notice });
 }).catch(() => { /* the version label is optional */ });
 
@@ -1253,18 +1254,22 @@ $('tabfolder-btn').addEventListener('click', async () => {
   b.disabled = false;
   b.textContent = 'Pick a folder…';
 });
-$('upd-check').addEventListener('click', async () => {
+async function checkNow() {
   const b = $('upd-check');
+  if (b.disabled) return;
   b.disabled = true;
   b.textContent = 'Checking…';
   try {
     const u = await checkUpdates(true);
+    if (u.failed) throw new Error('offline');
     updateCheckedAt = Date.now();
     notice(u.available ? `Prismix ${u.latest} is available` : `Prismix ${u.current ?? ''} is the latest version`.replace('  ', ' '), 'info');
   } catch { notice('Could not reach GitHub to check for updates', 'error'); }
   b.disabled = false;
   b.textContent = 'Check for updates';
-});
+}
+$('upd-check').addEventListener('click', checkNow);
+$('ver').addEventListener('click', (e) => { if (!e.shiftKey) checkNow(); });
 
 function renderModelSwitch(id, current, available) {
   const box = $('th-models');
@@ -1638,7 +1643,7 @@ $('key-reset').addEventListener('click', () => player.setSemitones(0));
 $('tempo-out').addEventListener('dblclick', () => player.setTempo(1));
 $('key-out').addEventListener('dblclick', () => player.setSemitones(0));
 $('reset-tune').addEventListener('click', () => { player.setTempo(1); player.setSemitones(0); player.setCents(0); });
-for (const id of ['back', 'sn-back']) $(id).addEventListener('click', () => { location.hash = state.plist ? `#/p/${state.plist}` : '#/'; });
+$('back').addEventListener('click', () => { location.hash = state.plist ? `#/p/${state.plist}` : '#/'; });
 
 // ── playlist navigation inside the studio ──
 function plNow() { return state.plist ? plview.find(state.plist) : null; }
@@ -1664,11 +1669,14 @@ function renderStudioPlaylist() {
   if (!list) return;
   $('sn-pl-pop-title').textContent = list.name;
   $('sn-pl-pop-count').textContent = [`${list.items.length} song${list.items.length === 1 ? '' : 's'}`, totalTime(list.items)].filter(Boolean).join(' · ');
+  $('sn-pl-full').hidden = !plNow();
   const ul = $('sn-pl-list');
   ul.replaceChildren(...list.items.map((item, idx) => {
     const active = c && item.id === c.id;
+    const img = cover(el('img', { className: 'sn-pl-cover', alt: '' }), item.id);
     const b = el('button', { type: 'button', className: active ? 'sn-pl-item active' : 'sn-pl-item' },
       el('span', { className: 'sn-pl-idx', textContent: String(idx + 1) }),
+      img,
       el('span', { className: 'sn-pl-t', textContent: item.title || item.id }),
       item.duration ? el('span', { className: 'sn-pl-dur muted', textContent: fmt(playTime(item)) }) : '');
     b.addEventListener('click', () => { closeStudioPlaylist(); if (!active) openFrom(item.id, list.id); });
@@ -1686,27 +1694,39 @@ function syncPlaylistNav() {
   $('pl-next').disabled = i < 0 || i >= (list?.items.length || 0) - 1;
   const nav = $('studio-nav');
   const pl = plNow();
-  nav.hidden = !has && !pl;
-  $('sn-back').hidden = !pl;
-  if (pl) $('sn-back').title = $('sn-back').ariaLabel = `Back to “${pl.name}”`;
+  const showPl = !!(has || pl);
+  nav.hidden = !showPl;
   $('back').title = $('back').ariaLabel = pl ? `Back to “${pl.name}”` : 'Back to library';
-  $('sn-prev').hidden = $('sn-next').hidden = $('sn-pl-btn').hidden = !has;
-  if (!has) { closeStudioPlaylist(); return; }
-  const prev = list.items[i - 1], next = list.items[i + 1];
-  $('sn-prev').disabled = !prev;
-  $('sn-prev-title').textContent = prev ? (prev.title || prev.id) : '';
-  $('sn-prev').title = prev ? `Previous: ${prev.title || prev.id}` : 'This is the first song';
-  $('sn-next').disabled = !next;
-  $('sn-next-title').textContent = next ? (next.title || next.id) : '';
-  $('sn-next').title = next ? `Next: ${next.title || next.id}` : 'This is the last song';
-  $('sn-pl-name').textContent = list.name;
-  $('sn-pl-pos').textContent = `${i + 1}/${list.items.length}`;
+  $('sn-pl-btn').hidden = !showPl;
+  $('sn-prev').hidden = $('sn-next').hidden = !has;
+  if (!showPl) { closeStudioPlaylist(); return; }
+  $('sn-pl-name').textContent = list ? list.name : pl.name;
+  $('sn-pl-pos').textContent = list && i >= 0 ? `${i + 1}/${list.items.length}` : `${pl.items.length}`;
+  if (has) {
+    const prev = list.items[i - 1], next = list.items[i + 1];
+    $('sn-prev').disabled = !prev;
+    $('sn-prev-title').textContent = prev ? (prev.title || prev.id) : '';
+    $('sn-prev').title = prev ? `Previous: ${prev.title || prev.id}` : 'This is the first song';
+    const prevCover = $('sn-prev-cover');
+    prevCover.hidden = !prev;
+    if (prev) cover(prevCover, prev.id, true);
+    $('sn-next').disabled = !next;
+    $('sn-next-title').textContent = next ? (next.title || next.id) : '';
+    $('sn-next').title = next ? `Next: ${next.title || next.id}` : 'This is the last song';
+    const nextCover = $('sn-next-cover');
+    nextCover.hidden = !next;
+    if (next) cover(nextCover, next.id, true);
+  }
   if (!$('sn-pl-pop').hidden) renderStudioPlaylist();
 }
 $('pl-prev').addEventListener('click', () => plStep(-1));
 $('pl-next').addEventListener('click', () => plStep(1));
 $('sn-prev').addEventListener('click', () => plStep(-1));
 $('sn-next').addEventListener('click', () => plStep(1));
+$('sn-pl-full').addEventListener('click', () => {
+  closeStudioPlaylist();
+  if (state.plist) location.hash = `#/p/${state.plist}`;
+});
 $('sn-pl-btn').addEventListener('click', (e) => {
   e.stopPropagation();
   const pop = $('sn-pl-pop');
@@ -2364,26 +2384,74 @@ wireIcons();
   } catch (err) {
     notice(err.message);
   }
-  if (await resumeBand()) return;
+  // still joined (this page was only reloaded): back to the band. Answered by this computer, so it takes no time.
+  if ((!location.hash || location.hash === '#/') && (await api('/api/client').catch(() => null))?.connected) { location.replace('/remote'); return; }
   await loadLibrary().catch(() => {});
   route();
+  watchBand();
 })();
 
-// The way of playing last used comes back by itself: a joined band is reopened. Only when it cannot be reached does the main menu show.
-async function resumeBand() {
-  if (location.hash && location.hash !== '#/') return false; // opened on a song or playlist link: stay there
+// A band this window joined last time is looked for in the background: the library is never held up, and a pop-up offers to join once
+// a host answers. The address may have changed since, so the whole network is searched too, first at once and then now and then.
+async function watchBand() {
   let last;
-  try { last = (await api('/api/client/prefs')).resume; } catch { return false; }
-  if (last?.mode !== 'join' || !last.host) return false;
-  const veil = el('div', { className: 'resume-veil', role: 'status' }, el('b', { textContent: 'Reconnecting…' }), el('span', { textContent: last.host }));
-  const later = setTimeout(() => document.body.append(veil), 250); // no flash when the answer is instant
-  let r = null;
-  try { r = await api('/api/client/resume', { method: 'POST' }); } catch { /* the menu shows below */ }
-  clearTimeout(later);
-  if (r?.resumed) { location.replace('/remote'); return true; }
-  veil.remove();
-  if (r?.host) notice(`Could not reach ${r.host}. Showing the main menu.`, 'info'); // only the attempt made now, not on a reload
-  return false;
+  try { last = (await api('/api/client/prefs')).resume; } catch { return; }
+  if (last?.mode === 'join' && last.host && !sessionStorage.getItem('host-later')) watchHost(last.host);
+}
+
+const HOST_WAIT = [3000, 10000, 15000, 30000, 60000]; // quick at first, then once a minute for a host that stays away
+const HOST_SEARCH_EVERY = 2 * 60 * 1000;
+function watchHost(address) {
+  let timer = 0, tries = 0, searchedAt = 0, stopped = false, busy = false;
+
+  const find = async () => {
+    const r = await api(`/api/client/probe?host=${encodeURIComponent(address)}`);
+    if (r.available) return r;
+    if (Date.now() - searchedAt < HOST_SEARCH_EVERY) return null;
+    searchedAt = Date.now();
+    return (await api('/api/client/hosts'))[0] || null;
+  };
+  const check = async () => {
+    if (stopped || busy || document.visibilityState !== 'visible') return;
+    clearTimeout(timer);
+    busy = true;
+    const h = await find().catch(() => null);
+    busy = false;
+    if (h) { stop(); offerHost(h); return; }
+    timer = setTimeout(check, HOST_WAIT[Math.min(tries++, HOST_WAIT.length - 1)]);
+  };
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', check);
+  };
+  document.addEventListener('visibilitychange', check);
+  check();
+}
+
+function offerHost(h) {
+  const no = el('button', { type: 'button', className: 'btn', textContent: 'Not now' });
+  const yes = el('button', { type: 'button', className: 'btn primary', textContent: 'Connect' });
+  no.dataset.i = 'x';
+  yes.dataset.i = 'login';
+  const popup = el('div', { className: 'host-popup', role: 'dialog', ariaLabel: 'Band host found' },
+    el('b', { textContent: `${h.name || h.address} is available` }),
+    el('span', { textContent: 'Join it to play live with the band, in sync with the host.' }),
+    el('div', { className: 'host-popup-actions' }, no, yes));
+  no.addEventListener('click', () => { sessionStorage.setItem('host-later', '1'); popup.remove(); });
+  yes.addEventListener('click', async () => {
+    yes.disabled = true;
+    yes.textContent = 'Connecting…';
+    try {
+      await api('/api/client/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: h.address }) });
+      location.replace('/remote');
+    } catch (e) {
+      yes.disabled = false;
+      yes.textContent = 'Connect';
+      notice(e.message);
+    }
+  });
+  document.body.append(popup);
 }
 
 // The more-options popover closes on a click outside it or on Escape.

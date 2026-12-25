@@ -78,11 +78,11 @@
       <div class="seg" id="tabs" role="tablist">
         <button role="tab" data-view="lyrics" data-i="lines">Lyrics</button>
         <button role="tab" data-view="chords" data-i="music">Chords</button>
-        <button role="tab" data-view="tab" id="tab-btn" data-i="guitar" hidden>Tab</button>
+        <button role="tab" data-view="tab" id="tab-btn" data-i="tab" hidden>Tabs</button>
       </div>
       <div class="seg" id="tab-part" hidden></div>
       <div class="seg" id="tab-variant" hidden></div>
-      <button id="tab-piano" class="btn small" type="button" data-i="keys" hidden>Piano score</button>
+      <div class="seg" id="tab-view" hidden></div>
       <label class="switch" id="chord-sw">
         <input type="checkbox" id="with-chords">
         <span class="track"></span>
@@ -272,7 +272,8 @@
         <div class="row-between"><span id="me">–</span><button id="change-me" class="link" type="button" data-i="pencil">Change</button></div>
         <div class="row-between"><span>Host</span><b id="host-name">–</b></div>
         <div class="row-between" id="host-row" hidden><span>Connection</span><button id="switch-host" class="link" type="button" data-i="cloud">Hosts &amp; band cloud</button></div>
-        <div class="row-between" id="app-ver-row" hidden><span>App version</span><b id="app-ver">–</b></div>
+        <div class="row-between" id="app-ver-row" hidden><span>App version</span><button id="app-ver" class="link" type="button" data-i="refresh" title="Check for updates">–</button></div>
+        <div class="row-between"><span>Project</span><a class="link" href="https://github.com/rsx-xxx/prismix" target="_blank" rel="noopener" data-i="github">GitHub</a></div>
         <p id="net" class="hint"></p>
       </section>
     </div>
