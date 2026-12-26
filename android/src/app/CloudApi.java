@@ -53,7 +53,7 @@ final class CloudApi {
             Matcher m = SETUP.matcher(path);
             if (m.matches()) return json(setup(c, m.group(1)));
             m = LIBRARY.matcher(path);
-            if (m.matches()) return json(meta(c, m.group(1), m.group(2)));
+            if (m.matches()) return json(meta(c, m.group(1), m.group(2), false));
             m = STEM.matcher(path);
             if (m.matches()) {
                 String stem = m.group(3);
@@ -105,8 +105,9 @@ final class CloudApi {
     }
 
     /** The stems of one song: the full mix alone for a single-stem song, the cloud's stem files otherwise. */
-    private static String meta(Cloud.Credential c, String id, String model) throws Exception {
+    static String meta(Cloud.Credential c, String id, String model, boolean exact) throws Exception {
         JSONObject man = new JSONObject(new String(fetch(c, "/api/v1/songs/" + id + "/manifest.json"), StandardCharsets.UTF_8));
+        if (exact && !model.equals(man.optString("model"))) throw new IOException("the cloud has another split of this song");
         JSONArray names = man.optJSONArray("stems");
         JSONArray stems = new JSONArray();
         if (names == null || names.length() == 0) {
@@ -161,7 +162,7 @@ final class CloudApi {
 
     private static final long CACHE_MAX = 1536L << 20;
 
-    private static File cacheRoot(Context ctx) {
+    static File cacheRoot(Context ctx) {
         return new File(ctx.getCacheDir(), "cloud-stems");
     }
 
@@ -262,13 +263,13 @@ final class CloudApi {
         if (kids != null) for (File k : kids) collect(k, out);
     }
 
-    private static WebResourceResponse json(String body) {
+    static WebResourceResponse json(String body) {
         Map<String, String> h = new HashMap<>();
         h.put("Cache-Control", "no-store");
         return new WebResourceResponse("application/json", "utf-8", 200, "OK", h, new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private static WebResourceResponse status(int code) {
+    static WebResourceResponse status(int code) {
         return new WebResourceResponse("text/plain", "utf-8", code, code == 404 ? "Not Found" : "Error", new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
     }
 }

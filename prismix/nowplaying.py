@@ -14,6 +14,7 @@ class NowPlaying:
     """Exposed to the page as window.pywebview.api (js_api); `window` is the pywebview window used to call the page back."""
 
     def __init__(self) -> None:
+        self._state: dict = {}  # what the page last reported, for /api/media
         self._window = None  # underscore: pywebview walks a js_api object's public attributes, and a window in there sends it round in circles
 
     def pick_folder(self) -> str:
@@ -24,6 +25,7 @@ class NowPlaying:
         return str(got[0]) if got else ""
 
     def now_playing(self, title: str, artist: str, playing: bool, pos: float, dur: float, rate: float, art: str = "") -> bool:
+        self._state = {"title": title, "artist": artist, "playing": bool(playing)}
         if sys.platform != "darwin":
             return False
         try:
@@ -82,6 +84,7 @@ class NowPlaying:
             log.debug("cover for Now Playing failed", exc_info=True)
 
     def now_playing_stop(self) -> None:
+        self._state = {}
         if sys.platform != "darwin":
             return
         try:
@@ -93,8 +96,11 @@ class NowPlaying:
             pass
 
     def _call(self, op: str, arg: float = 0) -> int:
+        """Media key -> page. The system calls this on the Cocoa main thread, and evaluate_js waits for that same thread: calling it
+        here froze the whole window on the first press of F8, so a worker does it."""
         if self._window:
-            self._window.evaluate_js(f"window.__media && window.__media({op!r}, {arg})")
+            script = f"window.__media && window.__media({op!r}, {float(arg)})"
+            threading.Thread(target=self._window.evaluate_js, args=(script,), daemon=True, name="media-key").start()
         return 0  # MPRemoteCommandHandlerStatusSuccess
 
     def _remote(self) -> None:
@@ -114,3 +120,34 @@ class NowPlaying:
         for command, fn in wiring:
             command.setEnabled_(True)
             _keep.append((command, command.addTargetWithHandler_(fn)))
+
+
+def watch_fullscreen_key() -> None:
+    """fn+F (Globe+F), the Mac's own full-screen shortcut: the web view would otherwise take it for a plain F. The monitor sees keys first."""
+    if sys.platform != "darwin":
+        return
+    from AppKit import NSEvent
+    from PyObjCTools import AppHelper
+
+    def on_key(event):
+        window = event.window()
+        if window is None or not is_fullscreen_key(event.keyCode(), event.modifierFlags()):
+            return event
+        if not event.isARepeat():
+            window.setCollectionBehavior_(window.collectionBehavior() | 1 << 7)  # NSWindowCollectionBehaviorFullScreenPrimary
+            window.toggleFullScreen_(None)
+        return None  # handled: the page must not also follow the playback
+
+    def install() -> None:
+        _monitors.append(NSEvent.addLocalMonitorForEventsMatchingMask_handler_(1 << 10, on_key))  # NSEventMaskKeyDown
+
+    AppHelper.callAfter(install)
+
+
+_monitors: list = []
+
+
+def is_fullscreen_key(code: int, flags: int) -> bool:
+    """The F key (by position, so any keyboard layout) with fn alone."""
+    fn, others = 1 << 23, 1 << 17 | 1 << 18 | 1 << 19 | 1 << 20  # shift, control, option, command
+    return code == 3 and bool(flags & fn) and not flags & others

@@ -819,6 +819,7 @@ function showHome(inPlaylist = false) {
   video.hide();
   $('studio').hidden = true;
   $('dock').hidden = true;
+  $('now-song').hidden = true;
   $('home').hidden = false;
   $('home').classList.toggle('inpl', inPlaylist);
   document.title = 'Prismix';
@@ -964,6 +965,7 @@ async function openStudio(id, model) {
     endBackground();
     $('home').hidden = true;
     $('studio').hidden = false;
+    $('now-song').hidden = false;
     mountStudio(id, model, state.current.meta, token);
     return;
   }
@@ -1001,6 +1003,7 @@ async function openStudio(id, model) {
   setTitle(id, name.title, meta.title);
   $('th-sub').textContent = `${name.artist ? `${name.artist} · ` : ''}${fmt(meta.duration)}${plNow() ? ` · ${plNow().name}` : ''}`;
   document.title = windowTitle(name);
+  $('now-song').hidden = false;
   $('now-title').textContent = name.title;
   $('now-artist').textContent = name.artist;
   $('now-song').title = `${name.title}${name.artist ? ` – ${name.artist}` : ''}. Click to go to the top of the page`;
@@ -2090,6 +2093,7 @@ function dispatch(e) {
     KeyH: () => blocks.toggle('chords'),
     KeyL: () => blocks.toggle('lyrics'),
     KeyF: () => followBtn.go(),
+    KeyM: () => $('master-btn').click(),
     KeyT: () => blocks.toggle('tabs'),
     KeyV: () => $('video-btn').click(),
     KeyN: () => plStep(1),
@@ -2191,6 +2195,8 @@ window.addEventListener('keydown', (e) => {
   if (tag === 'INPUT' && e.target.type === 'text') return;
   if (tag === 'SELECT' || tag === 'TEXTAREA') return;
   if ($('export').open || $('split-dlg').open) return;
+  if (e.code === 'KeyF' && e.getModifierState?.('Fn')) return; // fn+F is the Mac's full-screen key, not "follow"
+  if (e.repeat && e.code === 'KeyM') return;
   if (e.key === '?') { cheats.toggle(); return; }
   dispatch(e);
 });

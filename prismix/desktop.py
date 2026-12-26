@@ -22,6 +22,7 @@ from .config import DATA_DIR
 TITLE = "Prismix"
 SCHEME = "prismix://"
 _window = None
+_media = None  # the NowPlaying bridge of the open window
 _pending: list[str] = []
 _handler = None  # the Apple event handler must outlive main()
 RUNNING = DATA_DIR / "running.json"  # where the open app can be reached: a second launch hands its link over instead of opening again
@@ -217,6 +218,12 @@ def _window_ready(url: str = "") -> None:
         logging.getLogger(__name__).info("web view backend: %s", getattr(webview.guilib, "__name__", webview.guilib))  # MSHTML here means no WebView2 runtime
     except Exception:  # noqa: BLE001 - only a log line
         pass
+    try:
+        from .nowplaying import watch_fullscreen_key
+
+        watch_fullscreen_key()
+    except Exception:  # noqa: BLE001 - the View menu still has it
+        logging.getLogger(__name__).exception("fn+F unavailable")
     if url:
         from . import menubar
 
@@ -258,13 +265,14 @@ def main() -> None:
         import webview
 
         webview.settings["ALLOW_DOWNLOADS"] = True
-        global _window
+        global _window, _media
         from .nowplaying import NowPlaying
 
         api = NowPlaying()
         _window = webview.create_window(TITLE, url, width=1280, height=840, min_size=(900, 600), js_api=api)
         api._window = _window
-        webview.start(_window_ready, url)
+        _media = api
+        webview.start(_window_ready, (url,))  # a bare string would be spread into one argument per character
     except Exception:
         logging.getLogger(__name__).exception("native window unavailable, opening the browser")
         from .browser import open_url

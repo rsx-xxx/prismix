@@ -528,6 +528,8 @@ public class Main extends Activity {
         @JavascriptInterface public String appVersion() {
             try { return m.getPackageManager().getPackageInfo(m.getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
         }
+        /** The page may ask for /phone/stems/...: stems kept on this phone or in its band cloud. */
+        @JavascriptInterface public boolean phoneStems() { return true; }
         @JavascriptInterface public void checkUpdate() { m.ui.post(m::checkUpdate); }
         @JavascriptInterface public void setBars(final String bg, final boolean darkIcons) {
             m.ui.post(() -> { try { m.bars(bg, darkIcons); m.web.setBackgroundColor(Color.parseColor(bg)); } catch (RuntimeException e) { /* bad colour */ } });
@@ -646,6 +648,8 @@ public class Main extends Activity {
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             if (CloudApi.HOST.equals(u.getHost())) return CloudApi.serve(m.getApplicationContext(), Cloud.load(m.prefs), u.getPath());
+            if (u.getHost() != null && u.getHost().equals(m.host) && u.getPath() != null && u.getPath().startsWith(PhoneStems.PREFIX))
+                return PhoneStems.serve(m.getApplicationContext(), Cloud.load(m.prefs), u.getPath());
             if (!Offline.HOST.equals(u.getHost())) return null;
             return Offline.serve(m.getApplicationContext(), u.getPath());
         }

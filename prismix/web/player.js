@@ -25,15 +25,22 @@ export class StemPlayer extends EventTarget {
     this.playing = false;
     this._anchor = { pos: 0, t: 0 }; // input position `pos` is heard at context time `t`
     this._latency = 0.1;
+    this._nudge = 1; // tiny speed correction that keeps a phone in step with the host
     this._rate = 1; // speed of the engine that is actually sounding (tempo only once the stretch engine runs)
     this._engine = null; // 'direct' | 'stretch' while playing
     this._stretchOk = false;
     this._raf = 0;
   }
 
-  /** Fetch + decode every stem. onProgress(fraction 0..1). */
-  async load(meta, baseUrl, onProgress = () => {}) {
+  /**
+   * Fetch + decode every stem. onProgress(fraction 0..1). With `needed(name)` only those stems are loaded and the rest follow when they are
+   * first made audible: a decoded stem takes about 85 MB, and a phone that runs out of memory kills the page.
+   */
+  async load(meta, baseUrl, onProgress = () => {}, { needed = null } = {}) {
     this.dispose();
+    this._lazy = !!needed;
+    this._base = baseUrl;
+    this._abort = new AbortController();
     this.meta = meta;
     this.duration = meta.duration;
     this.ctx = new AudioContext({ sampleRate: meta.sampleRate, latencyHint: 'playback' });
@@ -53,50 +60,82 @@ export class StemPlayer extends EventTarget {
 
     // Per stem: bytes fetched / bytes expected (9/10 of its share), then decoding (the last 1/10). A stem whose size is
     // unknown (chunked or relayed responses carry no Content-Length) is guessed from its siblings, and never reads 100% before it is done.
-    const n = meta.stems.length;
-    const loaded = new Array(n).fill(0);
-    const total = new Array(n).fill(0);
-    const done = new Array(n).fill(false);
-    const decoded = new Array(n).fill(false);
+    const wanted = meta.stems.filter((s) => !needed || needed(s.name));
+    const parts = new Map(wanted.map((s) => [s, { loaded: 0, total: 0, done: false, decoded: false }]));
     const report = () => {
-      const known = total.filter((t) => t > 0);
+      const all = [...parts.values()];
+      const known = all.map((x) => x.total).filter((t) => t > 0);
       const guess = known.length ? known.reduce((x, y) => x + y, 0) / known.length : Math.max(1, (meta.duration || 200) * 32000);
       let sum = 0;
-      for (let i = 0; i < n; i++) {
-        const frac = done[i] ? 1 : Math.min(loaded[i] / (total[i] || guess), 0.97);
-        sum += decoded[i] ? 1 : frac * 0.9;
-      }
-      onProgress(sum / n);
+      for (const x of all) sum += x.decoded ? 1 : (x.done ? 1 : Math.min(x.loaded / (x.total || guess), 0.97)) * 0.9;
+      onProgress(all.length ? sum / all.length : 1);
     };
     report();
 
-    this.stems = await Promise.all(meta.stems.map(async (s, i) => {
-      const res = await fetch(`${baseUrl}/${s.file}`);
-      if (!res.ok) throw new Error(`Could not load ${s.name} (${res.status})`);
-      // Content-Length of an encoded response is the compressed size, not what the reader yields: only trust plain bodies.
-      total[i] = res.headers.get('content-encoding') ? 0 : Number(res.headers.get('content-length')) || 0;
-      const reader = res.body.getReader();
-      const chunks = [];
-      for (;;) {
-        const { done: end, value } = await reader.read();
-        if (end) break;
-        chunks.push(value);
-        loaded[i] += value.length;
-        report();
-      }
-      done[i] = true;
-      report();
-      const buf = await this.ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
-      decoded[i] = true;
-      report();
-      const gain = this.ctx.createGain();
+    const stems = await Promise.all(meta.stems.map(async (s) => {
+      const part = parts.get(s);
+      const buf = part ? await this._fetchStem(s, part, report) : null;
+      const gain = ctx.createGain();
       gain.connect(this.duck);
-      return { name: s.name, buf, node: null, gain, src: null, volume: 1, muted: s.name === 'vocals' || s.name.startsWith('vocals_'), solo: false }; // vocals start silent: the band plays them
+      return { name: s.name, file: s.file, buf, node: null, gain, src: null, volume: 1, muted: s.name === 'vocals' || s.name.startsWith('vocals_'), solo: false }; // vocals start silent: the band plays them
     }));
+    if (ctx !== this.ctx) throw new DOMException('Another song was opened', 'AbortError');
+    this.stems = stems;
 
     this._latency = 0.1; // settled by the first stretch preparation
     this._anchor = { pos: 0, t: this.ctx.currentTime };
     this._tick();
+  }
+
+  async _fetchStem(s, part = {}, report = () => {}) {
+    const ctx = this.ctx;
+    const res = await fetch(`${this._base}/${s.file}`, { signal: this._abort.signal });
+    if (!res.ok) throw new Error(`Could not load ${s.name} (${res.status})`);
+    // Content-Length of an encoded response is the compressed size, not what the reader yields: only trust plain bodies.
+    part.total = res.headers.get('content-encoding') ? 0 : Number(res.headers.get('content-length')) || 0;
+    part.loaded = 0;
+    const reader = res.body.getReader();
+    const chunks = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      part.loaded += value.length;
+      report();
+    }
+    part.done = true;
+    report();
+    const decode = async () => ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
+    // one at a time on a phone: decoding them all at once peaks at several times the memory
+    const buf = this._lazy ? await (this._decoding = (this._decoding || Promise.resolve()).catch(() => {}).then(decode)) : await decode();
+    part.decoded = true;
+    report();
+    return buf;
+  }
+
+  /** Load what became audible but was left out by load(); it joins in at the right place. Cheap to call often: a failed load is retried. */
+  fillMissing() {
+    if (!this._lazy || !this.ctx) return;
+    for (const s of this.stems) if (!s.buf && !s.loading && this.isAudible(s) && performance.now() >= (s.retryAt || 0)) this._fill(s);
+  }
+
+  async _fill(s) {
+    const ctx = this.ctx;
+    s.loading = true;
+    try {
+      const buf = await this._fetchStem(s);
+      if (ctx !== this.ctx) return;
+      s.buf = buf;
+      if (this._stretchOk) {
+        await this._feed(s);
+        if (ctx !== this.ctx) return;
+        s.live = false;
+        this._syncStretch();
+      } else if (this._engine === 'direct') {
+        const t = Math.max(ctx.currentTime + 0.03, this._anchor.t);
+        this._startStem(s, t, this._positionAt(t));
+      }
+    } catch { s.retryAt = performance.now() + 5000; } finally { s.loading = false; }
   }
 
   /** Seconds between the audio graph and the speakers (large on Bluetooth), as far as the browser reports it. */
@@ -126,6 +165,9 @@ export class StemPlayer extends EventTarget {
   get speed() { return this._rate; }
   /** Where the song is heard: position `pos` sounds at audio time `t`, moving at `rate`; with the loop it wraps in. */
   get clock() { return { pos: this._anchor.pos, t: this._anchor.t, rate: this._rate, playing: this.playing, loop: this.loop }; }
+
+  /** True while the stretch engine is being prepared: the clock runs, but nothing is heard. */
+  get preparing() { return this.playing && this._engine === 'prep'; }
 
   get pitch() { return this.semitones + this.cents / 100; }
 
@@ -160,7 +202,7 @@ export class StemPlayer extends EventTarget {
 
   _params() {
     return {
-      rate: this.tempo,
+      rate: this.tempo * this._nudge,
       semitones: this.pitch,
       formantCompensation: this.formants,
       loopStart: this.loop ? this.loop.a : 0,
@@ -174,45 +216,48 @@ export class StemPlayer extends EventTarget {
   _prepStretch() {
     if (this._stretchOk) return Promise.resolve();
     this._prep ??= (async () => {
-      for (const s of this.stems) {
-        if (!s.node) { // the WASM engine is only instantiated once tempo or key is first changed
-          // No live input: an unconnected input is sometimes a block of silence, and the
-          // stretcher then drops the pitched buffer so the original key plays instead.
-          s.node = await SignalsmithStretch(this.ctx, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
-          s.node.connect(s.gain);
-          s.node.stop(); // idle until scheduled
-        }
-        const chans = [0, 1].map((c) => {
-          const out = new Float32Array(s.buf.length);
-          s.buf.copyFromChannel(out, Math.min(c, s.buf.numberOfChannels - 1));
-          return out;
-        });
-        await s.node.addBuffers(chans, chans.map((c) => c.buffer));
-      }
-      this._latency = (await this.stems[0]?.node?.latency()) || 0.1;
+      for (let s; (s = this.stems.find((x) => x.buf && !x.fed));) await this._feed(s);
+      this._latency = (await this.stems.find((s) => s.node)?.node.latency()) || 0.1;
       this._stretchOk = true;
     })().finally(() => { this._prep = null; });
     return this._prep;
   }
 
+  async _feed(s) {
+    if (!s.node) { // the WASM engine is only instantiated once tempo or key is first changed
+      // No live input: an unconnected input is sometimes a block of silence, and the
+      // stretcher then drops the pitched buffer so the original key plays instead.
+      s.node = await SignalsmithStretch(this.ctx, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+      s.node.connect(s.gain);
+      s.node.stop(); // idle until scheduled
+    }
+    const chans = [0, 1].map((c) => {
+      const out = new Float32Array(s.buf.length);
+      s.buf.copyFromChannel(out, Math.min(c, s.buf.numberOfChannels - 1));
+      return out;
+    });
+    s.fed = true;
+    await s.node.addBuffers(chans, chans.map((c) => c.buffer));
+  }
+
   _dropStretch() {
     if (!this._stretchOk) return;
     this._stretchOk = false;
-    for (const s of this.stems) { try { s.node?.dropBuffers(); } catch { /* node gone */ } }
+    for (const s of this.stems) { s.fed = false; try { s.node?.dropBuffers(); } catch { /* node gone */ } }
   }
 
-  _startDirect(t, pos) {
-    const ctx = this.ctx;
+  _startDirect(t, pos) { for (const s of this.stems) if (s.buf) this._startStem(s, t, pos); }
+
+  _startStem(s, t, pos) {
     const lp = this.loop;
-    for (const s of this.stems) {
-      const src = ctx.createBufferSource();
-      src.buffer = s.buf;
-      if (lp) { src.loop = true; src.loopStart = lp.a; src.loopEnd = lp.b; }
-      src.connect(s.gain);
-      src.start(t, lp && (pos < lp.a || pos >= lp.b) ? lp.a : pos);
-      s.src = src;
-      s.startedAt = t;
-    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = s.buf;
+    src.playbackRate.value = this._nudge;
+    if (lp) { src.loop = true; src.loopStart = lp.a; src.loopEnd = lp.b; }
+    src.connect(s.gain);
+    src.start(t, lp && (pos < lp.a || pos >= lp.b) ? lp.a : pos);
+    s.src = src;
+    s.startedAt = t;
   }
 
   _stopDirect(when) {
@@ -255,6 +300,7 @@ export class StemPlayer extends EventTarget {
     const t = this.ctx.currentTime + 0.02;
     const pos = this._positionAt(t);
     this._anchor = { pos, t };
+    this._nudge = 1;
     if (stretch) {
       this._stopDirect(t);
       this._rate = this.tempo;
@@ -289,9 +335,16 @@ export class StemPlayer extends EventTarget {
   /**
    * Start playing. `at` is the audio-graph time (as heardAt() gives it) at which the current position must sound: it lines
    * the music up with an outside beat such as the end of a count-in. If that moment is already too close, the start moves on to match.
+   * `from(delay)` is asked at the last moment for the position to sound `delay` seconds later (null: do not start after all): waking the
+   * audio or preparing the stretch engine can take seconds, and something else has kept playing meanwhile.
    */
-  async play({ at = null } = {}) {
-    if (!this.ctx || this.playing) return;
+  async play(opts = {}) {
+    if (!this.ctx || this.playing || (opts.from && this._starting)) return;
+    if (opts.from) this._starting = true;
+    try { await this._play(opts); } finally { if (opts.from) this._starting = false; }
+  }
+
+  async _play({ at = null, from = null }) {
     const ctx = this.ctx;
     if (this._needsStretch) await this._prepStretch().catch(() => this._stretchFailed());
     if (!(await this._wake()) || ctx !== this.ctx || this.playing) return this._emit('blocked'); // never claim to play while silent
@@ -305,6 +358,12 @@ export class StemPlayer extends EventTarget {
       if (at >= t) t = at;
       else pos = clamp(pos + (t - at) * (stretch ? this.tempo : 1), 0, this.duration);
     }
+    if (from) {
+      const p = from(t - ctx.currentTime);
+      if (p == null) return;
+      pos = clamp(p, 0, this.duration);
+    }
+    this._nudge = 1;
     this.duck.gain.cancelScheduledValues(ctx.currentTime);
     this.duck.gain.setValueAtTime(0, ctx.currentTime);
     this.duck.gain.setTargetAtTime(1, t - 0.01, 0.01);
@@ -349,6 +408,8 @@ export class StemPlayer extends EventTarget {
     this.duck.gain.setTargetAtTime(0, now, 0.008);
     this.duck.gain.setTargetAtTime(1, t, 0.012);
     this._anchor = { pos, t };
+    this._nudge = 1;
+    this._rate = this._engine === 'stretch' ? this.tempo : 1;
     if (this._engine === 'stretch') {
       const params = { ...this._params(), output: t, input: pos, active: true };
       this._scheduleStretch(params);
@@ -359,6 +420,24 @@ export class StemPlayer extends EventTarget {
       this._startDirect(t, pos);
     }
     this._emit('seek');
+  }
+
+  /**
+   * Play a touch faster or slower (1 = normal) to close a small gap to another device without a jump. Song tempo and key stay as set;
+   * at normal tempo the pitch moves along by the same fraction, which nobody hears at 1% and below.
+   */
+  nudge(f) {
+    if (!this.ctx || !this.playing || (this._engine !== 'direct' && this._engine !== 'stretch')) return;
+    f = clamp(f, 0.98, 1.02);
+    if (f === this._nudge || (f !== 1 && Math.abs(f - this._nudge) < 0.0005) || this._anchor.t > this.ctx.currentTime) return;
+    const t = this.ctx.currentTime + 0.02;
+    const pos = this._positionAt(t);
+    this._anchor = { pos, t };
+    this._nudge = f;
+    this._rate = (this._engine === 'stretch' ? this.tempo : 1) * f;
+    if (this._engine === 'stretch') this._scheduleStretch({ ...this._params(), output: t, input: pos, active: true });
+    else for (const s of this.stems) s.src?.playbackRate.setValueAtTime(f, t);
+    this._emit('rate');
   }
 
   /**
@@ -444,6 +523,7 @@ export class StemPlayer extends EventTarget {
       s.gain.gain.setTargetAtTime(audible ? this._gainOf(s.volume) : 0, t, 0.005);
     }
     this._syncStretch();
+    this.fillMissing();
     this._emit('mix');
   }
 
@@ -520,6 +600,9 @@ export class StemPlayer extends EventTarget {
   _emit(type) { this.dispatchEvent(new Event(type)); }
 
   dispose() {
+    this._abort?.abort(); // a song that is no longer wanted must not keep the Wi-Fi busy
+    this._decoding = null;
+    this._nudge = 1;
     cancelAnimationFrame(this._raf);
     for (const s of this.stems) { try { s.src?.stop(); s.node?.stop(); s.node?.disconnect(); } catch { /* closing */ } }
     this._stretchOk = false;

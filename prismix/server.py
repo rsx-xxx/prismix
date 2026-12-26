@@ -581,6 +581,32 @@ def create_app() -> FastAPI:
         threading.Thread(target=desktop.open_link, args=(body.link,), daemon=True, name="app-link").start()
         return {"ok": True, "app": "prismix"}
 
+    @app.get("/api/media")
+    def media_state(request: Request):
+        """What this computer plays, for keyboard tools (Karabiner, a script on F8) that route the Play key themselves."""
+        own_window(request)
+        from . import desktop
+
+        if desktop._media:
+            s = desktop._media._state
+            return {"loaded": bool(s), "playing": bool(s.get("playing")), "title": s.get("title", "")}
+        on = band.host is not None and bool(band.state.get("id"))
+        return {"loaded": on, "playing": on and bool(band.state.get("playing")), "title": ""}
+
+    @app.post("/api/media/{op}")
+    async def media_key(op: Literal["play", "pause", "toggle"], request: Request):
+        own_window(request)
+        now = media_state(request)
+        if not now["loaded"]:
+            raise HTTPException(409, "No song is open")
+        from . import desktop
+
+        if desktop._media:
+            desktop._media._call(op)
+        else:  # open in a browser: the page listens on the band socket
+            await band._send(band.host, {"t": "cmd", "op": ("pause" if now["playing"] else "play") if op == "toggle" else op})
+        return {"ok": True}
+
     @app.post("/api/cloud/invite")
     def cloud_invite(body: CloudInvite, request: Request):
         cl = cloud_for(request)

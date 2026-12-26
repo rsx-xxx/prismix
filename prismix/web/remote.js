@@ -22,6 +22,7 @@ import { instrumentIcon } from './instruments.js';
 import { newestRelease, watchUpdates } from './updates.js';
 import { playTime, totalTime } from './playlist-view.js';
 import { watchInstall } from './install.js';
+import { createClock, createServo, loopGap } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
 const touchLocked = touchLock($('touch-lock'));
@@ -116,7 +117,6 @@ const getJson = async (url) => {
 
 // ── state ──
 const S = {
-  offset: 0, // server clock minus local clock, ms
   rtt: null,
   host: null, // last state broadcast by the host
   want: null, // id/model of the song last requested from the host
@@ -136,7 +136,8 @@ const S = {
   solo: { tempo: 1, semitones: 0, chord: 0, lock: true },
   capo: 0, // this phone's own capo for the open song: never taken from the host, and each song keeps its own
 };
-const serverNow = () => Date.now() + S.offset;
+const shared = createClock();
+const serverNow = () => performance.now() + shared.offset;
 
 // ── appearance ──
 const BARS = { light: '#f6f3ec', dark: '#121110' };
@@ -156,7 +157,6 @@ applyLook();
 let seekDrag = false, seekHold = 0; // see the seek bar handlers
 
 // ── connection + clock ──
-let samples = [];
 let welcomed = false;
 const net = createSocket({
   url: () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`,
@@ -164,8 +164,7 @@ const net = createSocket({
   auto: false,
   onopen: () => {
     net.send({ t: 'hello', name: store.name, role: store.role, token: store.pin });
-    samples = [];
-    for (let i = 0; i < 8; i++) setTimeout(ping, i * 120);
+    pings();
   },
   onmessage: onMessage,
   onclose: (e, fatal) => {
@@ -176,6 +175,7 @@ const net = createSocket({
   },
 });
 const ping = () => net.send({ t: 'ping', c: performance.now() });
+const pings = () => { for (let i = 0; i < 8; i++) setTimeout(ping, i * 120); };
 setInterval(ping, 4000);
 
 function setLink(state, text) {
@@ -192,8 +192,10 @@ function onMessage(m) {
     $('app').hidden = false;
     layout();
     S.locked = m.locked;
+    const wasSpeaker = S.speaker != null && S.speaker === S.id;
     S.id = m.id;
     S.speaker = m.speaker;
+    if (wasSpeaker && S.mode === 'listen' && S.local) sendSpeaker(true); // back after a Wi-Fi gap under a new id: or the host would sound as well
     paintSpeaker();
     $('locked').hidden = !m.locked;
     if (m.state?.t) setHost(m.state);
@@ -202,14 +204,10 @@ function onMessage(m) {
   } else if (m.t === 'denied') {
     showJoin('This host needs a PIN.', true);
   } else if (m.t === 'pong') {
-    const rtt = performance.now() - m.c;
-    samples.push({ rtt, off: m.s + rtt / 2 - Date.now() }); // min-RTT sample has the least queueing error
-    samples = samples.slice(-12);
-    const best = samples.reduce((a, b) => (b.rtt < a.rtt ? b : a));
-    S.offset = best.off;
-    S.rtt = best.rtt;
-    net.send({ t: 'rtt', v: best.rtt });
-    setLink(S.hostOnline ? 'live' : 'bad', `${S.hostOnline ? 'Connected' : 'Host offline'} · ${Math.round(best.rtt)} ms`);
+    shared.add(m.c, performance.now(), m.s);
+    S.rtt = shared.rtt;
+    net.send({ t: 'rtt', v: S.rtt });
+    setLink(S.hostOnline ? 'live' : 'bad', `${S.hostOnline ? 'Connected' : 'Host offline'} · ${Math.round(S.rtt)} ms`);
   } else if (m.t === 'state') {
     setHost(m);
   } else if (m.t === 'roster') {
@@ -267,12 +265,13 @@ const stickers = createNotes({ id: () => S.track?.id || null, send: (m) => net.s
 if (OFFLINE) $('nt-btn').hidden = true;
 
 // ── the shared timeline ──
-const hostPos = () => {
+/** Where the room is in the song, `ahead` seconds from now. */
+const hostPos = (ahead = 0) => {
   const h = S.host;
   if (!h) return 0;
   let p = h.pos;
   if (h.playing) {
-    p += Math.max(0, (serverNow() - h.s) / 1000 - (h.startIn || 0)) * h.tempo;
+    p += Math.max(0, (serverNow() - h.s) / 1000 + ahead - (h.startIn || 0)) * h.tempo;
     if (h.loop && p >= h.loop.b) p = h.loop.a + ((p - h.loop.a) % (h.loop.b - h.loop.a));
   }
   return clamp(p, 0, S.track?.meta.duration ?? p);
@@ -1443,7 +1442,7 @@ const mixOf = (n) => mix[n] || (mix[n] = { v: 1, m: n === 'vocals' || n.startsWi
 function mixMuted() {
   const names = (S.track?.meta.stems || []).map((x) => x.name);
   const solos = names.filter((n) => mix[n]?.s);
-  return solos.length ? names.filter((n) => !solos.includes(n)) : names.filter((n) => mix[n]?.m);
+  return solos.length ? names.filter((n) => !solos.includes(n)) : names.filter((n) => mixOf(n).m);
 }
 function applyMix() {
   const p = S.local;
@@ -1581,7 +1580,7 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); 
 $('lat').value = String(S.lat);
 $('lat-out').textContent = `${S.lat} ms`;
 $('lat').oninput = (e) => { S.lat = +e.target.value; $('lat-out').textContent = `${S.lat} ms`; store.lat = S.lat; save(); syncLocal(true); };
-$('resync').onclick = () => { samples = []; for (let i = 0; i < 8; i++) setTimeout(ping, i * 100); syncLocal(true); };
+$('resync').onclick = () => { pings(); syncLocal(true); };
 const stepFs = (d) => { store.fs = clamp(Math.round(((store.fs || 1) + d * 0.1) * 10) / 10, 0.8, 1.6); save(); applyLook(); fit(); };
 $('fs-down').onclick = () => stepFs(-1);
 $('fs-up').onclick = () => stepFs(1);
@@ -2075,35 +2074,79 @@ async function ensureLocal() {
   const key = `${t.id}/${t.model}`;
   if (S.local && S.localTrack === key) return;
   if (pending?.key === key) return pending.promise; // one download per song, however many callers
-  const promise = (async () => {
+  pending?.player?.dispose(); // stop fetching a song that is no longer wanted
+  S.local?.dispose(); // before the next one loads: two songs at once do not fit in a phone's memory
+  S.local = null;
+  S.localTrack = null;
+  const job = { key, player: null };
+  job.promise = (async () => {
     const { StemPlayer } = await import('./player.js');
-    const p = new StemPlayer();
     note.dataset.busy = '1';
     loading(0);
+    let p;
     try {
-      await p.load(t.meta, `/media/${t.id}/${t.model}`, loading);
+      p = await loadStems(StemPlayer, t, job);
     } catch (err) {
-      p.dispose();
+      if (S.track !== t) return; // another song was picked while this one downloaded
       throw err;
     } finally {
-      delete note.dataset.busy;
-      if (pending?.key === key) pending = null;
-      if (!pending) loading(null);
+      if (pending === job) pending = null;
+      if (!pending) { delete note.dataset.busy; loading(null); }
     }
-    if (S.track !== t) { p.dispose(); return; } // another song was picked while this one downloaded
-    S.local?.dispose();
+    if (S.track !== t) { p.dispose(); return; }
     S.local = p;
+    servo.reset();
+    blockedUntil = 0;
     metro.attach(p);
     S.localTrack = key;
     applySkips();
+    p.setMuteSet(silenced()); // before anything else, or the stems left out would be fetched after all
     p.setMaster(store.master ?? 1);
     applyMix();
     modeUi();
     p.addEventListener('ended', () => { if (S.mode === 'solo') last = {}; });
-    p.addEventListener('blocked', () => notice('Sound is blocked. Tap anywhere, then press play.'));
+    p.addEventListener('blocked', () => { blockedUntil = performance.now() + 8000; notice('Sound is blocked. Tap anywhere, then press play.'); });
+    syncLocal(true);
   })();
-  pending = { key, promise };
-  return promise;
+  pending = job;
+  return job.promise;
+}
+
+/** The nearest copy of the song's stems: kept on this phone, else in its band cloud. AAC, a fraction of the host's FLAC, and no load on the stage Wi-Fi. */
+async function nearStems(t) {
+  if (OFFLINE || !droid?.phoneStems) return null;
+  const base = `/phone/stems/${t.id}/${t.model}`;
+  try {
+    const r = await rawFetch(`${base}/meta.json`, { signal: AbortSignal.timeout(3000) });
+    if (!r.ok) return null;
+    const near = await r.json();
+    // all or nothing: stems from two sources can be offset against each other, and a take recorded on the host is nowhere else
+    if (near.stems.length !== t.meta.stems.length || Math.abs(near.duration - t.meta.duration) > 0.25) return null;
+    const stems = t.meta.stems.map((s) => near.stems.find((x) => x.name === s.name));
+    return stems.every(Boolean) ? { base, meta: { ...t.meta, stems } } : null;
+  } catch { return null; }
+}
+
+async function loadStems(StemPlayer, t, job) {
+  const needed = (n) => !silenced().includes(n);
+  const attempt = async (meta, base, stall) => {
+    const p = job.player = new StemPlayer();
+    let seen = performance.now(), at = -1;
+    const watch = stall && setInterval(() => { if (performance.now() - seen > stall) p.dispose(); }, 1000);
+    try {
+      await p.load(meta, base, (f) => { if (f !== at) { at = f; seen = performance.now(); } loading(f); }, { needed });
+      return p;
+    } catch (err) { p.dispose(); throw err; } finally { clearInterval(watch); }
+  };
+  const near = await nearStems(t);
+  if (S.track !== t) throw new DOMException('Another song was opened', 'AbortError');
+  if (near) {
+    try { return await attempt(near.meta, near.base, 10000); } catch (err) {
+      if (S.track !== t) throw err;
+      console.warn('stems near the phone failed, asking the host', err);
+    }
+  }
+  return attempt(t.meta, `/media/${t.id}/${t.model}`, 0);
 }
 let pending = null;
 /** The song's skipped stretches, when this phone plays by itself. With the room, the host does the jumping. */
@@ -2122,43 +2165,51 @@ function loading(f) {
   $('m-note').textContent = $('load-txt').textContent;
 }
 
-let lastFix = 0, drift = 0;
+const servo = createServo();
+let blockedUntil = 0;
+/** What the host has silenced, by name. */
+function hostMuted() {
+  const h = S.host;
+  return h?.solo?.length ? (S.track?.meta.stems || []).map((s) => s.name).filter((n) => !h.solo.includes(n)) : h?.muted || [];
+}
+/** Every stem this phone does not sound right now: its own mix, and in "Hear here" also the host's. */
+const silenced = () => [...new Set([...mixMuted(), ...(S.mode === 'listen' ? hostMuted() : [])])];
 function syncLocal(force = false) {
   const p = S.local, h = S.host;
+  if (S.mode === 'solo') p?.fillMissing();
   if (S.mode !== 'listen' || !p || !h) return;
+  if (S.localTrack !== `${h.id}/${h.model}`) { if (p.playing) p.pause(); return; } // the host moved on to another song
   if (p.tempo !== h.tempo) p.setTempo(h.tempo);
   if (p.semitones !== h.semitones) p.setSemitones(h.semitones);
   if (p.cents !== h.cents) p.setCents(h.cents);
-  const off = h.solo?.length ? p.stems.map((s) => s.name).filter((n) => !h.solo.includes(n)) : h.muted || [];
-  p.setMuteSet([...new Set([...off, ...mixMuted()])]);
+  const off = silenced();
+  if (p.stems.some((s) => s.solo || s.muted !== off.includes(s.name))) p.setMuteSet(off);
+  p.fillMissing(); // after the mutes; also retries a stem that failed
   if (h.loop) p.setLoop(h.loop.a, h.loop.b); else if (p.loop) p.setLoop(null, null);
-  const want = hostPos() + S.lat / 1000 * h.tempo; // where the room is, nudged by this phone's delay
-  const ahead = (0.05 + p.outLatency) * h.tempo; // a seek lands this far later and is heard later still
-  if (!h.playing) { if (p.playing) p.pause(); if (force) p.seek(want); return; }
-  const remaining = (h.startIn || 0) - (serverNow() - h.s) / 1000 - p.outLatency - S.lat / 1000;
+  const nudged = S.lat / 1000; // this phone's own delay, set by ear
+  const target = (delay) => hostPos(delay + p.outLatency + nudged); // the position to start `delay` seconds from now so that it is heard with the room
+  const now = performance.now();
+  if (!h.playing) { if (p.playing) p.pause(); if (force) p.seek(hostPos()); return; }
+  const remaining = (h.startIn || 0) - (serverNow() - h.s) / 1000 - p.outLatency - nudged;
   if (h.count && remaining > 0) {
     if (!p.playing) {
       p.seek(0);
       metro.play({ ...h.count, remaining });
-      lastFix = performance.now();
+      servo.reset(now);
     }
     return;
   }
   if (!p.playing) {
-    p.seek(want + ahead + 0.1 * h.tempo);
-    p.play();
-    lastFix = performance.now();
+    if (now < blockedUntil && p.ctx.state !== 'running') return; // the next tap wakes it
+    p.play({ from: (delay) => (S.local === p && S.mode === 'listen' && S.host?.playing ? target(delay) : null) });
+    servo.reset(now);
     return;
   }
-  const heard = p.position - p.outLatency * p.tempo;
-  const err = heard - want;
-  // A seek is an audible blip, so only fix drift that is real: past 120 ms on two checks in a row, or when forced.
-  drift = Math.abs(err) > 0.12 ? drift + 1 : 0;
-  if ((force || drift >= 2) && performance.now() - lastFix > 2500) {
-    p.seek(want + ahead);
-    lastFix = performance.now();
-    drift = 0;
-  }
+  if (p.preparing) { p.seek(target(0.05)); servo.reset(now); return; } // still silent: just keep the place
+  const gap = loopGap(p.position - target(0), h.loop);
+  const act = servo.step(gap, now, force);
+  if (act.seek) p.seek(target(0.05)); // a jump sounds 50 ms after it is asked for
+  else p.nudge(act.rate);
 }
 
 // ── join ──
@@ -2243,7 +2294,7 @@ function syncMedia() {
     new Worker(url).onmessage = run;
   } catch { setInterval(run, 500); }
 })();
-document.addEventListener('visibilitychange', () => { syncLocal(true); syncMedia(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !OFFLINE) pings(); syncLocal(true); syncMedia(); });
 
 // A phone only lets a page make sound after a touch: wake the player on the next one if it was started without.
 addEventListener('pointerdown', () => { const c = S.local?.ctx; if (c?.state === 'suspended') c.resume().catch(() => {}); }, { capture: true });

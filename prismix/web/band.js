@@ -28,14 +28,16 @@ export function createBand({ player, metronome, current, open, onNotes, $ }) {
   const snapshot = () => {
     const c = current();
     const q = player.loop;
+    const startIn = player.playing && player.ctx ? Math.max(0, player.clock.t - player.ctx.currentTime + player.outLatency) : 0;
     return {
       t: 'state',
       id: c?.id || null,
       model: c?.model || null,
       playing: player.playing,
       count: metronome.countGrid(),
-      startIn: player.playing && player.ctx ? Math.max(0, player.clock.t - player.ctx.currentTime + player.outLatency) : 0,
-      pos: Math.max(0, player.position - player.outLatency * player.tempo), // what the room hears
+      startIn,
+      // what the room hears; right after a start or a jump nothing of it is heard yet, and `startIn` already holds the output delay
+      pos: startIn > 0 ? player.clock.pos : Math.max(0, player.position - player.outLatency * player.tempo),
       tempo: player.tempo,
       semitones: player.semitones,
       chordKey: player.chordKey,

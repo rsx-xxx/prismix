@@ -54,6 +54,7 @@
         <span class="sn-label"><small>Previous</small><b id="sn-prev-title"></b></span>
       </button>
     </div>
+    <button class="now-song" id="now-song" type="button" hidden><b id="now-title"></b><small id="now-artist"></small></button>
     <form id="omni" class="omni" autocomplete="off">
       <svg class="omni-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m21 21-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <input id="q" type="text" placeholder="Paste a YouTube or Spotify link, or search for a song" data-short="Link or song" aria-label="YouTube or Spotify link, or search" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
@@ -280,7 +281,6 @@
       <div class="seek-knob" id="seek-knob"></div>
     </div>
     <div class="dock-row">
-      <button class="now-song" id="now-song" type="button"><b id="now-title"></b><small id="now-artist"></small></button>
       <div class="group transport">
         <button class="icon-btn" id="pl-prev" aria-label="Previous song in playlist" title="Previous song" hidden>
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M6 5v14M19 5 9 12l10 7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -321,7 +321,7 @@
       </div>
 
       <div class="group master" id="master-box">
-        <button class="icon-btn" id="master-btn" type="button" aria-label="Master volume" title="Master volume">
+        <button class="icon-btn" id="master-btn" type="button" aria-label="Mute" title="Mute / unmute (M)">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="master-pop">

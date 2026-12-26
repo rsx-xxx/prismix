@@ -2,6 +2,16 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.24
+
+- "Hear here" on phones holds the room's timing. It starts at the right spot after a slow load, corrects small drift by a slight change of speed instead of audible jumps, follows every seek of the host, and keeps the room's sound after a short Wi-Fi drop.
+- "Hear here" loads only the stems you hear, one at a time, and drops the old song first, so long songs need much less of the phone's memory. A stem you unmute later joins in time.
+- Android: "Hear here" takes the song from the copy kept on the phone, or from the band cloud when it is there. That is a much smaller download than the host's files and spares the rehearsal Wi-Fi. Anything missing still comes from the host.
+- The song's title moved from the player to the top bar. Click it to go to the top of the page.
+- Mac: the Play key (F8) no longer freezes the window. Keyboard tools can ask and drive the player at `/api/media` on this computer.
+- M mutes and unmutes. fn+F switches full screen on the Mac.
+- Mac app: a start-up step crashed, which kept the menu bar icon away and could drop a link that started the app.
+
 ## 0.105.23
 
 - Android app now checks for updates right away when connecting to a newer host (without waiting for the 6-hour cooldown) and shows any ready update card once connected; tapping the version label no longer shows a spurious "Checking for updates" toast when an update is already ready or downloading.

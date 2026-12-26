@@ -11,6 +11,7 @@ export const GROUPS = [
   ['Stems', [
     [['1', '–', '6'], 'Mute / unmute', ['Shift', 'solo']],
     [['X'], 'Clear solos, then mutes'],
+    [['M'], 'Mute / unmute all sound'],
   ]],
   ['Loop', [
     [['A', 'B', 'C'], 'Start / end / clear'],
@@ -27,6 +28,7 @@ export const GROUPS = [
     [['L'], 'Lyrics'],
     [['T'], 'Tabs'],
     [['F'], 'Follow playback'],
+    ...(MAC ? [[['fn', 'F'], 'Full screen']] : []),
     [[MAC ? '⌘' : 'Ctrl', '−/+'], 'Scale', ['0', 'reset']],
   ]],
   ['Other', [

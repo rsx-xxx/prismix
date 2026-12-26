@@ -351,10 +351,13 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .group { display: flex; align-items: center; gap: 8px; }
 .transport { gap: 4px; }
 /* the song being played: takes only the room the controls leave, and none at all in a narrow window */
-.now-song { flex: 1 1 0; min-width: 0; max-width: clamp(0px, calc((100% - 860px) * 999), 240px); display: grid; text-align: left; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.25; cursor: pointer; overflow: hidden; }
+/* the open song, in the top bar: always in sight, and the player keeps its room for the controls */
+.now-song { flex: 0 1 auto; min-width: 90px; max-width: min(300px, 24vw); display: grid; text-align: left; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; line-height: 1.25; cursor: pointer; overflow: hidden; }
+.now-song[hidden] { display: none; }
 .now-song > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.now-song b { font-size: 13px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.now-song b { font-size: 14px; }
 .now-song small { font-size: 12px; color: var(--muted); }
+.now-song small:empty { display: none; }
 .play {
   width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary);
   display: grid; place-items: center; transition: transform .1s; box-shadow: 0 6px 20px -6px var(--accent);
@@ -1599,9 +1602,10 @@ label.set-row.tgl input:focus-visible + i { outline: 2px solid var(--accent); ou
 /* narrow windows: while a song with neighbours is open, they take the place of the search field */
 @media (max-width: 899px) {
   .topbar:has(#studio-nav:not([hidden])) :is(.brand, .omni) { display: none; }
-  .studio-nav { flex: 1; }
+  .topbar .now-song.now-song { display: none; } /* no room; the page's own heading says it */
 }
 @media (max-width: 760px) {
+  .studio-nav { flex: 1; }
   .sn-btn { width: 40px; height: 40px; justify-content: center; padding: 0; flex: none; }
   .sn-cover { display: none; }
   .sn-pl-wrap { position: static; flex: 1; display: flex; justify-content: flex-start; min-width: 0; }

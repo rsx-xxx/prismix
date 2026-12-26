@@ -46,7 +46,7 @@ final class Offline {
 
     private Offline() { }
 
-    private static File root(Context ctx) {
+    static File root(Context ctx) {
         return new File(ctx.getFilesDir(), "offline");
     }
 
@@ -231,11 +231,11 @@ final class Offline {
         return f;
     }
 
-    private static void write(File f, byte[] b) throws IOException {
+    static void write(File f, byte[] b) throws IOException {
         try (OutputStream out = new FileOutputStream(f)) { out.write(b); }
     }
 
-    private static byte[] read(File f) throws IOException {
+    static byte[] read(File f) throws IOException {
         try (InputStream in = new FileInputStream(f)) { return drain(in); }
     }
 
