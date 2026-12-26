@@ -46,16 +46,20 @@ final class Updater {
     private Updater() { }
 
     /** Looks for a release (at most every few hours) and tells the activity when one is downloaded and ready to install. */
-    static void check(final Main m) { check(m, false); }
+    static void check(final Main m) { check(m, false, false); }
 
     /** `asked`: the user wants to know now, so the wait between looks is skipped and every outcome is told. */
-    static synchronized void check(final Main m, final boolean asked) {
+    static void check(final Main m, final boolean asked) { check(m, asked, asked); }
+
+    /** `force`: skip the wait between looks (e.g. the host we just connected to is newer than this app). */
+    static synchronized void check(final Main m, final boolean asked, final boolean force) {
         if (busy) { if (asked) Main.toast(m, "An update is already being downloaded"); return; }
         if (readyFile != null && readyFile.isFile()) { m.updateReady(readyVersion); return; }
         long now = System.currentTimeMillis();
         SharedPreferences prefs = m.getSharedPreferences("band", Context.MODE_PRIVATE);
         long last = Math.max(checkedAt, prefs.getLong("updChecked", 0));
-        if (!asked && now - last < EVERY && now >= last) return;
+        if (!force && now - last < EVERY && now >= last) return;
+        if (asked) Main.toast(m, "Checking for updates…");
         checkedAt = now;
         prefs.edit().putLong("updChecked", now).apply();
         busy = true;
@@ -72,6 +76,11 @@ final class Updater {
                 synchronized (Updater.class) { busy = false; }
             }
         });
+    }
+
+    static boolean isNewer(String candidate, String current) {
+        int[] a = parse(candidate), b = parse(current);
+        return a != null && b != null && compare(a, b) > 0;
     }
 
     private static String version(Context ctx) throws PackageManager.NameNotFoundException {

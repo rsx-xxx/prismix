@@ -491,8 +491,10 @@ public class Main extends Activity {
 
     /** A Prismix computer on the network: stable id, the name its owner gave it, current address. */
     static class Host {
-        final String addr, id, name, domain;
-        Host(String addr, String id, String name, String domain) { this.addr = addr; this.id = id; this.name = name; this.domain = domain; }
+        final String addr, id, name, domain, version;
+        Host(String addr, String id, String name, String domain, String version) {
+            this.addr = addr; this.id = id; this.name = name; this.domain = domain; this.version = version;
+        }
     }
 
     private void keepAwake(boolean on) {
@@ -820,7 +822,7 @@ public class Main extends Activity {
             while ((n = in.read(buf)) > 0 && o.size() < 4096) o.write(buf, 0, n);
             JSONObject j = new JSONObject(o.toString("UTF-8"));
             if (!"prismix".equals(j.optString("app"))) return null;
-            return new Host(addr, j.optString("id", addr), j.optString("name", addr), j.optString("domain", ""));
+            return new Host(addr, j.optString("id", addr), j.optString("name", addr), j.optString("domain", ""), j.optString("version", ""));
         } catch (Exception e) {
             return null;
         } finally {
@@ -1079,8 +1081,11 @@ public class Main extends Activity {
     /** Asked for from the page's version label: look now, even if it was put off or looked for a moment ago. */
     void checkUpdate() {
         updateDeclined.clear();
-        toast(this, "Checking for updates…");
         Updater.check(this, true);
+    }
+
+    private String appVersion() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
     }
 
     static void toast(final Context ctx, final String msg) {
@@ -1387,6 +1392,7 @@ public class Main extends Activity {
                     ed.putString("history", hist.toString());
                 } catch (JSONException e) { /* history is a nicety */ }
                 ed.apply();
+                if (Updater.isNewer(seen.version, appVersion())) Updater.check(this, false, true);
                 web.loadUrl("https://" + a + ":" + PORT + "/remote");
                 ui.postDelayed(() -> {
                     if (g == gen && connecting) {
@@ -1407,6 +1413,7 @@ public class Main extends Activity {
         resuming = false;
         scroll.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
+        Updater.check(this);
         if (shouldWatchNearby()) nearby.watch();
     }
 

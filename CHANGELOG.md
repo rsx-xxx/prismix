@@ -2,6 +2,10 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.23
+
+- Android app now checks for updates right away when connecting to a newer host (without waiting for the 6-hour cooldown) and shows any ready update card once connected; tapping the version label no longer shows a spurious "Checking for updates" toast when an update is already ready or downloading.
+
 ## 0.105.22
 
 - Volume mixer now ranges from 0% to 200% with a perceptual gain curve (smoother quiet range, wider boost above 100%), 1% steps on phone and mini-player, double-click to reset to 100% on desktop, and faster gain/remote response.
