@@ -1,6 +1,6 @@
 dialog#touch-shield[open] {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
-  display: flex; justify-content: flex-end; align-items: flex-start;
+  display: flex; flex-direction: row; justify-content: flex-end; align-items: flex-start;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 0;
   margin: 0; background: transparent; border: 0; box-shadow: none; touch-action: none; user-select: none;
   transform: none; animation: none;

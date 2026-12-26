@@ -2,6 +2,13 @@
 
 Every release lists what changed. The section of a tag (`vX.Y.Z`) becomes the GitHub release notes automatically.
 
+## 0.105.25
+
+- Android start screen: menu buttons are pill-shaped instead of square, and the icons — including the band's own cloud logo — sit neatly at the start of the label.
+- The screen-lock button sits in the top-right corner on phones as well; it used to land in the bottom-left.
+- Wider player: the dock stretches across wide screens instead of stopping at 1180px, and the phone player drops its width cap and side padding, so the song takes the full width it has.
+- Scores on tabs always use the treble clef now. Low parts used to switch to the bass clef (a piano part could even show a grand staff); everything is on one treble staff.
+
 ## 0.105.24
 
 - "Hear here" on phones holds the room's timing. It starts at the right spot after a slow load, corrects small drift by a slight change of speed instead of audible jumps, follows every seek of the host, and keeps the room's sound after a short Wi-Fi drop.

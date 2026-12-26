@@ -90,13 +90,10 @@ export function scoreLayout(p, key) {
   if (drums) {
     lay.staves = [{ y0: 0, T: 0 }];
   } else {
-    mids.sort((a, b) => a - b);
-    const median = mids[mids.length >> 1] ?? 72;
-    const low = mids.filter((m) => m < 60).length, high = mids.length - low;
-    lay.grand = p.kind === 'keys' && low > mids.length * 0.08 && high > mids.length * 0.08;
-    lay.clef = lay.grand ? 'grand' : median >= 55 ? 'treble' : 'bass';
-    lay.top = lay.clef === 'bass' ? BASS_TOP : TREBLE_TOP;
-    lay.staves = lay.grand ? [{ y0: 0, T: TREBLE_TOP }, { y0: TREBLE_TOP - BASS_TOP, T: BASS_TOP }] : [{ y0: 0, T: lay.top }];
+    lay.grand = false;
+    lay.clef = 'treble';
+    lay.top = TREBLE_TOP;
+    lay.staves = [{ y0: 0, T: TREBLE_TOP }];
   }
   let lo = 0, hi = 8;
   for (const st of lay.staves) { lo = Math.min(lo, st.y0); hi = Math.max(hi, st.y0 + 8); }

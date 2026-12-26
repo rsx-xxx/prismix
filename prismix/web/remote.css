@@ -83,7 +83,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px;
 .roles button[aria-checked=true] { border-color: var(--accent); background: color-mix(in oklch, var(--accent) 10%, var(--surface)); }
 
 /* app shell */
-main { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100dvh; max-width: 52rem; margin: 0 auto; }
+main { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100dvh; max-width: none; margin: 0 auto; }
 .top { display: flex; align-items: center; gap: .3rem; padding: max(.6rem, env(safe-area-inset-top)) .6rem .2rem 1.1rem; }
 .logo { height: 1.8rem; width: auto; margin-left: -.5rem; border-radius: .4rem; flex: none; }
 .logo[hidden] { display: none; }
@@ -95,7 +95,7 @@ main { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height:
 .dot.bad { background: var(--bad); }
 .modes { flex-wrap: wrap; display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .3rem 1.1rem .5rem; }
 
-.stage { position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 0 1.1rem; scrollbar-width: none;
+.stage { position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 0 .75rem; scrollbar-width: none;
   mask-image: linear-gradient(transparent 0, #000 2.2rem, #000 calc(100% - 2.2rem), transparent 100%); }
 .stage::-webkit-scrollbar { display: none; }
 .empty { color: var(--ink-2); text-align: center; padding: 18vh 1rem 0; }
@@ -216,7 +216,7 @@ dialog[open]::backdrop { opacity: 1; }
 }
 /* Landscape phone: the song takes the left, the dock becomes a rail on the right (chord fingerings, position, play, tempo), and the screen's notch is respected. */
 @media (orientation: landscape) and (max-height: 540px) {
-  main { max-width: none; margin: 0; grid-template-columns: minmax(0, 1fr) clamp(15.5rem, 36vw, 20rem); grid-template-rows: auto auto auto minmax(0, 1fr); }
+  main { max-width: none; margin: 0; grid-template-columns: minmax(0, 1fr) clamp(13.5rem, 28vw, 17.5rem); grid-template-rows: auto auto auto minmax(0, 1fr); }
   .setup-bar { grid-column: 1 / -1; grid-row: 1; }
   .top { grid-column: 1; grid-row: 2; padding: max(.25rem, env(safe-area-inset-top)) .6rem 0 max(1.1rem, env(safe-area-inset-left)); }
   .modes { grid-column: 1; grid-row: 3; padding: .15rem .6rem .3rem max(1.1rem, env(safe-area-inset-left)); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -326,13 +326,13 @@ button:active, .lib li:active, [role=tab]:active, [role=radio]:active { filter: 
 .pls .pl-top .search { flex: 1 1 9rem; min-width: 0; }
 
 /* iPad and other wide touch screens: the song list stays beside the player (a non-modal dialog pinned to the left) */
-html.split { --library-width: clamp(208px, 32vw, 352px); }
+html.split { --library-width: clamp(192px, 26vw, 300px); }
 html.split main { max-width: none; margin-left: var(--library-width); min-width: 0; }
 html.split #songs { position: fixed; inset: 0 auto 0 0; width: var(--library-width); height: 100dvh; max-height: none; margin: 0; border-radius: 0; transform: none; opacity: 1; border-right: 1px solid var(--line); z-index: 1; }
 html.split #songs-close, html.split #songs-btn { display: none; }
 html.split body:has(#app[hidden]) #songs { display: none; }
 html.split #songs .sheet-bar { padding-top: max(.6rem, env(safe-area-inset-top)); }
-html.split .stage { padding: 0 clamp(12px, 3vw, 64px); }
+html.split .stage { padding: 0 clamp(8px, 1.5vw, 24px); }
 @media (max-width: 850px) {
   html.split #songs :is(.sheet-bar, .sheet-body) { padding-inline: 8px; }
   html.split #songs .sheet-bar { flex-wrap: wrap; gap: 4px; }

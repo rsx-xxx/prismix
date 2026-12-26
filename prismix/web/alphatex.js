@@ -72,23 +72,9 @@ export function toAlphaTex(part, opts = {}) {
   if (opts.bpm) lines.push(`\\tempo (${Math.round(opts.bpm)})`);
   lines.push('.', `\\track (${quote(part.name || part.kind)})`);
   const ks = opts.fifths == null ? [] : [`\\ks (${KS[opts.fifths + 7]})`, '\\accidentals auto'];
-  if (part.piano) {
-    const mids = part.bars.flatMap((b) => b.n.flatMap((n) => n[2].map(([s, f]) => pitchOf(s, f))));
-    const low = mids.filter((m) => m < MIDDLE_C).length / (mids.length || 1);
-    if (low > 0.08 && low < 0.92) { // both hands have something to play: a grand staff
-      const hand = (left) => ({ ...part, bars: part.bars.map((b) => ({
-        ...b, mark: left ? '' : b.mark,
-        n: b.n.map(([pos, dur, notes]) => [pos, dur, notes.filter(([s, f]) => (pitchOf(s, f) < MIDDLE_C) === left)]).filter((n) => n[2].length),
-      })) });
-      return `${[...lines, '\\staff{score}', '\\clef (G2)', ...ks].join('\n')}\n${barsTex(hand(false), opts)}\n${['\\staff{score}', '\\clef (F4)', ...ks].join('\n')}\n${barsTex(hand(true), {})}\n`;
-    }
-  }
   lines.push(`\\staff{${fretted ? 'tabs' : 'score'}}`);
   if (fretted) lines.push(`\\tuning (${part.tuning.map(noteName).join(' ')})`);
-  else {
-    const all = part.bars.flatMap((b) => b.n.flatMap((n) => n[2].map(([s, f]) => pitchOf(s, f)))).sort((a, b) => a - b);
-    lines.push(`\\clef (${all.length && all[all.length >> 1] < 55 ? 'F4' : 'G2'})`, ...ks);
-  }
+  else lines.push('\\clef (G2)', ...ks);
   return `${lines.join('\n')}\n${barsTex(part, opts)}\n`;
 }
 

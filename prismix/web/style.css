@@ -283,7 +283,7 @@ dialog legend { font-size: 12px; text-transform: uppercase; letter-spacing: .08e
 }
 .tog.wide { width: auto; padding: 0 10px; }
 .tog[hidden] { display: none; }
-.sing { max-width: 1180px; width: 100%; margin: 0 auto; text-align: center; font-size: clamp(16px, 2vw, 21px); font-weight: 700; line-height: 1.25; padding-top: 18px; max-height: 92px; overflow: hidden; text-wrap: balance; cursor: pointer; }
+.sing { max-width: 1680px; width: 100%; margin: 0 auto; text-align: center; font-size: clamp(16px, 2vw, 21px); font-weight: 700; line-height: 1.25; padding-top: 18px; max-height: 92px; overflow: hidden; text-wrap: balance; cursor: pointer; }
 .sing .sy { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; color: var(--muted); transition: color .15s; }
 .sing .sy.sung { color: var(--text); }
 .sing .w { white-space: nowrap; }
@@ -332,7 +332,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
   border-top: 1px solid var(--line); display: grid; gap: 2px;
 }
 .dock-row { row-gap: 4px; }
-.ahead { display: flex; align-items: stretch; gap: 8px; max-width: 1180px; width: 100%; margin: 0 auto; overflow: hidden; font-variant-numeric: tabular-nums; }
+.ahead { display: flex; align-items: stretch; gap: 8px; max-width: 1680px; width: 100%; margin: 0 auto; overflow: hidden; font-variant-numeric: tabular-nums; }
 .ahead button { flex: 0 0 auto; display: grid; justify-items: center; align-content: center; min-width: 62px; padding: 4px 12px 3px; border: 0; border-radius: 12px; color: inherit; transition: opacity .15s; }
 .ahead b { font-size: 20px; line-height: 1.15; }
 .ahead button.chord { opacity: .8; }
@@ -341,13 +341,13 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .ahead button:not(.cur):nth-child(n+4) { opacity: .6; }
 .ahead button:not(.cur):nth-child(n+7) { opacity: .4; }
 @media (max-width: 760px) { .ahead button:nth-child(n+6) { display: none; } }
-.seek { position: relative; height: 14px; cursor: pointer; touch-action: none; display: flex; align-items: center; max-width: 1180px; width: 100%; margin: 0 auto; }
+.seek { position: relative; height: 14px; cursor: pointer; touch-action: none; display: flex; align-items: center; max-width: 1680px; width: 100%; margin: 0 auto; }
 .seek::before { content: ""; position: absolute; left: 0; right: 0; height: 4px; background: var(--surface-2); border-radius: 4px; }
 .seek-fill { position: absolute; left: 0; height: 4px; width: var(--sp, 0%); background: var(--text); border-radius: 4px; }
 .seek-loop { position: absolute; height: 4px; background: var(--accent); opacity: .7; border-radius: 4px; }
 .seek-knob { position: absolute; left: var(--sp, 0%); width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--text); transform: scale(0); transition: transform .12s; }
 .seek:hover .seek-knob, .seek:focus-visible .seek-knob { transform: scale(1); }
-.dock-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; max-width: 1180px; width: 100%; margin: 0 auto; }
+.dock-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; max-width: 1680px; width: 100%; margin: 0 auto; }
 .group { display: flex; align-items: center; gap: 8px; }
 .transport { gap: 4px; }
 /* the song being played: takes only the room the controls leave, and none at all in a narrow window */
@@ -679,7 +679,7 @@ body.dropping::after { content: 'Drop an audio or video file to add it'; positio
 .mk-flag.music { background: #5eead4; box-shadow: 0 0 8px #5eead4; }
 .mk-flag.lyrics { background: #c4b5fd; opacity: .6; width: 1px; }
 .mk-lane .mk-flag.lyrics { background: repeating-linear-gradient(to bottom, #c4b5fd 0 4px, transparent 4px 8px); width: 1px; }
-.secband { position: relative; height: 18px; margin: 0 auto 4px; max-width: 1180px; width: 100%; }
+.secband { position: relative; height: 18px; margin: 0 auto 4px; max-width: 1680px; width: 100%; }
 .secband[hidden] { display: none; }
 .sec { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 0 3px; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 0; border-left: 1px solid rgba(0,0,0,.35); border-radius: 5px; cursor: pointer; font: 600 10px/18px var(--font); letter-spacing: .03em; color: var(--sec-quiet); background: color-mix(in srgb, var(--text) 8%, transparent); transition: background .15s, color .15s; }
 .sec:hover { background: color-mix(in srgb, var(--text) 14%, transparent); color: var(--text); }

@@ -853,7 +853,7 @@ public class Main extends Activity {
         b.setTextColor(primary ? Color.parseColor("#1a1206") : Color.WHITE);
         GradientDrawable fill = new GradientDrawable();
         fill.setColor(Color.parseColor(primary ? "#ff9a3d" : "#2a2724"));
-        fill.setCornerRadius(dp(14));
+        fill.setCornerRadius(dp(26));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), fill, null));
         b.setStateListAnimator(null);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(52));
@@ -878,8 +878,9 @@ public class Main extends Activity {
     private void symbol(Button b, Drawable d, int width, int height) {
         d.setBounds(0, 0, width, height);
         b.setCompoundDrawablesRelative(d, null, null, null);
-        b.setCompoundDrawablePadding(dp(8));
-        b.setPaddingRelative(dp(18), 0, dp(18), 0);
+        b.setCompoundDrawablePadding(dp(12));
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setPaddingRelative(dp(20), 0, dp(20), 0);
     }
 
     private void screen(String title, String sub) {
@@ -945,8 +946,9 @@ public class Main extends Activity {
         Button b = button(have == null ? "Band cloud" : have.title(), false, "cloud");
         Bitmap logo = have == null ? null : logoOf(have);
         if (logo != null) { // the band's own logo instead of the plain cloud
-            int h = dp(30);
-            symbol(b, new BitmapDrawable(getResources(), logo), Math.min(dp(72), h * logo.getWidth() / logo.getHeight()), h);
+            int h = dp(26);
+            int w = Math.min(dp(64), Math.max(h, h * logo.getWidth() / Math.max(1, logo.getHeight())));
+            symbol(b, new BitmapDrawable(getResources(), logo), w, h);
         }
         b.setOnClickListener(v -> showCloud(null));
         panel.addView(b);

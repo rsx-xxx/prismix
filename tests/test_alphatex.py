@@ -63,7 +63,7 @@ console.log(JSON.stringify([f(transposeFrets(p, 0)), f(transposeFrets(p, 2)), f(
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
-def test_a_guitar_part_becomes_a_piano_grand_staff_in_the_current_key():
+def test_a_guitar_part_becomes_a_treble_score_in_the_current_key():
     script = """
 import * as at from "__AT__";
 import { toAlphaTex, pianoPart, transposeFrets } from "__WEB__/alphatex.js";
@@ -75,18 +75,18 @@ const guitar = { kind: 'guitar', name: 'G', tuning: [64, 59, 55, 50, 45, 40], ba
 const at_ = (by) => {
   const p = transposeFrets(pianoPart(guitar), by);
   const s = parse(toAlphaTex(p, { fifths: partFifths(p, { tonic: 0, mode: 'major' }, by), chords: () => [{ name: 'C', f: 0 }] }));
-  return s.tracks[0].staves.map((st) => ({ tab: st.showTablature, ks: st.bars[0].keySignature,
+  return s.tracks[0].staves.map((st) => ({ tab: st.showTablature, ks: st.bars[0].keySignature, treble: st.bars[0].clef === at.model.Clef.G2,
     notes: st.bars.map((b) => b.voices[0].beats.map((x) => x.notes.map((n) => n.realValue).sort((a, b) => a - b))), tie: st.bars[0].voices[0].beats.some((x) => x.notes.some((n) => n.isTieDestination)) }));
 };
-console.log(JSON.stringify({ c: at_(0), eb: at_(3), low: at_(-5) , kind: guitar.kind }));
+console.log(JSON.stringify({ c: at_(0), eb: at_(3), low: at_(-5), kind: guitar.kind }));
 """.replace("__AT__", str(WEB / "vendor/alphatab/alphaTab.core.min.mjs")).replace("__WEB__", str(WEB))
     run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     got = json.loads(run.stdout.strip().splitlines()[-1])
-    right, left = got["c"]
-    assert not right["tab"] and not left["tab"]
-    assert right["notes"] == [[[60, 64], [64]], [[]]]  # the unison is one key, the dead note is gone
-    assert left["notes"] == [[[48, 55], []], [[43]]]
-    assert right["tie"] and right["ks"] == 0
-    assert got["eb"][0]["ks"] == got["eb"][1]["ks"] == -3 and got["eb"][0]["notes"][0][0] == [63, 67]
-    assert len(got["low"]) == 1 and got["low"][0]["notes"][1] == [[38]]  # all in the left hand: one staff, and never folded back onto a neck
+    assert len(got["c"]) == 1
+    staff = got["c"][0]
+    assert not staff["tab"] and staff["treble"]
+    assert staff["notes"] == [[[48, 55, 60, 64], [64]], [[43]]]  # the unison is one key, the dead note is gone
+    assert staff["tie"] and staff["ks"] == 0
+    assert len(got["eb"]) == 1 and got["eb"][0]["ks"] == -3 and got["eb"][0]["notes"][0][0] == [51, 58, 63, 67]
+    assert len(got["low"]) == 1 and got["low"][0]["treble"] and got["low"][0]["notes"][1] == [[38]]  # treble clef even for low notes
     assert got["kind"] == "guitar"  # the tab itself is untouched
